@@ -1,0 +1,198 @@
+import { allQuestions, progressKey } from '$lib/data/interviewQuestions';
+import type { FlattenedQuestion, QuestionItem } from '$lib/data/types';
+import { syncStore } from '$lib/stores/sync.svelte';
+
+export const KEY_PROGRESS = 'cr-roadmap-checks-v1';
+export const KEY_HISTORY = 'cr-roadmap-activity-v1';
+export const KEY_THEME = 'cr-roadmap-theme-v1';
+export const KEY_SIDEBAR = 'cr-roadmap-sidebar-v1';
+export const QUEUE_KEY = 'cr-roadmap-concept-queue-v1';
+
+const validProgressKeys = new Set(allQuestions.map((q) => q.pKey));
+const legacyKeyMap = new Map(allQuestions.map((q) => [q.id, q.pKey]));
+
+export const storage = {
+	get<T>(key: string, fallback: T): T {
+		if (typeof window === 'undefined') return fallback;
+		try {
+			const v = window.localStorage.getItem(key);
+			return v === null ? fallback : (JSON.parse(v) as T);
+		} catch {
+			return fallback;
+		}
+	},
+	set(key: string, value: unknown): boolean {
+		if (typeof window === 'undefined') return false;
+		try {
+			window.localStorage.setItem(key, JSON.stringify(value));
+			syncStore.markChecklistChanged(key);
+			return true;
+		} catch {
+			return false;
+		}
+	}
+};
+
+export function localDateKey(d = new Date()): string {
+	const y = d.getFullYear();
+	const m = String(d.getMonth() + 1).padStart(2, '0');
+	const day = String(d.getDate()).padStart(2, '0');
+	return `${y}-${m}-${day}`;
+}
+
+function loadChecksFromStorage(): Record<string, boolean> {
+	const raw = storage.get<Record<string, unknown>>(KEY_PROGRESS, {});
+	if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+	const next: Record<string, boolean> = {};
+	for (const [k, v] of Object.entries(raw)) {
+		if (v !== true) continue;
+		const canonical = validProgressKeys.has(k) ? k : legacyKeyMap.get(k);
+		if (canonical && validProgressKeys.has(canonical)) next[canonical] = true;
+	}
+	return next;
+}
+
+function loadActivityFromStorage(): Record<string, string[]> {
+	const raw = storage.get<Record<string, unknown>>(KEY_HISTORY, {});
+	if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+	const out: Record<string, string[]> = {};
+	for (const [date, list] of Object.entries(raw)) {
+		if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Array.isArray(list)) continue;
+		const seen = new Set<string>();
+		const valid: string[] = [];
+		for (const k of list) {
+			if (typeof k === 'string' && validProgressKeys.has(k) && !seen.has(k)) {
+				seen.add(k);
+				valid.push(k);
+			}
+		}
+		if (valid.length) out[date] = valid;
+	}
+	return out;
+}
+
+export const uniqueAllQuestions: FlattenedQuestion[] = (() => {
+	const seen = new Set<string>();
+	const res: FlattenedQuestion[] = [];
+	for (const item of allQuestions) {
+		if (seen.has(item.pKey)) continue;
+		seen.add(item.pKey);
+		res.push(item);
+	}
+	return res;
+})();
+
+class RoadmapStore {
+	checks = $state<Record<string, boolean>>({});
+	activity = $state<Record<string, string[]>>({});
+	themePreference = $state<'light' | 'dark' | 'system'>('dark');
+	systemDark = $state(true);
+	desktopSidebarCollapsed = $state(false);
+	toastMsg = $state('');
+	toastVisible = $state(false);
+
+	private initialized = false;
+	private toastTimer: ReturnType<typeof setTimeout> | undefined;
+
+	readonly resolvedTheme = $derived(
+		this.themePreference === 'system' ? (this.systemDark ? 'dark' : 'light') : this.themePreference
+	);
+
+	readonly sidebarDone = $derived(uniqueAllQuestions.filter((q) => this.isChecked(q)).length);
+
+	init() {
+		if (typeof window === 'undefined') return;
+		this.reloadFromStorage();
+		if (this.initialized) return;
+		this.initialized = true;
+
+		const mqTheme = window.matchMedia?.('(prefers-color-scheme: dark)');
+		if (mqTheme) {
+			this.systemDark = mqTheme.matches;
+			mqTheme.addEventListener?.('change', (e) => {
+				this.systemDark = e.matches;
+			});
+		}
+
+		window.addEventListener('storage', (e) => {
+			if (e.key === KEY_PROGRESS || e.key === KEY_HISTORY) {
+				this.checks = loadChecksFromStorage();
+				this.activity = loadActivityFromStorage();
+			}
+		});
+		window.addEventListener('os:sync-restored', () => {
+			this.reloadFromStorage();
+		});
+	}
+
+	reloadFromStorage() {
+		this.checks = loadChecksFromStorage();
+		this.activity = loadActivityFromStorage();
+		const savedTheme = storage.get<string>(KEY_THEME, 'dark');
+		if (savedTheme === 'light' || savedTheme === 'dark' || savedTheme === 'system') {
+			this.themePreference = savedTheme;
+		}
+		this.desktopSidebarCollapsed = storage.get<boolean>(KEY_SIDEBAR, false) === true;
+	}
+
+	setTheme(choice: 'light' | 'dark' | 'system') {
+		this.themePreference = choice;
+		storage.set(KEY_THEME, choice);
+	}
+
+	setDesktopSidebarCollapsed(collapsed: boolean) {
+		this.desktopSidebarCollapsed = collapsed;
+		storage.set(KEY_SIDEBAR, collapsed);
+	}
+
+	showToast(msg: string) {
+		this.toastMsg = msg;
+		this.toastVisible = true;
+		clearTimeout(this.toastTimer);
+		this.toastTimer = setTimeout(() => {
+			this.toastVisible = false;
+		}, 2300);
+	}
+
+	isChecked(item: Pick<QuestionItem, 'id' | 'slug'> & { pKey?: string }): boolean {
+		return Boolean(this.checks[item.pKey || progressKey(item)]);
+	}
+
+	recordActivity(pKey: string, completed: boolean) {
+		const next = { ...this.activity };
+		for (const [date, list] of Object.entries(next)) {
+			const filtered = list.filter((k) => k !== pKey);
+			if (filtered.length) next[date] = filtered;
+			else delete next[date];
+		}
+		if (completed) {
+			const today = localDateKey();
+			next[today] = [...(next[today] || []), pKey];
+		}
+		this.activity = next;
+		storage.set(KEY_HISTORY, next);
+	}
+
+	setCheck(item: Pick<FlattenedQuestion, 'id' | 'slug' | 'pKey' | 'lists'>, checked: boolean) {
+		const key = item.pKey;
+		const next = { ...this.checks };
+		if (checked) next[key] = true;
+		else delete next[key];
+		this.checks = next;
+		storage.set(KEY_PROGRESS, next);
+		this.recordActivity(key, checked);
+		if (checked && item.lists && item.lists.length > 1) {
+			this.showToast(`Synced across ${item.lists.join(' · ')}`);
+		}
+	}
+
+	resetAllProgress() {
+		this.checks = {};
+		this.activity = {};
+		storage.set(KEY_PROGRESS, this.checks);
+		storage.set(KEY_HISTORY, this.activity);
+		this.showToast('Progress reset');
+	}
+}
+
+export const roadmapStore = new RoadmapStore();

@@ -1,0 +1,23 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default capabilities for Prepin across Desktop and iOS",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "opener:default",
+    "deep-link:default",
+    {
+      "identifier": "http:default",
+      "allow": [
+        { "url": "https://prepin.pages.dev/api/*" },
+        { "url": "https://*.pawel.in/api/*" },
+        { "url": "https://api.github.com/*" },
+        { "url": "http://127.0.0.1:8788/api/*" },
+        { "url": "http://localhost:8788/api/*" }
+      ]
+    }
+  ]
+}

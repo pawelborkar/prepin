@@ -1,0 +1,26 @@
+{
+  "name": "Prepin — Technical Interview Prep",
+  "short_name": "Prepin",
+  "description": "Interactive interview prep for JavaScript, React, Machine Coding, Blind 75, NeetCode 150, Python, PostgreSQL, Applied AI & System Design with FSRS flashcards.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#09090b",
+  "theme_color": "#09090b",
+  "icons": [
+    {
+      "src": "/assets/favicon-96.png",
+      "sizes": "96x96",
+      "type": "image/png"
+    },
+    {
+      "src": "/assets/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

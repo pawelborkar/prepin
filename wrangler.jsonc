@@ -1,0 +1,14 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "prepin",
+	"compatibility_date": "2026-12-03",
+	"pages_build_output_dir": "./build",
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "prepin-sync",
+			"database_id": "5c8f8a79-a69e-4cad-ab64-7584f0d9b71f",
+			"migrations_dir": "migrations"
+		}
+	]
+}

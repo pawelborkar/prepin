@@ -1,0 +1,45 @@
+{
+  "name": "prepin",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "preview": "vite preview",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "test": "vitest run",
+    "test:unit": "vitest run src",
+    "deploy:cf": "bun run check && bun run test && bun run build && wrangler pages deploy build",
+    "cf:dev": "bun run build && wrangler pages dev build",
+    "db:backup": "mkdir -p backups && bunx wrangler d1 export prepin-sync --remote -y --output=backups/prepin-sync-$(date +%Y%m%d-%H%M%S).sql",
+    "db:backup:r2": "mkdir -p backups && STAMP=$(date -u +%Y%m%d-%H%M%SZ) && bunx wrangler d1 export prepin-sync --remote -y --output=backups/prepin-sync-${STAMP}.sql && gzip -9 backups/prepin-sync-${STAMP}.sql && bunx wrangler r2 object put prepin-backup/d1/prepin-sync-${STAMP}.sql.gz --file=backups/prepin-sync-${STAMP}.sql.gz --content-type=application/gzip --remote",
+    "db:migrate:remote": "bun run db:backup && bunx wrangler d1 migrations apply prepin-sync --remote",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@sveltejs/adapter-static": "^3.0.10",
+    "@sveltejs/kit": "^2.50.0",
+    "@sveltejs/vite-plugin-svelte": "^6.2.0",
+    "@tauri-apps/cli": "^2.9.0",
+    "@types/dompurify": "^3.0.5",
+    "svelte": "^5.45.0",
+    "svelte-check": "^4.3.0",
+    "typescript": "^5.9.0",
+    "vitest": "^4.0.0",
+    "wrangler": "^4.170.0"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.9.0",
+    "@tauri-apps/plugin-deep-link": "^2.4.0",
+    "@tauri-apps/plugin-http": "^2.5.0",
+    "@tauri-apps/plugin-opener": "^2.5.0",
+    "dexie": "^4.2.0",
+    "dompurify": "^3.2.6",
+    "highlight.js": "^11.12.0",
+    "jose": "^6.2.19",
+    "marked": "^16.3.0",
+    "oauth4webapi": "^3.8.9",
+    "ts-fsrs": "^5.2.3"
+  }
+}

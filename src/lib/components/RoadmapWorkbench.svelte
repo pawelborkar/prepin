@@ -1,0 +1,1656 @@
+<script lang="ts">
+	import { onMount, untrack } from 'svelte';
+	import { goto } from '$app/navigation';
+	import AppShell from '$lib/components/AppShell.svelte';
+	import EnrollButton from '$lib/components/EnrollButton.svelte';
+	import NoteEditor from '$lib/components/NoteEditor.svelte';
+	import SeoHead from '$lib/components/SeoHead.svelte';
+	import {
+		allQuestions,
+		itemByProgressKey,
+		moduleKind,
+		modules,
+		progressKey,
+		questionToCardSeed
+	} from '$lib/data/interviewQuestions';
+	import type { FlattenedQuestion, QuestionItem, QuestionModule, Track } from '$lib/data/types';
+	import {
+		DATA_STRUCTURE_ENTRIES,
+		PATTERN_ENTRIES,
+		categoryRouteByCategory,
+		getCategoryItems,
+		getCategoryModules,
+		questionSlug,
+		type CategoryRouteMeta
+	} from '$lib/seo/catalog';
+	import { buildCategoryJsonLd } from '$lib/seo/head';
+	import { QUEUE_KEY, localDateKey, roadmapStore, storage } from '$lib/stores/roadmap.svelte';
+	import { studyStore } from '$lib/stores/study.svelte';
+
+	interface Props {
+		routeMeta: CategoryRouteMeta;
+	}
+
+	let { routeMeta }: Props = $props();
+
+	const MAX_ANSWER = 8000;
+	const isDsaCategory = (cat: string) =>
+		cat === 'dsa' || cat === 'blind75' || cat === 'neetcode150';
+	const diffRank: Record<string, number> = { Easy: 1, Medium: 2, Hard: 3 };
+	const listDisplayLabel: Record<string, string> = {
+		'MeetAPro FG 300': 'FG 300',
+		'Blind 75': 'Blind 75',
+		'NeetCode 150': 'NeetCode 150'
+	};
+	const categoryListName: Record<string, string> = {
+		dsa: 'MeetAPro FG 300',
+		blind75: 'Blind 75',
+		neetcode150: 'NeetCode 150'
+	};
+	const listSlugToCategory: Record<string, string> = {
+		'MeetAPro FG 300': 'dsa',
+		'Blind 75': 'blind75',
+		'NeetCode 150': 'neetcode150'
+	};
+
+	const track = $derived<Track>(routeMeta.track);
+	const category = $derived(routeMeta.category);
+
+	let format = $state<'all' | 'theory' | 'concept' | 'output' | 'coding'>('all');
+	let priority = $state('all');
+	let status = $state<'all' | 'todo' | 'done' | 'notes' | 'due' | 'srs'>('all');
+	let search = $state('');
+	let dsaDiff = $state('all');
+	let dsaTech = $state('all');
+	let dsaDs = $state('all');
+	let dsaFreq = $state('all');
+	let dsaSort = $state('default');
+
+	let moduleOverrides = $state<Record<string, boolean>>({});
+	let openModuleNotes = $state<Set<string>>(new Set());
+	let openQuestions = $state<Set<string>>(new Set());
+	let revealed = $state<Set<string>>(new Set());
+	let dueBannerDismissed = $state(false);
+
+	// Reset filters & module overrides when route changes
+	let lastRoutePath = untrack(() => routeMeta.path);
+	$effect(() => {
+		if (routeMeta.path !== lastRoutePath) {
+			lastRoutePath = routeMeta.path;
+			resetFilters();
+			moduleOverrides = {};
+		}
+	});
+
+	let hmScrollEl: HTMLElement | undefined = $state();
+	let hmTooltip = $state<{
+		visible: boolean;
+		dateStr: string;
+		x: number;
+		y: number;
+	}>({ visible: false, dateStr: '', x: 0, y: 0 });
+
+	// Concept queue state
+	const queueBank = allQuestions.filter((item) => item.kind === 'concept');
+	const queueIds = new Set(queueBank.map((item) => item.id));
+	let queueDrafts = $state<Record<string, string>>({});
+	let queueSubmitted = $state<Record<string, string>>({});
+	let queuePositions = $state<Record<string, string>>({});
+	let queueSaveNote = $state('Your draft stays in this browser when local storage is available.');
+	let queueSaveTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function loadQueueFromStorage() {
+		const storedQ = storage.get<{
+			drafts?: Record<string, string>;
+			submitted?: Record<string, string>;
+			positions?: Record<string, string>;
+		}>(QUEUE_KEY, {});
+		const d: Record<string, string> = {};
+		const s: Record<string, string> = {};
+		const p: Record<string, string> = {};
+		for (const item of queueBank) {
+			const dr = storedQ?.drafts?.[item.id];
+			const sb = storedQ?.submitted?.[item.id];
+			if (typeof dr === 'string') d[item.id] = dr.slice(0, MAX_ANSWER);
+			if (typeof sb === 'string' && sb.trim()) s[item.id] = sb.slice(0, MAX_ANSWER);
+		}
+		for (const scope of ['all', 'javascript', 'react']) {
+			const id = storedQ?.positions?.[scope];
+			if (id === 'summary' || (id && queueIds.has(id))) p[scope] = id;
+		}
+		queueDrafts = d;
+		queueSubmitted = s;
+		queuePositions = p;
+	}
+
+	onMount(() => {
+		loadQueueFromStorage();
+
+		const urlParams = new URLSearchParams(window.location.search);
+		const qParam = urlParams.get('q');
+		if (qParam) {
+			search = qParam;
+			openVisibleModules();
+		}
+
+		if (hmScrollEl) hmScrollEl.scrollLeft = hmScrollEl.scrollWidth;
+
+		const onKeyDown = (e: KeyboardEvent) => {
+			if (e.key === 'Escape' && hmTooltip.visible) {
+				hmTooltip.visible = false;
+			}
+		};
+		const onPointerDown = (e: PointerEvent) => {
+			if (!hmTooltip.visible) return;
+			const target = e.target as Element | null;
+			if (!target?.closest('.cr-hm-cell, .cr-hm-tooltip')) {
+				hmTooltip.visible = false;
+			}
+		};
+		const onWindowScroll = () => {
+			if (hmTooltip.visible) hmTooltip.visible = false;
+		};
+		window.addEventListener('keydown', onKeyDown);
+		window.addEventListener('pointerdown', onPointerDown);
+		window.addEventListener('scroll', onWindowScroll, { passive: true });
+
+		// Lightweight integration API preserved
+		(window as unknown as { CodingRoadmap: unknown }).CodingRoadmap = {
+			mount: () => document.getElementById('cr-app'),
+			setTrack: (next: Track) =>
+				void goto(next === 'long' ? '/python' : '/'),
+			setTheme: (choice: 'light' | 'dark' | 'system') => roadmapStore.setTheme(choice),
+			getProgress: () => {
+				const uniqueAll = new Set(allQuestions.map((q) => q.pKey));
+				const completed = [...uniqueAll].filter((k) => roadmapStore.checks[k]).length;
+				return { completed, total: uniqueAll.size };
+			},
+			getActivity: () => ({ ...roadmapStore.activity }),
+			getExercises: () =>
+				allQuestions.map((q) => ({
+					id: q.id,
+					slug: q.slug || null,
+					title: q.title,
+					track: q.track,
+					category: q.category,
+					kind: q.kind,
+					priority: q.priority,
+					difficulty: q.difficulty,
+					stars: q.stars || null,
+					tech: q.tech || null,
+					ds: q.ds || null,
+					completed: roadmapStore.isChecked(q)
+				}))
+		};
+
+		return () => {
+			window.removeEventListener('keydown', onKeyDown);
+			window.removeEventListener('pointerdown', onPointerDown);
+			window.removeEventListener('scroll', onWindowScroll);
+		};
+	});
+
+	const isChecked = (item: Pick<QuestionItem, 'id' | 'slug'> & { pKey?: string }) =>
+		roadmapStore.isChecked(item);
+
+	const pct = (done: number, total: number) => (total ? Math.round((done / total) * 100) : 0);
+	const diffClass = (d: string) =>
+		d === 'Easy' ? 'cr-diff--easy' : d === 'Medium' ? 'cr-diff--medium' : d === 'Hard' ? 'cr-diff--hard' : '';
+
+	function uniqueTrackQuestions(targetTrack: Track) {
+		const seen = new Set<string>();
+		const res: FlattenedQuestion[] = [];
+		for (const item of allQuestions) {
+			if (item.track !== targetTrack || seen.has(item.pKey)) continue;
+			seen.add(item.pKey);
+			res.push(item);
+		}
+		return res;
+	}
+
+	function listStats(cat: string, targetTrack: Track = 'short') {
+		const items = allQuestions.filter((i) => i.track === targetTrack && i.category === cat);
+		const done = items.filter(isChecked).length;
+		return { done, total: items.length, items };
+	}
+
+	const isDsaView = $derived(track === 'short' && isDsaCategory(category));
+	const isLong = $derived(track === 'long');
+	const hasOutputMod = $derived(
+		modules.some(
+			(m) => m.track === track && (category === 'all' || m.category === category) && moduleKind(m) === 'output'
+		)
+	);
+	const inQueue = $derived(track === 'short' && format === 'concept' && !isDsaView);
+
+	const statItems = $derived.by(() =>
+		isDsaView
+			? listStats(category).items
+			: category !== 'all'
+				? allQuestions.filter((item) => item.track === track && item.category === category)
+				: uniqueTrackQuestions(track)
+	);
+	const statDone = $derived(statItems.filter(isChecked).length);
+	const statP0Remaining = $derived(
+		statItems.filter((item) => item.priority === 'P0' && !isChecked(item)).length
+	);
+	const statPct = $derived(pct(statDone, statItems.length));
+
+	const dsaEasy = $derived(isDsaView ? statItems.filter((i) => i.difficulty === 'Easy') : []);
+	const dsaMed = $derived(isDsaView ? statItems.filter((i) => i.difficulty === 'Medium') : []);
+	const dsaHard = $derived(isDsaView ? statItems.filter((i) => i.difficulty === 'Hard') : []);
+
+	const dsaFilterOptions = $derived.by(() => {
+		if (!isDsaView) return { techs: [] as [string, number][], dss: [] as [string, number][] };
+		const items = listStats(category).items;
+		const tc = new Map<string, number>();
+		const ds = new Map<string, number>();
+		for (const item of items) {
+			for (const t of item.tech || []) tc.set(t, (tc.get(t) || 0) + 1);
+			for (const d of item.ds || []) ds.set(d, (ds.get(d) || 0) + 1);
+		}
+		return {
+			techs: [...tc.entries()].sort((a, b) => a[0].localeCompare(b[0])),
+			dss: [...ds.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+		};
+	});
+
+	const hasActiveFilters = $derived.by(() => {
+		if (search.trim() || status !== 'all') return true;
+		if (isDsaView) {
+			return (
+				dsaDiff !== 'all' ||
+				dsaTech !== 'all' ||
+				dsaDs !== 'all' ||
+				dsaFreq !== 'all' ||
+				dsaSort !== 'default'
+			);
+		}
+		return priority !== 'all';
+	});
+
+	function matchesFreqFilter(item: QuestionItem): boolean {
+		const s = item.stars || 0;
+		if (dsaFreq === '5') return s === 5;
+		if (dsaFreq === '4+') return s >= 4;
+		if (dsaFreq === '3+') return s >= 3;
+		if (dsaFreq === '2') return s === 2;
+		if (dsaFreq === '1') return s === 1;
+		return true;
+	}
+
+	function filteredItemsForModule(mod: QuestionModule): FlattenedQuestion[] {
+		const dsaMode = isDsaView;
+		const s = search.trim().toLowerCase();
+		const terms = s ? s.split(/\s+/) : [];
+
+		const matched = mod.items
+			.map((item) => ({
+				...item,
+				moduleId: mod.id,
+				track: mod.track,
+				category: mod.category,
+				kind: moduleKind(mod),
+				pKey: progressKey(item)
+			}))
+			.filter((item) => {
+				const noteText = studyStore.getNote(`item:${item.pKey}`)?.markdown ?? '';
+				if (status === 'done' && !isChecked(item)) return false;
+				if (status === 'todo' && isChecked(item)) return false;
+				if (status === 'notes' && !noteText.trim()) return false;
+				if (status === 'due' && !studyStore.isDue(item.pKey)) return false;
+				if (status === 'srs' && !studyStore.hasCard(item.pKey)) return false;
+
+				if (dsaMode) {
+					if (dsaDiff !== 'all' && item.difficulty !== dsaDiff) return false;
+					if (dsaTech !== 'all' && !(item.tech || []).includes(dsaTech)) return false;
+					if (dsaDs !== 'all' && !(item.ds || []).includes(dsaDs)) return false;
+					if (!matchesFreqFilter(item)) return false;
+				} else {
+					if (priority !== 'all' && item.priority !== priority) return false;
+				}
+
+				if (!terms.length) return true;
+				const searchable = [
+					item.title,
+					item.brief,
+					item.code,
+					item.difficulty,
+					noteText,
+					...(item.tech || []),
+					...(item.ds || []),
+					...(item.lists || []),
+					...(item.csvTopics || []),
+					mod.name,
+					mod.description
+				]
+					.filter(Boolean)
+					.join(' ')
+					.toLowerCase();
+				return terms.every((term) => searchable.includes(term));
+			});
+
+		if (!dsaMode || dsaSort === 'default') return matched;
+		const copy = [...matched];
+		if (dsaSort === 'freq-desc')
+			copy.sort((a, b) => (b.stars || 0) - (a.stars || 0) || (b.score || 0) - (a.score || 0));
+		else if (dsaSort === 'freq-asc')
+			copy.sort((a, b) => (a.stars || 0) - (b.stars || 0) || (a.score || 0) - (b.score || 0));
+		else if (dsaSort === 'diff-asc')
+			copy.sort(
+				(a, b) =>
+					(diffRank[a.difficulty] || 0) - (diffRank[b.difficulty] || 0) ||
+					(b.score || 0) - (a.score || 0)
+			);
+		else if (dsaSort === 'diff-desc')
+			copy.sort(
+				(a, b) =>
+					(diffRank[b.difficulty] || 0) - (diffRank[a.difficulty] || 0) ||
+					(b.score || 0) - (a.score || 0)
+			);
+		return copy;
+	}
+
+	const visibleRows = $derived.by(() =>
+		modules
+			.filter(
+				(mod) =>
+					mod.track === track &&
+					(category === 'all' ? !isDsaCategory(mod.category) : mod.category === category) &&
+					(format === 'all' || moduleKind(mod) === format)
+			)
+			.map((mod) => ({ mod, items: filteredItemsForModule(mod) }))
+			.filter((row) => row.items.length > 0)
+	);
+
+	const totalShown = $derived(visibleRows.reduce((n, r) => n + r.items.length, 0));
+
+	const reviewNote = $derived.by(() => {
+		if (isLong && format === 'coding') {
+			return 'Solve the practice prompt or design the system first, then reveal the approach.';
+		}
+		return (
+			({
+				all: 'Try explaining the rule or predicting the result before revealing the answer.',
+				theory: 'Answer aloud, give an example, then compare with the model answer.',
+				concept: 'Explain what happens and why. Submit to compare your reasoning. No automatic grading.',
+				output: 'Trace the exact log order, error or visible UI before revealing the answer.',
+				coding: 'Implement the requirements first, then test edge cases without hints.'
+			})[format] || ''
+		);
+	});
+
+	// Heatmap model (53 weeks)
+	const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+	const DAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+	const heatLevel = (count: number) =>
+		count <= 0 ? 0 : count === 1 ? 1 : count === 2 ? 2 : count <= 4 ? 3 : 4;
+
+	function formatDateDisplay(dateStr: string): string {
+		const [y, m, d] = dateStr.split('-').map(Number);
+		const dt = new Date(y, m - 1, d);
+		return `${DAYS_SHORT[dt.getDay()]}, ${MONTHS[m - 1]} ${d}, ${y}`;
+	}
+
+	const heatmapData = $derived.by(() => {
+		const now = new Date();
+		const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+		const todayDow = today.getDay();
+		const WEEKS = 53;
+		const startDate = new Date(
+			today.getFullYear(),
+			today.getMonth(),
+			today.getDate() - ((WEEKS - 1) * 7 + todayDow)
+		);
+
+		let totalYear = 0;
+		let activeDays = 0;
+		const cells: Array<{ empty: boolean; date?: string; level?: number; aria?: string }> = [];
+		const monthLabels = new Array<string>(WEEKS).fill('');
+
+		for (let col = 0; col < WEEKS; col++) {
+			let colMonthLabel = '';
+			for (let row = 0; row < 7; row++) {
+				const dt = new Date(
+					startDate.getFullYear(),
+					startDate.getMonth(),
+					startDate.getDate() + col * 7 + row
+				);
+				if (dt > today) {
+					cells.push({ empty: true });
+					continue;
+				}
+				if (dt.getDate() === 1) colMonthLabel = MONTHS[dt.getMonth()];
+				else if (col === 0 && row === 0 && dt.getDate() <= 7) colMonthLabel = MONTHS[dt.getMonth()];
+
+				const key = localDateKey(dt);
+				const cnt = (roadmapStore.activity[key] || []).length;
+				if (cnt > 0) {
+					totalYear += cnt;
+					activeDays++;
+				}
+				const lvl = heatLevel(cnt);
+				cells.push({
+					empty: false,
+					date: key,
+					level: lvl,
+					aria: `${formatDateDisplay(key)}: ${cnt} ${cnt === 1 ? 'problem' : 'problems'} solved`
+				});
+			}
+			monthLabels[col] = colMonthLabel;
+		}
+
+		let streak = 0;
+		const todayKey = localDateKey(today);
+		const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+		let cursor: Date | null =
+			(roadmapStore.activity[todayKey]?.length || 0) > 0
+				? today
+				: (roadmapStore.activity[localDateKey(yesterday)]?.length || 0) > 0
+					? yesterday
+					: null;
+		while (cursor) {
+			const k = localDateKey(cursor);
+			if ((roadmapStore.activity[k]?.length || 0) > 0) {
+				streak++;
+				cursor = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate() - 1);
+			} else {
+				break;
+			}
+		}
+
+		return { WEEKS, totalYear, activeDays, streak, cells, monthLabels };
+	});
+
+	function showHmTooltip(cell: HTMLElement, dateStr: string, rootEl: HTMLElement | undefined) {
+		const rect = cell.getBoundingClientRect();
+		const appRect = rootEl?.getBoundingClientRect();
+		if (!appRect) return;
+		const pad = 8;
+		const estW = Math.min(260, window.innerWidth - pad * 2);
+		const estH = 120;
+		const vx = Math.max(
+			pad,
+			Math.min(rect.left + rect.width / 2 - estW / 2, window.innerWidth - estW - pad)
+		);
+		const above = rect.top - estH - 8;
+		const vy = above >= pad ? above : Math.min(rect.bottom + 8, window.innerHeight - estH - pad);
+		hmTooltip = {
+			visible: true,
+			dateStr,
+			x: Math.round(vx - appRect.left),
+			y: Math.round(vy - appRect.top)
+		};
+	}
+
+	function resetFilters() {
+		priority = 'all';
+		status = 'all';
+		search = '';
+		format = 'all';
+		dsaDiff = 'all';
+		dsaTech = 'all';
+		dsaDs = 'all';
+		dsaFreq = 'all';
+		dsaSort = 'default';
+	}
+
+	function selectFormat(nextFormat: 'all' | 'theory' | 'concept' | 'output' | 'coding') {
+		format = nextFormat;
+		if (nextFormat !== 'concept' && (nextFormat !== 'all' || search.trim())) {
+			openVisibleModules();
+		}
+	}
+
+	function openVisibleModules() {
+		const next = { ...moduleOverrides };
+		for (const { mod } of visibleRows) next[mod.id] = true;
+		moduleOverrides = next;
+	}
+
+	function toggleModule(id: string) {
+		const current = moduleOverrides[id] ?? true;
+		moduleOverrides = { ...moduleOverrides, [id]: !current };
+	}
+
+	function toggleModuleNote(id: string) {
+		const next = new Set(openModuleNotes);
+		if (next.has(id)) next.delete(id);
+		else next.add(id);
+		openModuleNotes = next;
+	}
+
+	function toggleQuestion(id: string) {
+		const next = new Set(openQuestions);
+		if (next.has(id)) next.delete(id);
+		else next.add(id);
+		openQuestions = next;
+	}
+
+	async function enrollModule(mod: QuestionModule, items: FlattenedQuestion[]) {
+		const added = await studyStore.enrollMany(items.map(questionToCardSeed));
+		if (added > 0) {
+			roadmapStore.showToast(
+				`Added ${added} card${added === 1 ? '' : 's'} from ${mod.name} to Daily Review`
+			);
+		} else {
+			roadmapStore.showToast(`All shown questions in ${mod.name} are already in Daily Review`);
+		}
+	}
+
+	function practiceNext() {
+		const nextItems = visibleRows.flatMap(({ mod, items }) =>
+			items.filter((i) => !isChecked(i)).map((i) => ({ ...i, moduleId: mod.id }))
+		);
+		const next = nextItems.find((i) => i.priority === 'P0') || nextItems[0];
+		if (!next) {
+			roadmapStore.showToast('No unfinished exercises in this view.');
+			return;
+		}
+		if (queueIds.has(next.id)) {
+			openQuestionInQueue(next.id);
+			return;
+		}
+		moduleOverrides = { ...moduleOverrides, [next.moduleId]: true };
+		openQuestions = new Set([...openQuestions, next.id]);
+		const rNext = new Set(revealed);
+		rNext.delete(next.id);
+		revealed = rNext;
+		queueMicrotask(() => {
+			document
+				.getElementById(`cr-q-${next.id}`)
+				?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+		});
+	}
+
+	// Concept Queue helpers
+	const queueItems = $derived(
+		queueBank.filter((item) => category === 'all' || item.category === category)
+	);
+	const activeQueueItem = $derived.by(() => {
+		if (queuePositions[category] === 'summary') return null;
+		return (
+			queueItems.find((i) => i.id === queuePositions[category]) ||
+			queueItems.find((i) => !queueSubmitted[i.id]) ||
+			queueItems[0] ||
+			null
+		);
+	});
+	const queueAnsweredCount = $derived(queueItems.filter((i) => Boolean(queueSubmitted[i.id])).length);
+	const queueReviewedCount = $derived(queueItems.filter(isChecked).length);
+
+	function storeQueue() {
+		return storage.set(QUEUE_KEY, {
+			drafts: queueDrafts,
+			submitted: queueSubmitted,
+			positions: queuePositions
+		});
+	}
+
+	function openQuestionInQueue(id: string) {
+		if (!queueIds.has(id)) return;
+		format = 'concept';
+		queuePositions = { ...queuePositions, [category]: id };
+		storeQueue();
+	}
+
+	function updateQueueDraft(id: string, val: string) {
+		queueDrafts = { ...queueDrafts, [id]: val.slice(0, MAX_ANSWER) };
+		const saved = storeQueue();
+		clearTimeout(queueSaveTimer);
+		queueSaveTimer = setTimeout(() => {
+			queueSaveNote = saved
+				? queueSubmitted[id]
+					? 'Revision saved as a draft.'
+					: 'Draft saved.'
+				: 'Draft kept for this session only.';
+		}, 350);
+	}
+
+	function submitQueueAnswer(e: Event) {
+		e.preventDefault();
+		if (!activeQueueItem) return;
+		const val = (queueDrafts[activeQueueItem.id] ?? queueSubmitted[activeQueueItem.id] ?? '').trim();
+		if (!val) {
+			queueSaveNote = 'Write an answer before submitting, or skip this question.';
+			return;
+		}
+		const trimmed = val.slice(0, MAX_ANSWER);
+		queueSubmitted = { ...queueSubmitted, [activeQueueItem.id]: trimmed };
+		queueDrafts = { ...queueDrafts, [activeQueueItem.id]: trimmed };
+		queuePositions = { ...queuePositions, [category]: activeQueueItem.id };
+		storeQueue();
+		queueSaveNote = 'Submitted for self-review. You can edit your answer.';
+	}
+
+	function runNoteForCategory(cat: string): string {
+		return (
+			({
+				react: 'React · JSX with createRoot and no React Compiler. Follow the stated actions.',
+				python: 'Python 3 · Trace execution, output, or bug before revealing.',
+				database: 'PostgreSQL · Trace the SQL query result or behavior before revealing.',
+				ai: 'Applied AI · Analyze the snippet before revealing.',
+				systems: 'System Design · Analyze the scenario before revealing.'
+			})[cat] || 'JavaScript · Evaluate as a fresh script in a modern browser.'
+		);
+	}
+
+	function catIconName(cat: string): string {
+		return (
+			({
+				javascript: 'code',
+				react: 'layers',
+				machine: 'terminal',
+				dsa: 'book',
+				blind75: 'target',
+				neetcode150: 'layers',
+				python: 'code',
+				database: 'grid',
+				ai: 'activity',
+				systems: 'layers'
+			})[cat] || 'grid'
+		);
+	}
+
+	function hostnameOf(urlStr: string, fallback: string): string {
+		try {
+			return new URL(urlStr).hostname;
+		} catch {
+			return fallback;
+		}
+	}
+
+	const categoryModules = $derived(getCategoryModules(routeMeta.category, routeMeta.track));
+	const categoryItems = $derived(getCategoryItems(routeMeta.category, routeMeta.track));
+	const jsonLd = $derived(buildCategoryJsonLd(routeMeta, categoryModules, categoryItems));
+	const topPatterns = PATTERN_ENTRIES.filter((p) => p.indexable).slice(0, 10);
+	const topDataStructures = DATA_STRUCTURE_ENTRIES.slice(0, 8);
+</script>
+
+<SeoHead
+	title={routeMeta.title}
+	description={routeMeta.description}
+	path={routeMeta.path}
+	ogTitle={routeMeta.title}
+	ogDescription={routeMeta.ogDescription}
+	keywords={routeMeta.keywords}
+	{jsonLd}
+/>
+
+<AppShell
+	activePath={routeMeta.path}
+	onRestored={loadQueueFromStorage}
+	onScroll={() => (hmTooltip.visible = false)}
+>
+	{#snippet breadcrumb()}
+		<nav class="cr-breadcrumb" aria-label="Breadcrumb">
+			{#if routeMeta.path === '/'}
+				<span>{track === 'short' ? 'Short-Term' : 'Long-Term (80/20)'} /</span>
+				<span>{routeMeta.h1}</span>
+			{:else}
+				<a href="/">Home</a>
+				<span aria-hidden="true">/</span>
+				<span>{track === 'short' ? 'Short-Term' : 'Long-Term (80/20)'}</span>
+				<span aria-hidden="true">/</span>
+				<span aria-current="page">{routeMeta.h1}</span>
+			{/if}
+		</nav>
+	{/snippet}
+
+	{#snippet children({ openReviewDialog, rootEl })}
+		<div class="cr-intro">
+			<div class="cr-heading-row">
+				<h1 class="cr-h1" id="cr-title" tabindex="-1">{routeMeta.h1}</h1>
+				{#if !inQueue}
+					<button type="button" class="cr-btn cr-btn--primary" onclick={practiceNext}>
+						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-arrow" /></svg> Practice next
+					</button>
+				{/if}
+			</div>
+			<p class="cr-intro-copy">{routeMeta.intro}</p>
+		</div>
+
+		{#if studyStore.dueCount > 0 && !dueBannerDismissed}
+			<section class="cr-review-banner cr-glass" aria-label="Daily Review reminder">
+				<div class="cr-review-banner-copy">
+					<strong>
+						{studyStore.dueCount} flashcard{studyStore.dueCount === 1 ? '' : 's'} due for Daily Review
+					</strong>
+					<span>
+						~{Math.max(1, Math.ceil(studyStore.dueCount * 0.4))} min · FSRS spaces reviews right
+						before you forget
+					</span>
+				</div>
+				<div class="cr-review-banner-actions">
+					<button
+						type="button"
+						class="cr-btn cr-btn--sm cr-btn--primary"
+						onclick={() => openReviewDialog('review')}
+					>
+						Start Daily Review →
+					</button>
+					<button
+						type="button"
+						class="cr-btn cr-btn--sm"
+						onclick={() => openReviewDialog('deck')}
+					>
+						Deck &amp; Packs
+					</button>
+					<button
+						type="button"
+						class="cr-icon-btn"
+						aria-label="Dismiss Daily Review banner"
+						onclick={() => (dueBannerDismissed = true)}
+					>
+						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-close" /></svg>
+					</button>
+				</div>
+			</section>
+		{/if}
+
+		<div class="cr-stats" aria-label="Roadmap progress summary">
+			<div class="cr-stat cr-glass">
+				<div class="cr-stat-label">
+					<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-grid" /></svg> Total exercises
+				</div>
+				<div class="cr-stat-number">{statItems.length}</div>
+				<div class="cr-stat-note">
+					{isDsaView
+						? `Easy ${dsaEasy.filter(isChecked).length}/${dsaEasy.length} · Med ${dsaMed.filter(isChecked).length}/${dsaMed.length} · Hard ${dsaHard.filter(isChecked).length}/${dsaHard.length}`
+						: 'Curated interview practice'}
+				</div>
+			</div>
+			<div class="cr-stat cr-glass">
+				<div class="cr-stat-label">
+					<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-check" /></svg> Completed
+				</div>
+				<div class="cr-stat-number">{statDone}</div>
+				<div class="cr-stat-note cr-stat-note--accent">{statPct}% complete</div>
+			</div>
+			<div class="cr-stat cr-glass">
+				<div class="cr-stat-label">
+					<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-target" /></svg> Essential
+					remaining
+				</div>
+				<div class="cr-stat-number">{statP0Remaining}</div>
+				<div class="cr-stat-note">
+					{isDsaView ? '4–5★ high-frequency left' : 'P0 priority questions'}
+				</div>
+			</div>
+			<div class="cr-stat cr-glass">
+				<div class="cr-stat-label">
+					<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-activity" /></svg> Overall
+					completion
+				</div>
+				<div class="cr-stat-number">{statPct}<small>%</small></div>
+				<div class="cr-stat-progress cr-progress">
+					<span style="width:{statPct}%"></span>
+				</div>
+			</div>
+		</div>
+
+		<section class="cr-heatmap-card cr-glass" aria-label="Daily practice heatmap">
+			<div class="cr-hm-head">
+				<div class="cr-hm-summary">
+					<span><strong>{heatmapData.totalYear}</strong> solved in the last year</span>
+					<span>Streak: <strong>{heatmapData.streak}d</strong></span>
+					<span>Active days: <strong>{heatmapData.activeDays}</strong></span>
+				</div>
+				<div class="cr-hm-legend" aria-hidden="true">
+					<span>Less</span>
+					<span class="cr-hm-legend-sq" data-level="0"></span>
+					<span class="cr-hm-legend-sq" data-level="1"></span>
+					<span class="cr-hm-legend-sq" data-level="2"></span>
+					<span class="cr-hm-legend-sq" data-level="3"></span>
+					<span class="cr-hm-legend-sq" data-level="4"></span>
+					<span>More</span>
+				</div>
+			</div>
+			<div class="cr-hm-layout">
+				<div class="cr-hm-days" aria-hidden="true">
+					<span></span><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span
+					><span></span>
+				</div>
+				<div
+					class="cr-hm-scroll"
+					bind:this={hmScrollEl}
+					onscroll={() => (hmTooltip.visible = false)}
+				>
+					<div class="cr-hm-wrap" style="--hm-cols:{heatmapData.WEEKS}">
+						<div class="cr-hm-months" aria-hidden="true">
+							{#each heatmapData.monthLabels as m}
+								<span class="cr-hm-month">{m}</span>
+							{/each}
+						</div>
+						<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+						<!-- svelte-ignore a11y_interactive_supports_focus -->
+						<div
+							class="cr-hm-grid"
+							role="grid"
+							aria-label="53-week solve activity"
+							onmouseleave={() => (hmTooltip.visible = false)}
+						>
+							{#each heatmapData.cells as cell}
+								{#if cell.empty}
+									<span class="cr-hm-cell" data-empty="true" aria-hidden="true"></span>
+								{:else}
+									<button
+										type="button"
+										class="cr-hm-cell"
+										data-date={cell.date}
+										data-level={cell.level}
+										aria-label={cell.aria}
+										onmouseenter={(e) => cell.date && showHmTooltip(e.currentTarget, cell.date, rootEl)}
+										onfocus={(e) => cell.date && showHmTooltip(e.currentTarget, cell.date, rootEl)}
+										onclick={(e) => cell.date && showHmTooltip(e.currentTarget, cell.date, rootEl)}
+									></button>
+								{/if}
+							{/each}
+						</div>
+					</div>
+				</div>
+			</div>
+		</section>
+
+		{#if isDsaView}
+			<section class="cr-taxonomy-strip cr-glass" aria-label="Browse DSA patterns and data structures">
+				<div class="cr-taxonomy-strip-row">
+					<span class="cr-taxonomy-strip-label">Top Patterns:</span>
+					{#each topPatterns as p}
+						<a class="cr-tag cr-tag--link" href={p.path}>{p.name} ({p.problems.length})</a>
+					{/each}
+					<a class="cr-tag cr-tag--link cr-tag--p0" href="/patterns">All patterns →</a>
+				</div>
+				<div class="cr-taxonomy-strip-row">
+					<span class="cr-taxonomy-strip-label">Data Structures:</span>
+					{#each topDataStructures as d}
+						<a class="cr-tag cr-tag--link" href={d.path}>{d.name} ({d.problems.length})</a>
+					{/each}
+					<a class="cr-tag cr-tag--link cr-tag--p0" href="/data-structures">All structures →</a>
+				</div>
+			</section>
+		{/if}
+
+		{#if !isDsaView}
+			<div class="cr-format-bar" style="margin-top:20px">
+				<div class="cr-segment" role="group" aria-label="Practice format">
+					<button
+						type="button"
+						aria-pressed={format === 'all'}
+						onclick={() => selectFormat('all')}
+					>
+						All
+					</button>
+					<button
+						type="button"
+						aria-pressed={format === 'theory'}
+						onclick={() => selectFormat('theory')}
+					>
+						Theory
+					</button>
+					{#if !isLong}
+						<button
+							type="button"
+							aria-pressed={format === 'concept'}
+							onclick={() => selectFormat('concept')}
+						>
+							Concept queue
+						</button>
+					{/if}
+					{#if !isLong || hasOutputMod}
+						<button
+							type="button"
+							aria-pressed={format === 'output'}
+							onclick={() => selectFormat('output')}
+						>
+							Predict output
+						</button>
+					{/if}
+					<button
+						type="button"
+						aria-pressed={format === 'coding'}
+						onclick={() => selectFormat('coding')}
+					>
+						{isLong ? 'Practice' : 'Coding'}
+					</button>
+				</div>
+				<div class="cr-review-note">{reviewNote}</div>
+			</div>
+		{/if}
+
+		{#if !inQueue}
+			<search class="cr-filters">
+				<label class="cr-search">
+					<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-search" /></svg>
+					<input
+						type="search"
+						bind:value={search}
+						placeholder="Search questions, topics, and your notes…"
+						aria-label="Search exercises and notes"
+						autocomplete="off"
+						oninput={() => {
+							if (search.trim()) openVisibleModules();
+						}}
+					/>
+				</label>
+
+				{#if !isDsaView}
+					<select class="cr-select" bind:value={priority} aria-label="Filter priority">
+						<option value="all">All priorities</option>
+						<option value="P0">P0 · Essential</option>
+						<option value="P1">P1 · Important</option>
+						<option value="P2">P2 · Advanced</option>
+					</select>
+				{:else}
+					<select
+						class="cr-select"
+						bind:value={dsaDiff}
+						aria-label="Filter difficulty"
+						onchange={() => {
+							if (dsaDiff !== 'all') openVisibleModules();
+						}}
+					>
+						<option value="all">All difficulties</option>
+						<option value="Easy">Easy</option>
+						<option value="Medium">Medium</option>
+						<option value="Hard">Hard</option>
+					</select>
+					<select
+						class="cr-select"
+						bind:value={dsaTech}
+						aria-label="Filter technique or algorithm"
+						onchange={() => {
+							if (dsaTech !== 'all') openVisibleModules();
+						}}
+					>
+						<option value="all">All techniques / algos</option>
+						{#each dsaFilterOptions.techs as [name, count]}
+							<option value={name}>{name} ({count})</option>
+						{/each}
+					</select>
+					<select
+						class="cr-select"
+						bind:value={dsaDs}
+						aria-label="Filter data structure"
+						onchange={() => {
+							if (dsaDs !== 'all') openVisibleModules();
+						}}
+					>
+						<option value="all">All data structures</option>
+						{#each dsaFilterOptions.dss as [name, count]}
+							<option value={name}>{name} ({count})</option>
+						{/each}
+					</select>
+					<select
+						class="cr-select"
+						bind:value={dsaFreq}
+						aria-label="Filter interview frequency"
+						onchange={() => {
+							if (dsaFreq !== 'all') openVisibleModules();
+						}}
+					>
+						<option value="all">All frequencies</option>
+						<option value="5">★★★★★ (5★ Very high)</option>
+						<option value="4+">★★★★+ (4–5★ High)</option>
+						<option value="3+">★★★+ (3–5★ Medium+)</option>
+						<option value="2">★★ (2★ Low-Med)</option>
+						<option value="1">★ (1★ Niche)</option>
+					</select>
+					<select class="cr-select" bind:value={dsaSort} aria-label="Sort problems">
+						<option value="default">Default order</option>
+						<option value="freq-desc">Frequency (High → Low)</option>
+						<option value="freq-asc">Frequency (Low → High)</option>
+						<option value="diff-asc">Difficulty (Easy → Hard)</option>
+						<option value="diff-desc">Difficulty (Hard → Easy)</option>
+					</select>
+				{/if}
+
+				<select class="cr-select" bind:value={status} aria-label="Filter completion status">
+					<option value="all">All status</option>
+					<option value="todo">To do</option>
+					<option value="done">Completed</option>
+					<option value="notes">Has notes</option>
+					<option value="due">Due for review</option>
+					<option value="srs">In Daily Review</option>
+				</select>
+
+				{#if hasActiveFilters}
+					<button type="button" class="cr-btn cr-btn--sm" onclick={resetFilters}>
+						Reset filters
+					</button>
+				{/if}
+				<span class="cr-filter-note" aria-live="polite">
+					{totalShown} {totalShown === 1 ? 'exercise' : 'exercises'} shown
+				</span>
+			</search>
+
+			<div class="cr-module-stack" aria-label="Coding modules">
+				{#if visibleRows.length === 0}
+					<div class="cr-empty cr-glass">
+						<div class="cr-empty-icon">
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-search" /></svg>
+						</div>
+						<h3>No exercises found</h3>
+						<p>Try a different keyword, technique, data structure, difficulty, or status filter.</p>
+						<button type="button" class="cr-btn" onclick={resetFilters}>Clear filters</button>
+					</div>
+				{:else}
+					{#each visibleRows as { mod, items }}
+						{@const total = mod.items.length}
+						{@const done = mod.items.filter(isChecked).length}
+						{@const expanded = moduleOverrides[mod.id] ?? true}
+						{@const modNoteOpen = openModuleNotes.has(mod.id)}
+						{@const modHasNote = studyStore.hasNote(`mod:${mod.id}`)}
+						{@const modInSrsCount = items.filter((i) => studyStore.hasCard(i.pKey)).length}
+						{@const modAllInSrs = items.length > 0 && modInSrsCount === items.length}
+						{@const activeListName = categoryListName[mod.category]}
+						<article class="cr-module">
+							<div class="cr-module-header">
+								<div class="cr-module-icon">
+									<svg class="cr-ico" aria-hidden="true"
+										><use href={`#cr-i-${catIconName(mod.category)}`} /></svg
+									>
+								</div>
+								<div class="cr-module-labels">
+									<h2 class="cr-module-name">{mod.name}</h2>
+									<div class="cr-module-desc">{mod.description}</div>
+								</div>
+								<button
+									type="button"
+									class="cr-note-btn"
+									class:cr-note-btn--filled={modAllInSrs}
+									onclick={() => enrollModule(mod, items)}
+									title="Add all visible questions in this module to Daily Review"
+								>
+									{modAllInSrs
+										? `✓ Review (${modInSrsCount}/${items.length})`
+										: `+ Review (${items.length - modInSrsCount})`}
+								</button>
+								<button
+									type="button"
+									class="cr-note-btn"
+									class:cr-note-btn--filled={modHasNote}
+									aria-expanded={modNoteOpen}
+									onclick={() => toggleModuleNote(mod.id)}
+								>
+									{modHasNote ? 'Topic Notes •' : 'Topic Notes'}
+								</button>
+								<div class="cr-module-progress">
+									<div class="cr-module-count">{done}/{total} done</div>
+									<div class="cr-progress">
+										<span style="width:{pct(done, total)}%"></span>
+									</div>
+								</div>
+								<button
+									type="button"
+									class="cr-icon-btn"
+									aria-expanded={expanded}
+									aria-label={`${expanded ? 'Collapse' : 'Expand'} ${mod.name}`}
+									onclick={() => toggleModule(mod.id)}
+								>
+									<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-chevron" /></svg>
+								</button>
+							</div>
+
+							{#if modNoteOpen}
+								<div class="cr-mod-notes">
+									<NoteEditor
+										noteKey={`mod:${mod.id}`}
+										scope="module"
+										page="interview-questions"
+										title={`${mod.name} — Topic Cheat Sheet`}
+										compact={true}
+									/>
+								</div>
+							{/if}
+
+							{#if expanded}
+								<div class="cr-question-list">
+									{#each items as item (item.id)}
+										{@const completed = isChecked(item)}
+										{@const isDsa = Boolean(item.slug)}
+										{@const isOpen = openQuestions.has(item.id)}
+										{@const itemNoteKey = `item:${item.pKey}`}
+										{@const hasNote = studyStore.hasNote(itemNoteKey)}
+										{@const qHref = `/questions/${questionSlug(item)}`}
+
+										<div class="cr-question" id={`cr-q-${item.id}`} data-open={isOpen}>
+											<div class="cr-question-row">
+												{#if mod.kind === 'concept'}
+													<span
+														class="cr-checkbox"
+														role="img"
+														aria-label={completed ? 'Reviewed' : 'Concept question'}
+													>
+														<svg class="cr-ico cr-ico--sm" aria-hidden="true"
+															><use href={`#cr-i-${completed ? 'check' : 'book'}`} /></svg
+														>
+													</span>
+												{:else}
+													<label class="cr-checkbox">
+														<input
+															type="checkbox"
+															checked={completed}
+															aria-label={`Mark ${item.title} completed`}
+															onchange={(e) => roadmapStore.setCheck(item, e.currentTarget.checked)}
+														/>
+														<span class="cr-check-ui"
+															><svg class="cr-ico" aria-hidden="true"
+																><use href="#cr-i-check" /></svg
+															></span
+														>
+													</label>
+												{/if}
+
+												{#if isDsa}
+													<a class="cr-question-main cr-question-link" href={qHref}>
+														<span class="cr-q-head">
+															<span class="cr-q-title" class:cr-completed={completed}
+																>{item.title}</span
+															>
+															{#if (item.tech?.length || 0) + (item.ds?.length || 0) > 0}
+																<span class="cr-q-sub">
+																	{[...(item.tech || []), ...(item.ds || [])].join(' · ')}
+																</span>
+															{/if}
+														</span>
+														<span class="cr-q-meta">
+															{#each (item.lists || []).filter((n) => n !== activeListName) as name}
+																<span class="cr-tag cr-tag--list" title={`Also in ${name}`}>
+																	{listDisplayLabel[name] || name}
+																</span>
+															{/each}
+															<span class={`cr-tag ${diffClass(item.difficulty)}`}
+																>{item.difficulty}</span
+															>
+															{#if item.stars}
+																<span
+																	class="cr-stars"
+																	title={`Frequency ${item.stars}/5 · ${item.freqSummary || ''}`}
+																>
+																	<span class="cr-stars-on">{'★'.repeat(item.stars)}</span>
+																	<span class="cr-stars-off">{'★'.repeat(5 - item.stars)}</span>
+																</span>
+															{/if}
+														</span>
+													</a>
+													<div class="cr-row-actions">
+														{#if item.ref}
+															<a
+																class="cr-note-btn cr-detail-link"
+																href={item.ref}
+																target="_blank"
+																rel="noopener noreferrer"
+																title={`Solve ${item.title} on LeetCode`}
+															>
+																LC ↗
+															</a>
+														{/if}
+														<EnrollButton
+															seed={questionToCardSeed(item)}
+															onOpenReview={(k) => openReviewDialog('review', k)}
+															onToggled={(added) =>
+																roadmapStore.showToast(
+																	added ? 'Added to Daily Review' : 'Removed from Daily Review'
+																)}
+														/>
+														<button
+															type="button"
+															class="cr-note-btn"
+															class:cr-note-btn--filled={hasNote}
+															aria-expanded={isOpen}
+															onclick={() => toggleQuestion(item.id)}
+														>
+															{hasNote ? 'Note •' : 'Details'}
+														</button>
+													</div>
+												{:else}
+													<button
+														type="button"
+														class="cr-question-main"
+														aria-expanded={isOpen}
+														aria-controls={`cr-detail-${item.id}`}
+														onclick={() => toggleQuestion(item.id)}
+													>
+														<span class="cr-q-title" class:cr-completed={completed}
+															>{item.title}</span
+														>
+														<span class="cr-q-meta">
+															{#if hasNote}
+																<span class="cr-note-btn cr-note-btn--filled">Note</span>
+															{/if}
+															<span class="cr-tag" class:cr-tag--p0={item.priority === 'P0'}
+																>{item.priority}</span
+															>
+															<span class={`cr-tag ${diffClass(item.difficulty)}`}
+																>{item.difficulty}</span
+															>
+														</span>
+														<span class="cr-q-chevron">
+															<svg class="cr-ico cr-ico--sm" aria-hidden="true"
+																><use href="#cr-i-chevron" /></svg
+															>
+														</span>
+													</button>
+													<div class="cr-row-actions">
+														<a
+															class="cr-note-btn cr-detail-link"
+															href={qHref}
+															title={`Open full page for ${item.title}`}
+														>
+															Guide
+														</a>
+														<EnrollButton
+															seed={questionToCardSeed(item)}
+															onOpenReview={(k) => openReviewDialog('review', k)}
+															onToggled={(added) =>
+																roadmapStore.showToast(
+																	added ? 'Added to Daily Review' : 'Removed from Daily Review'
+																)}
+														/>
+													</div>
+												{/if}
+											</div>
+
+											{#if isOpen}
+												<div class="cr-q-details" id={`cr-detail-${item.id}`}>
+													{#if mod.kind === 'concept'}
+														<p>{item.brief}</p>
+														<div class="cr-q-details-bottom">
+															<button
+																type="button"
+																class="cr-btn"
+																onclick={() => openQuestionInQueue(item.id)}
+															>
+																Answer in queue
+															</button>
+															<a class="cr-ref-link" href={qHref}>Full guide page →</a>
+														</div>
+													{:else if isDsa}
+														<div class="cr-dsa-meta-grid">
+															<div class="cr-dsa-meta-row">
+																<span class="cr-dsa-meta-label">Technique / Algo</span>
+																{#each item.tech || [] as t}
+																	<span class="cr-tag">{t}</span>
+																{/each}
+															</div>
+															<div class="cr-dsa-meta-row">
+																<span class="cr-dsa-meta-label">Data Structure</span>
+																{#if item.ds && item.ds.length}
+																	{#each item.ds as d}
+																		<span class="cr-tag">{d}</span>
+																	{/each}
+																{:else}
+																	<span class="cr-tag cr-tag--topic">Scalar / Bits</span>
+																{/if}
+															</div>
+															<div class="cr-dsa-meta-row">
+																<span class="cr-dsa-meta-label"
+																	>Frequency ({item.stars}/5★)</span
+																>
+																<span>{item.freqSummary}</span>
+															</div>
+															{#if item.csvTopics}
+																<div class="cr-dsa-meta-row">
+																	<span class="cr-dsa-meta-label">FG 300 Topics</span>
+																	<span>{item.csvTopics.join(', ')}</span>
+																</div>
+															{/if}
+															<div class="cr-dsa-meta-row">
+																<span class="cr-dsa-meta-label">Universal Lists</span>
+																{#each item.lists || [] as name}
+																	{@const targetRoute = categoryRouteByCategory(
+																		listSlugToCategory[name] || 'dsa'
+																	)}
+																	<a class="cr-list-pill" href={targetRoute.path}>
+																		{name}
+																		<svg class="cr-ico cr-ico--sm" aria-hidden="true"
+																			><use href="#cr-i-arrow" /></svg
+																		>
+																	</a>
+																{/each}
+															</div>
+														</div>
+														<div class="cr-q-details-bottom">
+															<a class="cr-ref-link" href={qHref}>Problem guide &amp; notes →</a>
+															{#if item.ref}
+																<a
+																	class="cr-ref-link"
+																	href={item.ref}
+																	target="_blank"
+																	rel="noopener noreferrer"
+																>
+																	Solve on LeetCode
+																	<svg class="cr-ico cr-ico--sm" aria-hidden="true"
+																		><use href="#cr-i-external" /></svg
+																	>
+																</a>
+															{/if}
+														</div>
+													{:else}
+														<p>{item.brief}</p>
+														{#if item.code}
+															<p class="cr-ref-caption">{runNoteForCategory(mod.category)}</p>
+															<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+															<pre
+																class="cr-source-code"
+																tabindex="0"
+																role="region"
+																aria-label="Quiz code"><code>{item.code}</code></pre>
+														{/if}
+														{#if item.answer}
+															<details
+																class="cr-answer"
+																open={revealed.has(item.id)}
+																ontoggle={(e) => {
+																	const next = new Set(revealed);
+																	if (e.currentTarget.open) next.add(item.id);
+																	else next.delete(item.id);
+																	revealed = next;
+																}}
+															>
+																<summary
+																	>{item.code && item.output
+																		? 'Reveal output and explanation'
+																		: 'Reveal model answer'}</summary
+																>
+																<div class="cr-answer-body">
+																	{#if item.output}
+																		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+																		<pre
+																			class="cr-source-code"
+																			tabindex="0"
+																			role="region"
+																			aria-label="Expected output or reference snippet"><code
+																				>{item.output}</code
+																			></pre>
+																	{/if}
+																	<p>{item.answer}</p>
+																	{#if item.follow}
+																		<p class="cr-follow">
+																			<strong>Follow-up</strong> · {item.follow}
+																		</p>
+																	{/if}
+																</div>
+															</details>
+														{/if}
+														<div class="cr-q-details-bottom">
+															<a class="cr-ref-link" href={qHref}>Permalink &amp; full guide →</a>
+															<span class="cr-ref-caption">Suggested reference</span>
+															<a
+																class="cr-ref-link"
+																href={item.ref || mod.ref}
+																target="_blank"
+																rel="noopener noreferrer"
+															>
+																{item.ref ? hostnameOf(item.ref, mod.refLabel) : mod.refLabel}
+																<svg class="cr-ico cr-ico--sm" aria-hidden="true"
+																	><use href="#cr-i-external" /></svg
+																>
+															</a>
+															{#if item.related}
+																<a
+																	class="cr-ref-link"
+																	href={item.related}
+																	target="_blank"
+																	rel="noopener noreferrer"
+																>
+																	Related BFE.dev quiz
+																	<svg class="cr-ico cr-ico--sm" aria-hidden="true"
+																		><use href="#cr-i-external" /></svg
+																	>
+																</a>
+															{/if}
+														</div>
+													{/if}
+
+													<NoteEditor
+														noteKey={itemNoteKey}
+														scope="item"
+														page="interview-questions"
+														title={item.title}
+														cardSeed={questionToCardSeed(item)}
+														compact={true}
+													/>
+												</div>
+											{/if}
+										</div>
+									{/each}
+								</div>
+								<div class="cr-module-footer">
+									<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-book" /></svg>
+									<span>Reference:</span>
+									<a href={mod.ref} target="_blank" rel="noopener noreferrer">{mod.refLabel}</a>
+									<svg class="cr-ico cr-ico--sm" aria-hidden="true"
+										><use href="#cr-i-external" /></svg
+									>
+								</div>
+							{/if}
+						</article>
+					{/each}
+				{/if}
+			</div>
+		{:else}
+			<section class="cr-queue cr-glass" aria-label="Concept practice queue">
+				<div class="cr-queue-header">
+					<p class="cr-queue-count">
+						{queueAnsweredCount} of {queueItems.length} answered · {queueReviewedCount} reviewed
+					</p>
+				</div>
+				<div
+					class="cr-progress"
+					role="progressbar"
+					aria-label="Concept questions answered"
+					aria-valuemin={0}
+					aria-valuemax={queueItems.length}
+					aria-valuenow={queueAnsweredCount}
+				>
+					<span style="width:{pct(queueAnsweredCount, queueItems.length)}%"></span>
+				</div>
+
+				{#if !activeQueueItem}
+					<h2 tabindex="-1">
+						{queueAnsweredCount === queueItems.length ? 'Round complete' : 'End of the queue'}
+					</h2>
+					<p class="cr-queue-prompt">
+						{queueAnsweredCount === queueItems.length
+							? 'You answered every question in this queue. You can still review or revise any answer.'
+							: 'Skipped questions are still unanswered. Go back to them or revisit your earlier answers.'}
+					</p>
+					<div class="cr-queue-actions">
+						{#if queueAnsweredCount < queueItems.length}
+							<button
+								type="button"
+								class="cr-btn cr-btn--primary"
+								onclick={() => {
+									const first = queueItems.find((i) => !queueSubmitted[i.id]);
+									if (first) {
+										queuePositions = { ...queuePositions, [category]: first.id };
+										storeQueue();
+									}
+								}}
+							>
+								Go to first unanswered
+							</button>
+						{/if}
+						<button
+							type="button"
+							class="cr-btn"
+							onclick={() => {
+								if (queueItems[0]) {
+									queuePositions = { ...queuePositions, [category]: queueItems[0].id };
+									storeQueue();
+								}
+							}}
+						>
+							Back to first question
+						</button>
+					</div>
+				{:else}
+					{@const qIdx = queueItems.indexOf(activeQueueItem)}
+					{@const submitted = Boolean(queueSubmitted[activeQueueItem.id])}
+					{@const draft =
+						queueDrafts[activeQueueItem.id] ?? queueSubmitted[activeQueueItem.id] ?? ''}
+					<div class="cr-queue-meta">
+						<span class="cr-tag"
+							>{activeQueueItem.category === 'react' ? 'React' : 'JavaScript'}</span
+						>
+						<span class="cr-tag" class:cr-tag--p0={activeQueueItem.priority === 'P0'}
+							>{activeQueueItem.priority}</span
+						>
+						<span class="cr-queue-count">Question {qIdx + 1} of {queueItems.length}</span>
+					</div>
+					<h2 tabindex="-1">{activeQueueItem.title}</h2>
+					<p class="cr-queue-prompt">{activeQueueItem.brief}</p>
+					<form onsubmit={submitQueueAnswer}>
+						<label for="cr-queue-answer">Your answer</label>
+						<textarea
+							id="cr-queue-answer"
+							rows="5"
+							maxlength={MAX_ANSWER}
+							value={draft}
+							placeholder="Explain what happens, why it happens, and how you would fix it."
+							oninput={(e) => updateQueueDraft(activeQueueItem.id, e.currentTarget.value)}
+						></textarea>
+						<p class="cr-queue-save-status" role="status">{queueSaveNote}</p>
+						<div class="cr-queue-actions">
+							<button type="submit" class="cr-btn cr-btn--primary">
+								{submitted ? 'Save revised answer' : 'Submit & compare'}
+							</button>
+						</div>
+					</form>
+
+					{#if submitted}
+						<section class="cr-queue-feedback">
+							<h3>Compare with a model answer</h3>
+							<p>{activeQueueItem.answer}</p>
+							{#if activeQueueItem.points?.length}
+								<strong>What a strong answer covers</strong>
+								<ul>
+									{#each activeQueueItem.points as point}
+										<li>{point}</li>
+									{/each}
+								</ul>
+							{/if}
+							{#if activeQueueItem.follow}
+								<p><strong>Follow-up</strong> · {activeQueueItem.follow}</p>
+							{/if}
+							<div class="cr-queue-actions">
+								{#if activeQueueItem.ref}
+									<a
+										class="cr-ref-link"
+										href={activeQueueItem.ref}
+										rel="noopener noreferrer"
+										target="_blank"
+									>
+										Read the reference
+										<svg class="cr-ico cr-ico--sm" aria-hidden="true"
+											><use href="#cr-i-external" /></svg
+										>
+									</a>
+								{/if}
+								<button
+									type="button"
+									class="cr-btn"
+									aria-pressed={isChecked(activeQueueItem)}
+									onclick={() => roadmapStore.setCheck(activeQueueItem, !isChecked(activeQueueItem))}
+								>
+									{isChecked(activeQueueItem) ? 'Reviewed · undo' : 'Mark reviewed'}
+								</button>
+								<EnrollButton
+									seed={questionToCardSeed(activeQueueItem)}
+									compact={false}
+									onOpenReview={(k) => openReviewDialog('review', k)}
+									onToggled={(added) =>
+										roadmapStore.showToast(
+											added ? 'Added to Daily Review' : 'Removed from Daily Review'
+										)}
+								/>
+							</div>
+							<NoteEditor
+								noteKey={`item:${activeQueueItem.pKey}`}
+								scope="item"
+								page="interview-questions"
+								title={activeQueueItem.title}
+								cardSeed={questionToCardSeed(activeQueueItem)}
+								compact={true}
+							/>
+						</section>
+					{/if}
+
+					<div class="cr-queue-actions cr-queue-nav">
+						<button
+							type="button"
+							class="cr-btn"
+							disabled={qIdx === 0}
+							onclick={() => {
+								const prev = queueItems[qIdx - 1];
+								if (prev) {
+									queuePositions = { ...queuePositions, [category]: prev.id };
+									storeQueue();
+								}
+							}}
+						>
+							Previous
+						</button>
+						<button
+							type="button"
+							class="cr-btn"
+							onclick={() => {
+								const nextId = queueItems[qIdx + 1]?.id || 'summary';
+								queuePositions = { ...queuePositions, [category]: nextId };
+								storeQueue();
+							}}
+						>
+							{submitted
+								? qIdx === queueItems.length - 1
+									? 'View summary'
+									: 'Next question'
+								: qIdx === queueItems.length - 1
+									? 'Skip to summary'
+									: 'Skip for now'}
+						</button>
+					</div>
+				{/if}
+			</section>
+		{/if}
+	{/snippet}
+
+	{#snippet overlay()}
+		{#if hmTooltip.visible}
+			{@const keys = roadmapStore.activity[hmTooltip.dateStr] || []}
+			<div
+				class="cr-hm-tooltip"
+				role="tooltip"
+				style={`left:${hmTooltip.x}px;top:${hmTooltip.y}px;`}
+			>
+				<div class="cr-hm-tt-head">
+					<span>
+						{keys.length === 0
+							? 'No problems solved'
+							: `${keys.length} ${keys.length === 1 ? 'problem' : 'problems'} solved`}
+					</span>
+					<span class="cr-hm-tt-date">{formatDateDisplay(hmTooltip.dateStr)}</span>
+				</div>
+				{#if keys.length > 0}
+					<ul class="cr-hm-tt-list">
+						{#each keys.slice(0, 8) as k}
+							{@const it = itemByProgressKey.get(k)}
+							<li class="cr-hm-tt-item">
+								<span class="cr-hm-tt-name">{it ? it.title : k}</span>
+								{#if it}
+									<span class="cr-hm-tt-meta">
+										{it.stars ? `${it.difficulty} · ${it.stars}★` : it.difficulty}
+									</span>
+								{/if}
+							</li>
+						{/each}
+						{#if keys.length > 8}
+							<li class="cr-hm-tt-more">+{keys.length - 8} more</li>
+						{/if}
+					</ul>
+				{/if}
+			</div>
+		{/if}
+	{/snippet}
+</AppShell>

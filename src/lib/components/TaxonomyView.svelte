@@ -1,0 +1,268 @@
+<script lang="ts">
+	import AppShell from '$lib/components/AppShell.svelte';
+	import EnrollButton from '$lib/components/EnrollButton.svelte';
+	import SeoHead from '$lib/components/SeoHead.svelte';
+	import { questionToCardSeed } from '$lib/data/interviewQuestions';
+	import {
+		DATA_STRUCTURE_ENTRIES,
+		PATTERN_ENTRIES,
+		categoryRouteByCategory,
+		type TaxonomyEntry
+	} from '$lib/seo/catalog';
+	import { buildTaxonomyJsonLd } from '$lib/seo/head';
+	import { roadmapStore } from '$lib/stores/roadmap.svelte';
+
+	interface Props {
+		entry: TaxonomyEntry;
+	}
+
+	let { entry }: Props = $props();
+
+	let diffFilter = $state<'all' | 'Easy' | 'Medium' | 'Hard'>('all');
+	let search = $state('');
+
+	const isPattern = $derived(entry.kind === 'pattern');
+	const indexLabel = $derived(isPattern ? 'DSA Patterns' : 'Data Structures');
+	const indexPath = $derived(isPattern ? '/patterns' : '/data-structures');
+
+	const title = $derived(
+		isPattern
+			? `${entry.name} LeetCode Problems (${entry.problems.length}) | Prepin`
+			: `${entry.name} DSA Problems (${entry.problems.length}) | Prepin`
+	);
+	const description = $derived(
+		`Practice ${entry.problems.length} ${entry.name} coding interview problems (${entry.easyCount} Easy, ${entry.mediumCount} Medium, ${entry.hardCount} Hard) across Blind 75, NeetCode 150, and MeetAPro FG 300 with company frequency and FSRS review.`
+	);
+
+	const jsonLd = $derived(
+		buildTaxonomyJsonLd({
+			path: entry.path,
+			title,
+			description,
+			breadcrumbs: [
+				{ name: 'Home', path: '/' },
+				{ name: indexLabel, path: indexPath },
+				{ name: entry.name, path: entry.path }
+			],
+			problems: entry.problems
+		})
+	);
+
+	const filteredProblems = $derived.by(() => {
+		const term = search.trim().toLowerCase();
+		return entry.problems.filter((p) => {
+			if (diffFilter !== 'all' && p.item.difficulty !== diffFilter) return false;
+			if (!term) return true;
+			return [p.item.title, p.item.freqSummary, ...p.tech, ...p.ds, ...p.lists]
+				.filter(Boolean)
+				.join(' ')
+				.toLowerCase()
+				.includes(term);
+		});
+	});
+
+	const completedCount = $derived(
+		entry.problems.filter((p) => roadmapStore.isChecked(p.item)).length
+	);
+	const pct = (done: number, total: number) => (total ? Math.round((done / total) * 100) : 0);
+	const diffClass = (d: string) =>
+		d === 'Easy' ? 'cr-diff--easy' : d === 'Medium' ? 'cr-diff--medium' : d === 'Hard' ? 'cr-diff--hard' : '';
+
+	const siblingEntries = $derived(
+		(isPattern ? PATTERN_ENTRIES : DATA_STRUCTURE_ENTRIES)
+			.filter((x) => x.indexable && x.slug !== entry.slug)
+			.slice(0, 12)
+	);
+</script>
+
+<SeoHead
+	{title}
+	{description}
+	path={entry.path}
+	keywords={[
+		`${entry.name} leetcode problems`,
+		`${entry.name} interview questions`,
+		'blind 75',
+		'neetcode 150',
+		'dsa patterns'
+	]}
+	{jsonLd}
+/>
+
+<AppShell activePath={entry.path}>
+	{#snippet breadcrumb()}
+		<nav class="cr-breadcrumb" aria-label="Breadcrumb">
+			<a href="/">Home</a>
+			<span aria-hidden="true">/</span>
+			<a href={indexPath}>{indexLabel}</a>
+			<span aria-hidden="true">/</span>
+			<span aria-current="page">{entry.name}</span>
+		</nav>
+	{/snippet}
+
+	{#snippet children({ openReviewDialog })}
+		<div class="cr-intro">
+			<div class="cr-heading-row">
+				<h1 class="cr-h1" id="cr-title" tabindex="-1">{entry.name} Interview Problems</h1>
+				<a class="cr-btn cr-btn--primary" href="/dsa">Browse all FG 300</a>
+			</div>
+			<p class="cr-intro-copy">
+				{entry.problems.length} curated {entry.name} coding interview problems across Blind 75, NeetCode
+				150, and MeetAPro FG 300. Filter by difficulty, track your completion, and add high-frequency
+				problems to Daily Review.
+			</p>
+		</div>
+
+		<div class="cr-stats" aria-label={`${entry.name} problem summary`}>
+			<div class="cr-stat cr-glass">
+				<div class="cr-stat-label">Total problems</div>
+				<div class="cr-stat-number">{entry.problems.length}</div>
+				<div class="cr-stat-note">
+					Easy {entry.easyCount} · Med {entry.mediumCount} · Hard {entry.hardCount}
+				</div>
+			</div>
+			<div class="cr-stat cr-glass">
+				<div class="cr-stat-label">Completed</div>
+				<div class="cr-stat-number">{completedCount}</div>
+				<div class="cr-stat-note cr-stat-note--accent">
+					{pct(completedCount, entry.problems.length)}% complete
+				</div>
+			</div>
+			<div class="cr-stat cr-glass">
+				<div class="cr-stat-label">Avg frequency</div>
+				<div class="cr-stat-number">{entry.avgStars}<small>★</small></div>
+				<div class="cr-stat-note">Out of 5 interview stars</div>
+			</div>
+			<div class="cr-stat cr-glass">
+				<div class="cr-stat-label">Lists covered</div>
+				<div class="cr-stat-number">3</div>
+				<div class="cr-stat-note">Blind 75 · NeetCode 150 · FG 300</div>
+			</div>
+		</div>
+
+		<search class="cr-filters">
+			<label class="cr-search">
+				<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-search" /></svg>
+				<input
+					type="search"
+					bind:value={search}
+					placeholder={`Filter ${entry.name} problems…`}
+					aria-label={`Filter ${entry.name} problems`}
+					autocomplete="off"
+				/>
+			</label>
+			<select class="cr-select" bind:value={diffFilter} aria-label="Filter difficulty">
+				<option value="all">All difficulties ({entry.problems.length})</option>
+				<option value="Easy">Easy ({entry.easyCount})</option>
+				<option value="Medium">Medium ({entry.mediumCount})</option>
+				<option value="Hard">Hard ({entry.hardCount})</option>
+			</select>
+			<span class="cr-filter-note" aria-live="polite">
+				{filteredProblems.length} {filteredProblems.length === 1 ? 'problem' : 'problems'} shown
+			</span>
+		</search>
+
+		<div class="cr-module-stack">
+			<article class="cr-module">
+				<div class="cr-module-header">
+					<div class="cr-module-icon">
+						<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-activity" /></svg>
+					</div>
+					<div class="cr-module-labels">
+						<h2 class="cr-module-name">{entry.name} Problem List</h2>
+						<div class="cr-module-desc">Ranked by interview frequency score across top tech companies</div>
+					</div>
+					<div class="cr-module-progress">
+						<div class="cr-module-count">{completedCount}/{entry.problems.length} done</div>
+						<div class="cr-progress">
+							<span style="width:{pct(completedCount, entry.problems.length)}%"></span>
+						</div>
+					</div>
+				</div>
+
+				<div class="cr-question-list">
+					{#each filteredProblems as prob (prob.slug)}
+						{@const completed = roadmapStore.isChecked(prob.item)}
+						<div class="cr-question" id={`cr-q-${prob.item.id}`}>
+							<div class="cr-question-row">
+								<label class="cr-checkbox">
+									<input
+										type="checkbox"
+										checked={completed}
+										aria-label={`Mark ${prob.item.title} completed`}
+										onchange={(e) => roadmapStore.setCheck(prob.item, e.currentTarget.checked)}
+									/>
+									<span class="cr-check-ui"
+										><svg class="cr-ico" aria-hidden="true"><use href="#cr-i-check" /></svg></span
+									>
+								</label>
+
+								<a class="cr-question-main cr-question-link" href={prob.path}>
+									<span class="cr-q-head">
+										<span class="cr-q-title" class:cr-completed={completed}>{prob.item.title}</span>
+										{#if prob.item.freqSummary}
+											<span class="cr-q-sub">{prob.item.freqSummary}</span>
+										{/if}
+									</span>
+									<span class="cr-q-meta">
+										{#each prob.lists as listName}
+											{@const catKey =
+												listName === 'Blind 75'
+													? 'blind75'
+													: listName === 'NeetCode 150'
+														? 'neetcode150'
+														: 'dsa'}
+											<span class="cr-tag cr-tag--list" title={`In ${listName}`}>
+												{categoryRouteByCategory(catKey).navLabel}
+											</span>
+										{/each}
+										<span class={`cr-tag ${diffClass(prob.item.difficulty)}`}
+											>{prob.item.difficulty}</span
+										>
+										{#if prob.item.stars}
+											<span class="cr-stars" title={`Frequency ${prob.item.stars}/5`}>
+												<span class="cr-stars-on">{'★'.repeat(prob.item.stars)}</span>
+												<span class="cr-stars-off">{'★'.repeat(5 - prob.item.stars)}</span>
+											</span>
+										{/if}
+									</span>
+								</a>
+
+								<div class="cr-row-actions">
+									{#if prob.item.ref}
+										<a
+											class="cr-note-btn cr-detail-link"
+											href={prob.item.ref}
+											target="_blank"
+											rel="noopener noreferrer"
+										>
+											LC ↗
+										</a>
+									{/if}
+									<EnrollButton
+										seed={questionToCardSeed(prob.item)}
+										onOpenReview={(k) => openReviewDialog('review', k)}
+										onToggled={(added) =>
+											roadmapStore.showToast(
+												added ? 'Added to Daily Review' : 'Removed from Daily Review'
+											)}
+									/>
+								</div>
+							</div>
+						</div>
+					{/each}
+				</div>
+			</article>
+		</div>
+
+		<section class="cr-taxonomy-strip cr-glass" aria-label={`Related ${indexLabel}`}>
+			<div class="cr-taxonomy-strip-row">
+				<span class="cr-taxonomy-strip-label">More {indexLabel}:</span>
+				{#each siblingEntries as sib}
+					<a class="cr-tag cr-tag--link" href={sib.path}>{sib.name} ({sib.problems.length})</a>
+				{/each}
+				<a class="cr-tag cr-tag--link cr-tag--p0" href={indexPath}>View all →</a>
+			</div>
+		</section>
+	{/snippet}
+</AppShell>
