@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import AppShell from '$lib/components/AppShell.svelte';
 	import EnrollButton from '$lib/components/EnrollButton.svelte';
 	import SeoHead from '$lib/components/SeoHead.svelte';
@@ -11,6 +12,12 @@
 	} from '$lib/seo/catalog';
 	import { buildTaxonomyJsonLd } from '$lib/seo/head';
 	import { roadmapStore } from '$lib/stores/roadmap.svelte';
+	import {
+		matchesDifficulty,
+		sortByQuestionOrder,
+		type DifficultyFilter,
+		type QuestionSortOption
+	} from '$lib/utils/questionFilters';
 
 	interface Props {
 		entry: TaxonomyEntry;
@@ -18,8 +25,27 @@
 
 	let { entry }: Props = $props();
 
-	let diffFilter = $state<'all' | 'Easy' | 'Medium' | 'Hard'>('all');
+	let diffFilter = $state<DifficultyFilter>('all');
+	let sortBy = $state<QuestionSortOption>('default');
 	let search = $state('');
+
+	function resetFilters() {
+		diffFilter = 'all';
+		sortBy = 'default';
+		search = '';
+	}
+
+	let lastEntryPath = untrack(() => entry.path);
+	$effect(() => {
+		if (entry.path !== lastEntryPath) {
+			lastEntryPath = entry.path;
+			resetFilters();
+		}
+	});
+
+	const hasActiveFilters = $derived(
+		search.trim() !== '' || diffFilter !== 'all' || sortBy !== 'default'
+	);
 
 	const isPattern = $derived(entry.kind === 'pattern');
 	const indexLabel = $derived(isPattern ? 'DSA Patterns' : 'Data Structures');
@@ -50,8 +76,8 @@
 
 	const filteredProblems = $derived.by(() => {
 		const term = search.trim().toLowerCase();
-		return entry.problems.filter((p) => {
-			if (diffFilter !== 'all' && p.item.difficulty !== diffFilter) return false;
+		const matched = entry.problems.filter((p) => {
+			if (!matchesDifficulty(p.item, diffFilter)) return false;
 			if (!term) return true;
 			return [p.item.title, p.item.freqSummary, ...p.tech, ...p.ds, ...p.lists]
 				.filter(Boolean)
@@ -59,6 +85,7 @@
 				.toLowerCase()
 				.includes(term);
 		});
+		return sortByQuestionOrder(matched, sortBy, (p) => p.item);
 	});
 
 	const completedCount = $derived(
@@ -157,12 +184,33 @@
 				<option value="Medium">Medium ({entry.mediumCount})</option>
 				<option value="Hard">Hard ({entry.hardCount})</option>
 			</select>
+			<select class="cr-select" bind:value={sortBy} aria-label="Sort problems">
+				<option value="default">Frequency (High → Low)</option>
+				<option value="freq-asc">Frequency (Low → High)</option>
+				<option value="diff-asc">Difficulty (Easy → Hard)</option>
+				<option value="diff-desc">Difficulty (Hard → Easy)</option>
+			</select>
+			{#if hasActiveFilters}
+				<button type="button" class="cr-btn cr-btn--sm" onclick={resetFilters}>
+					Reset filters
+				</button>
+			{/if}
 			<span class="cr-filter-note" aria-live="polite">
 				{filteredProblems.length} {filteredProblems.length === 1 ? 'problem' : 'problems'} shown
 			</span>
 		</search>
 
 		<div class="cr-module-stack">
+			{#if filteredProblems.length === 0}
+				<div class="cr-empty cr-glass">
+					<div class="cr-empty-icon">
+						<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-search" /></svg>
+					</div>
+					<h3>No problems found</h3>
+					<p>Try a different keyword or difficulty filter.</p>
+					<button type="button" class="cr-btn" onclick={resetFilters}>Clear filters</button>
+				</div>
+			{:else}
 			<article class="cr-module">
 				<div class="cr-module-header">
 					<div class="cr-module-icon">
@@ -253,6 +301,7 @@
 					{/each}
 				</div>
 			</article>
+			{/if}
 		</div>
 
 		<section class="cr-taxonomy-strip cr-glass" aria-label={`Related ${indexLabel}`}>

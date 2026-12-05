@@ -27,6 +27,12 @@
 	import { buildCategoryJsonLd } from '$lib/seo/head';
 	import { QUEUE_KEY, localDateKey, roadmapStore, storage } from '$lib/stores/roadmap.svelte';
 	import { studyStore } from '$lib/stores/study.svelte';
+	import {
+		matchesDifficulty,
+		sortByQuestionOrder,
+		type DifficultyFilter,
+		type QuestionSortOption
+	} from '$lib/utils/questionFilters';
 
 	interface Props {
 		routeMeta: CategoryRouteMeta;
@@ -37,7 +43,6 @@
 	const MAX_ANSWER = 8000;
 	const isDsaCategory = (cat: string) =>
 		cat === 'dsa' || cat === 'blind75' || cat === 'neetcode150';
-	const diffRank: Record<string, number> = { Easy: 1, Medium: 2, Hard: 3 };
 	const listDisplayLabel: Record<string, string> = {
 		'MeetAPro FG 300': 'FG 300',
 		'Blind 75': 'Blind 75',
@@ -61,11 +66,11 @@
 	let priority = $state('all');
 	let status = $state<'all' | 'todo' | 'done' | 'notes' | 'due' | 'srs'>('all');
 	let search = $state('');
-	let dsaDiff = $state('all');
+	let difficulty = $state<DifficultyFilter>('all');
 	let dsaTech = $state('all');
 	let dsaDs = $state('all');
 	let dsaFreq = $state('all');
-	let dsaSort = $state('default');
+	let sortBy = $state<QuestionSortOption>('default');
 
 	let moduleOverrides = $state<Record<string, boolean>>({});
 	let openModuleNotes = $state<Set<string>>(new Set());
@@ -264,15 +269,11 @@
 	});
 
 	const hasActiveFilters = $derived.by(() => {
-		if (search.trim() || status !== 'all') return true;
+		if (search.trim() || status !== 'all' || difficulty !== 'all' || sortBy !== 'default') {
+			return true;
+		}
 		if (isDsaView) {
-			return (
-				dsaDiff !== 'all' ||
-				dsaTech !== 'all' ||
-				dsaDs !== 'all' ||
-				dsaFreq !== 'all' ||
-				dsaSort !== 'default'
-			);
+			return dsaTech !== 'all' || dsaDs !== 'all' || dsaFreq !== 'all';
 		}
 		return priority !== 'all';
 	});
@@ -309,8 +310,9 @@
 				if (status === 'due' && !studyStore.isDue(item.pKey)) return false;
 				if (status === 'srs' && !studyStore.hasCard(item.pKey)) return false;
 
+				if (!matchesDifficulty(item, difficulty)) return false;
+
 				if (dsaMode) {
-					if (dsaDiff !== 'all' && item.difficulty !== dsaDiff) return false;
 					if (dsaTech !== 'all' && !(item.tech || []).includes(dsaTech)) return false;
 					if (dsaDs !== 'all' && !(item.ds || []).includes(dsaDs)) return false;
 					if (!matchesFreqFilter(item)) return false;
@@ -338,25 +340,7 @@
 				return terms.every((term) => searchable.includes(term));
 			});
 
-		if (!dsaMode || dsaSort === 'default') return matched;
-		const copy = [...matched];
-		if (dsaSort === 'freq-desc')
-			copy.sort((a, b) => (b.stars || 0) - (a.stars || 0) || (b.score || 0) - (a.score || 0));
-		else if (dsaSort === 'freq-asc')
-			copy.sort((a, b) => (a.stars || 0) - (b.stars || 0) || (a.score || 0) - (b.score || 0));
-		else if (dsaSort === 'diff-asc')
-			copy.sort(
-				(a, b) =>
-					(diffRank[a.difficulty] || 0) - (diffRank[b.difficulty] || 0) ||
-					(b.score || 0) - (a.score || 0)
-			);
-		else if (dsaSort === 'diff-desc')
-			copy.sort(
-				(a, b) =>
-					(diffRank[b.difficulty] || 0) - (diffRank[a.difficulty] || 0) ||
-					(b.score || 0) - (a.score || 0)
-			);
-		return copy;
+		return sortByQuestionOrder(matched, sortBy, (item) => item);
 	}
 
 	const visibleRows = $derived.by(() =>
@@ -505,11 +489,11 @@
 		status = 'all';
 		search = '';
 		format = 'all';
-		dsaDiff = 'all';
+		difficulty = 'all';
 		dsaTech = 'all';
 		dsaDs = 'all';
 		dsaFreq = 'all';
-		dsaSort = 'default';
+		sortBy = 'default';
 	}
 
 	function selectFormat(nextFormat: 'all' | 'theory' | 'concept' | 'output' | 'coding') {
@@ -960,20 +944,23 @@
 						<option value="P1">P1 · Important</option>
 						<option value="P2">P2 · Advanced</option>
 					</select>
-				{:else}
-					<select
-						class="cr-select"
-						bind:value={dsaDiff}
-						aria-label="Filter difficulty"
-						onchange={() => {
-							if (dsaDiff !== 'all') openVisibleModules();
-						}}
-					>
-						<option value="all">All difficulties</option>
-						<option value="Easy">Easy</option>
-						<option value="Medium">Medium</option>
-						<option value="Hard">Hard</option>
-					</select>
+				{/if}
+
+				<select
+					class="cr-select"
+					bind:value={difficulty}
+					aria-label="Filter difficulty"
+					onchange={() => {
+						if (difficulty !== 'all') openVisibleModules();
+					}}
+				>
+					<option value="all">All difficulties</option>
+					<option value="Easy">Easy</option>
+					<option value="Medium">Medium</option>
+					<option value="Hard">Hard</option>
+				</select>
+
+				{#if isDsaView}
 					<select
 						class="cr-select"
 						bind:value={dsaTech}
@@ -1015,14 +1002,17 @@
 						<option value="2">★★ (2★ Low-Med)</option>
 						<option value="1">★ (1★ Niche)</option>
 					</select>
-					<select class="cr-select" bind:value={dsaSort} aria-label="Sort problems">
-						<option value="default">Default order</option>
+				{/if}
+
+				<select class="cr-select" bind:value={sortBy} aria-label="Sort problems">
+					<option value="default">Default order</option>
+					{#if isDsaView}
 						<option value="freq-desc">Frequency (High → Low)</option>
 						<option value="freq-asc">Frequency (Low → High)</option>
-						<option value="diff-asc">Difficulty (Easy → Hard)</option>
-						<option value="diff-desc">Difficulty (Hard → Easy)</option>
-					</select>
-				{/if}
+					{/if}
+					<option value="diff-asc">Difficulty (Easy → Hard)</option>
+					<option value="diff-desc">Difficulty (Hard → Easy)</option>
+				</select>
 
 				<select class="cr-select" bind:value={status} aria-label="Filter completion status">
 					<option value="all">All status</option>
