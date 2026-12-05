@@ -359,18 +359,23 @@ export function consumeAuthCallbackQuery(): AuthCallbackNotice | null {
 }
 
 export async function fetchAuthSession(): Promise<AuthSessionResponse> {
-	const res = await apiFetch('/api/auth/me', {
-		cache: 'no-store'
-	});
-	if (!res.ok) {
-		return {
-			authenticated: false,
-			user: null,
-			syncSeq: 0,
-			providers: { google: false, github: false }
-		};
+	const fallback: AuthSessionResponse = {
+		authenticated: false,
+		user: null,
+		syncSeq: 0,
+		providers: { google: false, github: false }
+	};
+	try {
+		const res = await apiFetch('/api/auth/me', {
+			cache: 'no-store'
+		});
+		if (!res.ok) return fallback;
+		const contentType = res.headers.get('content-type') || '';
+		if (!contentType.includes('application/json')) return fallback;
+		return (await res.json()) as AuthSessionResponse;
+	} catch {
+		return fallback;
 	}
-	return (await res.json()) as AuthSessionResponse;
 }
 
 export async function exchangeTauriAuthTicket(ticket: string): Promise<{

@@ -107,7 +107,7 @@
 			if (pendingPayload === payload) pendingPayload = null;
 			await studyStore.saveNote(payload);
 			if (loadedForKey === payload.key) {
-				saveStatus = payload.markdown.trim() || payload.tags.length ? 'Saved to IndexedDB' : 'Cleared';
+				saveStatus = payload.markdown.trim() || payload.tags.length ? 'Saved' : 'Cleared';
 			}
 		}, 350);
 	}
@@ -176,7 +176,7 @@
 					type="button"
 					class="os-note-btn"
 					aria-pressed={inDeck}
-					title={inDeck ? 'In Daily Review — click to remove' : 'Add to Daily Review (FSRS)'}
+					title={inDeck ? 'In Daily Review — click to remove' : 'Add to Daily Review'}
 					onclick={toggleDeck}
 				>
 					{inDeck ? '✓ In Review' : '+ Daily Review'}

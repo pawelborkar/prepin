@@ -57,7 +57,7 @@
 			? 'Suspended in Daily Review — click to remove'
 			: inDeck
 				? 'In Daily Review — click to remove'
-				: 'Add to Daily Review (FSRS)'}
+				: 'Add to Daily Review'}
 		onclick={toggleEnroll}
 	>
 		{#if isSuspended}
