@@ -138,7 +138,7 @@ class SyncStore {
 			const label = session.user.name || `@${session.user.login}`;
 			const providerLabel = authNotice.provider === 'google' ? 'Google' : 'GitHub';
 			const summary = syncCounts
-				? ` · Synced ${syncCounts.notes} notes & ${syncCounts.cards} FSRS cards.`
+				? ` · Synced ${syncCounts.notes} notes and ${syncCounts.cards} flashcards.`
 				: '.';
 			const msg = `Signed in with ${providerLabel} as ${label}${summary}`;
 			this.statusMessage = msg;
@@ -188,7 +188,7 @@ class SyncStore {
 			const label = res.user.name || `@${res.user.login}`;
 			const providerLabel = parsed.provider === 'google' ? 'Google' : 'GitHub';
 			const summary = syncRes
-				? ` · Synced ${syncRes.counts.notes} notes & ${syncRes.counts.cards} FSRS cards.`
+				? ` · Synced ${syncRes.counts.notes} notes and ${syncRes.counts.cards} flashcards.`
 				: '.';
 			const msg = `Signed in with ${providerLabel} as ${label}${summary}`;
 			this.statusMessage = msg;
@@ -324,10 +324,10 @@ class SyncStore {
 		if (!options.quiet) {
 			this.statusMessage =
 				mode === 'push'
-					? 'Overwriting cloud data from this device…'
+					? 'Uploading to cloud…'
 					: mode === 'pull'
-						? 'Restoring this device from cloud…'
-						: 'Syncing with Cloudflare D1…';
+						? 'Restoring from cloud…'
+						: 'Syncing…';
 		}
 
 		this.inFlightPromise = this.runSyncInternal(mode, Boolean(options.quiet)).finally(() => {
@@ -356,8 +356,8 @@ class SyncStore {
 				this.emitRestoredEvent();
 			}
 			if (!quiet) {
-				const verb = mode === 'push' ? 'Pushed' : mode === 'pull' ? 'Restored' : 'Synced';
-				this.statusMessage = `${verb} (${res.counts.notes} notes, ${res.counts.cards} FSRS cards).`;
+				const verb = mode === 'push' ? 'Uploaded' : mode === 'pull' ? 'Restored' : 'Synced';
+				this.statusMessage = `${verb} ${res.counts.notes} notes and ${res.counts.cards} flashcards.`;
 			}
 			return { serverSeq: res.serverSeq, counts: res.counts };
 		} catch (err) {
@@ -371,7 +371,7 @@ class SyncStore {
 		}
 	}
 
-	async disconnect(message = 'Signed out of cloud sync.'): Promise<void> {
+	async disconnect(message = 'Signed out.'): Promise<void> {
 		if (this.debounceTimer) {
 			clearTimeout(this.debounceTimer);
 			this.debounceTimer = null;

@@ -9,6 +9,7 @@ import {
 	jsonResponse,
 	upsertGitHubUserAndSession
 } from '../../_lib/session.js';
+import { readJsonBodyWithLimit } from '../../_lib/security.js';
 
 /** @param {{ request: Request; env: Record<string, any> }} context */
 export async function onRequestPost({ request, env }) {
@@ -19,11 +20,13 @@ export async function onRequestPost({ request, env }) {
 		);
 	}
 
+	const parsed = await readJsonBodyWithLimit(request, 4_096);
+	if (parsed.error) return parsed.error;
+
 	try {
-		const payload = await request.json();
-		const token = typeof payload?.token === 'string' ? payload.token.trim() : '';
-		if (!token) {
-			return jsonResponse({ error: 'Missing GitHub token.' }, 400);
+		const token = typeof parsed.data?.token === 'string' ? parsed.data.token.trim() : '';
+		if (!token || token.length > 256 || /[\s\r\n\0]/.test(token)) {
+			return jsonResponse({ error: 'Invalid GitHub token format.' }, 400);
 		}
 
 		const userRes = await fetch('https://api.github.com/user', {
@@ -32,7 +35,8 @@ export async function onRequestPost({ request, env }) {
 				Authorization: `Bearer ${token}`,
 				'X-GitHub-Api-Version': '2022-11-28',
 				'User-Agent': 'os-pawel-in-oauth'
-			}
+			},
+			signal: AbortSignal.timeout(8_000)
 		});
 
 		if (userRes.status === 401) {
@@ -56,10 +60,7 @@ export async function onRequestPost({ request, env }) {
 			200,
 			{ 'Set-Cookie': sessionResult.cookieHeader }
 		);
-	} catch (err) {
-		return jsonResponse(
-			{ error: err instanceof Error ? err.message : 'Token verification failed.' },
-			500
-		);
+	} catch {
+		return jsonResponse({ error: 'Token verification failed.' }, 500);
 	}
 }

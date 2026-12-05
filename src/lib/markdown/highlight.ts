@@ -379,8 +379,17 @@ export function highlightCode(
 	};
 }
 
+const SAFE_SSR_SPAN_RE = /^<span class="([a-zA-Z0-9_-]+(?:\s+[a-zA-Z0-9_-]+)*)">$/;
+
 export function sanitizeHljsMarkup(raw: string): string {
-	if (typeof window === 'undefined') return raw;
+	if (typeof window === 'undefined') {
+		return raw.replace(/<\/?[^>]*>|[<>]/g, (token) => {
+			if (token === '</span>' || SAFE_SSR_SPAN_RE.test(token)) {
+				return token;
+			}
+			return token.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+		});
+	}
 	return DOMPurify.sanitize(raw, {
 		ALLOWED_TAGS: ['span', '#text'],
 		ALLOWED_ATTR: ['class'],

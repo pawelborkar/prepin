@@ -13,8 +13,7 @@
       "identifier": "http:default",
       "allow": [
         { "url": "https://prepin.pages.dev/api/*" },
-        { "url": "https://*.pawel.in/api/*" },
-        { "url": "https://api.github.com/*" },
+        { "url": "https://prepin.pawel.in/api/*" },
         { "url": "http://127.0.0.1:8788/api/*" },
         { "url": "http://localhost:8788/api/*" }
       ]

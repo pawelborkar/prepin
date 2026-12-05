@@ -2,6 +2,7 @@ node_modules
 .svelte-kit
 build
 .DS_Store
+.dev.vars
 .env
 .env.*
 !.env.example

@@ -19,6 +19,7 @@ import { markCardChanged, markNoteChanged, markRevlogAdded } from '$lib/sync/d1S
 export interface ReviewUndoEntry {
 	previousCard: SrsCardRecord;
 	revlogId?: number;
+	reviewAt?: number;
 	grade: Grade;
 	kind: 'review' | 'suspend';
 }
@@ -291,7 +292,13 @@ class StudyStore {
 		this.notifyMutation();
 		return {
 			updatedCard: plainUpdated,
-			undoEntry: { previousCard, revlogId, grade, kind: 'review' }
+			undoEntry: {
+				previousCard,
+				revlogId,
+				reviewAt: revlog.reviewAt,
+				grade,
+				kind: 'review'
+			}
 		};
 	}
 

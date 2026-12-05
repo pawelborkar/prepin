@@ -8,6 +8,7 @@ import {
 	getSessionSecret,
 	jsonResponse,
 	providerFromUserId,
+	sanitizeAvatarUrl,
 	verifySessionToken
 } from '../../_lib/session.js';
 
@@ -25,12 +26,12 @@ export async function onRequestGet({ request, env }) {
 	}
 
 	const row = await env.DB.prepare(
-		'SELECT id, login, name, avatar_url, sync_seq FROM users WHERE id = ?'
+		'SELECT id, login, name, avatar_url, sync_seq, session_version FROM users WHERE id = ?'
 	)
 		.bind(session.uid)
 		.first();
 
-	if (!row) {
+	if (!row || Number(row.session_version ?? 1) !== session.ver) {
 		return jsonResponse(
 			{ authenticated: false, user: null, syncSeq: 0, providers },
 			200,
@@ -45,7 +46,7 @@ export async function onRequestGet({ request, env }) {
 			provider: providerFromUserId(row.id),
 			login: row.login,
 			name: row.name ?? undefined,
-			avatar_url: row.avatar_url ?? ''
+			avatar_url: sanitizeAvatarUrl(row.avatar_url)
 		},
 		syncSeq: Number(row.sync_seq ?? 0),
 		providers

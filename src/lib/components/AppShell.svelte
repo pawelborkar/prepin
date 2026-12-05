@@ -1,17 +1,20 @@
 <script lang="ts">
-	import { onMount, type Snippet } from 'svelte';
+	import { onMount, tick, untrack, type Snippet } from 'svelte';
+	import AccountabilityDialog from '$lib/components/AccountabilityDialog.svelte';
 	import BackupSyncDialog from '$lib/components/BackupSyncDialog.svelte';
+	import ExportRestoreDialog from '$lib/components/ExportRestoreDialog.svelte';
+	import NotesDrawer, { type NoteDrawerTarget } from '$lib/components/NotesDrawer.svelte';
 	import ReviewDialog from '$lib/components/ReviewDialog.svelte';
 	import {
 		allQuestions,
-		buildStarterDeckCandidates,
-		modules,
-		progressKey
+		buildStarterDeckCandidates
 	} from '$lib/data/interviewQuestions';
 	import type { Track } from '$lib/data/types';
 	import { DATA_STRUCTURE_ENTRIES, PATTERN_ENTRIES } from '$lib/seo/catalog';
+	import { gamificationStore } from '$lib/stores/gamification.svelte';
 	import { roadmapStore, uniqueAllQuestions } from '$lib/stores/roadmap.svelte';
 	import { studyStore } from '$lib/stores/study.svelte';
+	import { syncStore } from '$lib/stores/sync.svelte';
 	import '$lib/styles/interview-questions.css';
 
 	interface Props {
@@ -25,6 +28,9 @@
 						cardKey?: string | null
 					) => void;
 					openSyncDialog: () => void;
+					openAccountabilityDialog: (tab?: 'contract' | 'peers') => void;
+					openNotesDrawer: (target: NoteDrawerTarget) => void;
+					activeNoteKey: string | null;
 					rootEl: HTMLElement | undefined;
 					scrollEl: HTMLElement | undefined;
 				}
@@ -38,11 +44,18 @@
 	let { activePath, breadcrumb, children, overlay, onRestored, onScroll }: Props = $props();
 
 	let rootEl: HTMLElement | undefined = $state();
+	let mainEl: HTMLElement | undefined = $state();
+	let sidebarEl: HTMLElement | undefined = $state();
+	let scrollerEl: HTMLDivElement | undefined = $state();
+	let sheetEl: HTMLDivElement | undefined = $state();
 	let scrollEl: HTMLElement | undefined = $state();
 	let menuBtnEl: HTMLButtonElement | undefined = $state();
 	let sidebarCloseBtnEl: HTMLButtonElement | undefined = $state();
 	let mobileSidebarOpen = $state(false);
+	let drawerActive = $state(false);
 	let isMobile = $state(false);
+	let pendingRestoreFocus = true;
+	let closeFallbackTimer: ReturnType<typeof setTimeout> | undefined;
 
 	let reviewOpen = $state(false);
 	let reviewMounted = $state(false);
@@ -51,6 +64,25 @@
 
 	let syncOpen = $state(false);
 	let syncMounted = $state(false);
+
+	let exportOpen = $state(false);
+	let exportMounted = $state(false);
+
+	let accountabilityOpen = $state(false);
+	let accountabilityMounted = $state(false);
+	let accountabilityTab = $state<'contract' | 'peers'>('contract');
+
+	let notesDrawerOpen = $state(false);
+	let notesDrawerMounted = $state(false);
+	let notesDrawerTarget = $state<NoteDrawerTarget | null>(null);
+
+	let lastActivePath = untrack(() => activePath);
+	$effect(() => {
+		if (activePath !== lastActivePath) {
+			lastActivePath = activePath;
+			notesDrawerOpen = false;
+		}
+	});
 
 	const starterCandidates = buildStarterDeckCandidates();
 
@@ -67,6 +99,32 @@
 	export function openSyncDialog() {
 		syncMounted = true;
 		syncOpen = true;
+	}
+
+	export function openExportDialog() {
+		exportMounted = true;
+		exportOpen = true;
+	}
+
+	export function openAccountabilityDialog(tab: 'contract' | 'peers' = 'contract') {
+		accountabilityMounted = true;
+		accountabilityTab = tab;
+		accountabilityOpen = true;
+	}
+
+	export function openNotesDrawer(target: NoteDrawerTarget) {
+		if (notesDrawerOpen && notesDrawerTarget?.noteKey === target.noteKey) {
+			notesDrawerOpen = false;
+			return;
+		}
+		notesDrawerMounted = true;
+		notesDrawerTarget = target;
+		notesDrawerOpen = true;
+	}
+
+	function handleExportClick() {
+		if (isMobile && drawerActive) finalizeDrawerClose(false);
+		openExportDialog();
 	}
 
 	function isDsaCategory(cat: string) {
@@ -97,8 +155,16 @@
 	const patternHubCount = PATTERN_ENTRIES.filter((p) => p.indexable).length;
 	const dsHubCount = DATA_STRUCTURE_ENTRIES.length;
 
+	$effect(() => {
+		if (typeof document === 'undefined') return;
+		const theme = roadmapStore.resolvedTheme;
+		document.documentElement.dataset.theme = theme;
+		document.documentElement.style.colorScheme = theme;
+	});
+
 	onMount(() => {
 		roadmapStore.init();
+		gamificationStore.init();
 		void studyStore.ensureLoaded().then(async () => {
 			await studyStore.seedStarterDeck(starterCandidates, 10);
 		});
@@ -108,92 +174,144 @@
 			isMobile = mqMob.matches;
 			mqMob.addEventListener?.('change', (e) => {
 				isMobile = e.matches;
-				if (!e.matches) mobileSidebarOpen = false;
+				if (!e.matches) finalizeDrawerClose(false);
 			});
 		}
 
 		const onKeyDown = (e: KeyboardEvent) => {
-			if (e.key === 'Escape' && isMobile && mobileSidebarOpen) {
+			if (e.key === 'Escape' && isMobile && drawerActive) {
 				closeMobileSidebar(true);
 			}
 		};
 		window.addEventListener('keydown', onKeyDown);
+
+		// Fallback scroll listener for backdrop opacity when scroll-driven animations aren't supported
+		const supportsScrollTimeline =
+			typeof CSS !== 'undefined' && CSS.supports?.('animation-timeline: scroll()');
+		const handleDrawerScroll = () => {
+			if (!isMobile || !drawerActive || !scrollerEl || !sheetEl || !rootEl) return;
+			const w = sheetEl.offsetWidth || 1;
+			const ratio = Math.max(0, Math.min(1, 1 - scrollerEl.scrollLeft / w));
+			rootEl.style.setProperty('--drawer-backdrop', ratio.toFixed(3));
+		};
+		if (!supportsScrollTimeline && scrollerEl) {
+			scrollerEl.addEventListener('scroll', handleDrawerScroll, { passive: true });
+		}
+
+		// IntersectionObserver detects when the swipeable drawer sheet has fully opened or closed
+		let observer: IntersectionObserver | undefined;
+		if (typeof IntersectionObserver !== 'undefined' && sidebarEl && sheetEl) {
+			const visibleThreshold = 1 / Math.max(window.innerWidth, 320);
+			observer = new IntersectionObserver(
+				(entries) => {
+					if (!isMobile || !drawerActive) return;
+					const entry = entries.at(-1);
+					if (!entry) return;
+					if (entry.intersectionRatio < visibleThreshold && mobileSidebarOpen) {
+						finalizeDrawerClose(pendingRestoreFocus);
+					} else if (entry.intersectionRatio >= 0.99 && !mobileSidebarOpen) {
+						mobileSidebarOpen = true;
+					}
+				},
+				{ root: sidebarEl, threshold: [visibleThreshold, 0.99] }
+			);
+			observer.observe(sheetEl);
+		}
+
 		return () => {
+			clearTimeout(closeFallbackTimer);
 			window.removeEventListener('keydown', onKeyDown);
+			if (!supportsScrollTimeline && scrollerEl) {
+				scrollerEl.removeEventListener('scroll', handleDrawerScroll);
+			}
+			observer?.disconnect();
+			if (mainEl && 'inert' in mainEl) mainEl.inert = false;
+			document.documentElement.classList.remove('cr-drawer-lock');
 		};
 	});
 
-	function openMobileSidebar() {
-		mobileSidebarOpen = true;
-		queueMicrotask(() => sidebarCloseBtnEl?.focus({ preventScroll: true }));
+	function setPageInert(inert: boolean) {
+		if (mainEl && 'inert' in mainEl) {
+			mainEl.inert = inert;
+		}
+		document.documentElement.classList.toggle('cr-drawer-lock', inert);
 	}
 
-	function closeMobileSidebar(restoreFocus = true) {
-		if (!mobileSidebarOpen) return;
+	function finalizeDrawerClose(restoreFocus: boolean) {
+		clearTimeout(closeFallbackTimer);
+		if (!drawerActive && !mobileSidebarOpen) return;
+		drawerActive = false;
 		mobileSidebarOpen = false;
+		setPageInert(false);
+		rootEl?.style.removeProperty('--drawer-backdrop');
 		if (restoreFocus) {
 			queueMicrotask(() => menuBtnEl?.focus({ preventScroll: true }));
 		}
 	}
 
+	async function openMobileSidebar() {
+		if (drawerActive) return;
+		clearTimeout(closeFallbackTimer);
+		drawerActive = true;
+		mobileSidebarOpen = true;
+		setPageInert(true);
+		await tick();
+		if (!drawerActive || !scrollerEl) return;
+
+		if (
+			!CSS.supports?.('scroll-initial-target', 'nearest') ||
+			scrollerEl.scrollLeft < scrollerEl.offsetWidth - 2
+		) {
+			scrollerEl.scrollTo({ left: scrollerEl.offsetWidth, behavior: 'instant' });
+			await new Promise<void>((r) =>
+				requestAnimationFrame(() => requestAnimationFrame(() => r()))
+			);
+		}
+		if (!drawerActive || !scrollerEl) return;
+
+		if (!CSS.supports?.('animation-timeline: scroll()') && rootEl) {
+			rootEl.style.setProperty('--drawer-backdrop', '1');
+		}
+		scrollerEl.scrollTo({ left: 0, behavior: 'auto' });
+		sidebarCloseBtnEl?.focus({ preventScroll: true });
+	}
+
+	function closeMobileSidebar(restoreFocus = true, instant = false) {
+		if (!drawerActive) return;
+		pendingRestoreFocus = restoreFocus;
+		const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+		if (instant || reducedMotion || !scrollerEl) {
+			finalizeDrawerClose(restoreFocus);
+			return;
+		}
+		scrollerEl.scrollTo({ left: scrollerEl.offsetWidth, behavior: 'auto' });
+		clearTimeout(closeFallbackTimer);
+		closeFallbackTimer = setTimeout(() => {
+			if (drawerActive) finalizeDrawerClose(pendingRestoreFocus);
+		}, 420);
+	}
+
 	function toggleSidebar() {
 		if (isMobile) {
-			if (mobileSidebarOpen) closeMobileSidebar(true);
-			else openMobileSidebar();
+			if (drawerActive) closeMobileSidebar(true);
+			else void openMobileSidebar();
 		} else {
 			roadmapStore.setDesktopSidebarCollapsed(!roadmapStore.desktopSidebarCollapsed);
 		}
 	}
 
 	function handleNavClick() {
-		if (scrollEl) scrollEl.scrollTop = 0;
-		if (isMobile) window.scrollTo({ top: 0 });
-		mobileSidebarOpen = false;
+		window.scrollTo({ top: 0, behavior: 'instant' });
+		if (isMobile && drawerActive) {
+			finalizeDrawerClose(false);
+		}
 	}
 
 	function resetAllProgress() {
 		if (!window.confirm('Reset all completed exercises in both tracks? This cannot be undone.'))
 			return;
 		roadmapStore.resetAllProgress();
-		mobileSidebarOpen = false;
-	}
-
-	function downloadMarkdown() {
-		const lines = [
-			'# Engineering Roadmap — Practice Checklist & Notes',
-			'',
-			'Exported from Prepin Interview Prep.',
-			''
-		];
-		for (const mod of modules) {
-			lines.push(`## ${mod.track === 'short' ? 'Short term' : 'Long term'} — ${mod.name}`, '');
-			const modNote = studyStore.getNote(`mod:${mod.id}`)?.markdown?.trim();
-			if (modNote) {
-				lines.push(`> **Topic Notes:**\n>\n> ${modNote.replace(/\n/g, '\n> ')}`, '');
-			}
-			for (const item of mod.items) {
-				const meta = item.slug
-					? `${item.difficulty} · ${'★'.repeat(item.stars || 0)}`
-					: item.priority;
-				const done = roadmapStore.isChecked(item);
-				lines.push(`- [${done ? 'x' : ' '}] **${meta}** ${item.title}`);
-				const note = studyStore.getNote(`item:${progressKey(item)}`)?.markdown?.trim();
-				if (note) {
-					lines.push(`  - *Note:* ${note.replace(/\n/g, ' ')}`);
-				}
-			}
-			lines.push('', `Reference: ${mod.ref}`, '');
-		}
-		const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
-		const url = URL.createObjectURL(blob);
-		const a = document.createElement('a');
-		a.href = url;
-		a.download = 'engineering-roadmap-checklist.md';
-		document.body.append(a);
-		a.click();
-		a.remove();
-		setTimeout(() => URL.revokeObjectURL(url), 1000);
-		roadmapStore.showToast('Checklist & notes exported as Markdown');
+		if (isMobile && drawerActive) finalizeDrawerClose(false);
 	}
 </script>
 
@@ -204,6 +322,7 @@
 	data-theme={roadmapStore.resolvedTheme}
 	data-layout="standalone"
 	data-sidebar-open={String(isMobile && mobileSidebarOpen)}
+	data-drawer-active={String(isMobile && drawerActive)}
 	data-sidebar-collapsed={String(!isMobile && roadmapStore.desktopSidebarCollapsed)}
 >
 	<a class="cr-skip-link" href="#cr-title">Skip to main content</a>
@@ -246,6 +365,9 @@
 				><circle cx="11" cy="11" r="7" /><path d="m16 16 5 5" /></symbol
 			>
 			<symbol id="cr-i-check" viewBox="0 0 24 24"><path d="m5 12 5 5L20 7" /></symbol>
+			<symbol id="cr-i-note" viewBox="0 0 24 24"
+				><path d="M12 20h9M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" /></symbol
+			>
 			<symbol id="cr-i-sidebar" viewBox="0 0 24 24"
 				><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /></symbol
 			>
@@ -292,393 +414,455 @@
 			<symbol id="cr-i-sync" viewBox="0 0 24 24"
 				><path d="M21 12a9 9 0 0 0-15.5-6.3L3 8m0-5v5h5m-5 4a9 9 0 0 0 15.5 6.3L21 16m0 5v-5h-5" /></symbol
 			>
+			<symbol id="cr-i-user" viewBox="0 0 24 24"
+				><circle cx="12" cy="8" r="4" /><path d="M4 20a8 8 0 0 1 16 0" /></symbol
+			>
+			<symbol id="cr-i-dashboard" viewBox="0 0 24 24"
+				><path d="M4 19V9m6 10V5m6 14v-7m6 7V8" /></symbol
+			>
 		</defs></svg
 	>
 
-	<div class="cr-wallpaper" aria-hidden="true"></div>
+	<div class="cr-drawer-backdrop" aria-hidden="true"></div>
 
-	<div class="cr-window">
-		<div class="cr-chrome">
-			<div class="cr-dots" aria-hidden="true">
-				<span class="cr-dot cr-dot--red"></span>
-				<span class="cr-dot cr-dot--yellow"></span>
-				<span class="cr-dot cr-dot--green"></span>
+	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+	<!-- svelte-ignore a11y_click_events_have_key_events -->
+	<aside
+		bind:this={sidebarEl}
+		class="cr-sidebar"
+		id="cr-sidebar"
+		role={isMobile ? 'dialog' : undefined}
+		aria-modal={isMobile && drawerActive ? 'true' : undefined}
+		aria-label="Roadmap navigation"
+		inert={(isMobile && !drawerActive) || (!isMobile && roadmapStore.desktopSidebarCollapsed)}
+		onclick={(e) => {
+			if (isMobile && drawerActive && sheetEl && !sheetEl.contains(e.target as Node)) {
+				closeMobileSidebar(true);
+			}
+		}}
+	>
+		<div class="cr-drawer-scroller" bind:this={scrollerEl}>
+			<div class="cr-drawer-sheet" bind:this={sheetEl}>
+				<div class="cr-sidebar-scroll">
+					<div class="cr-brand">
+						<a href="/" class="cr-brand-link" onclick={handleNavClick}>
+							<span class="cr-brand-logo">
+								<img src="/favicon.svg" alt="" width="34" height="34" aria-hidden="true" />
+							</span>
+							<span class="cr-brand-title">Prepin</span>
+						</a>
+						<button
+							bind:this={sidebarCloseBtnEl}
+							type="button"
+							class="cr-icon-btn cr-sidebar-close"
+							aria-label="Close sidebar"
+							onclick={() => closeMobileSidebar(true)}
+						>
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-close" /></svg>
+						</button>
+					</div>
+
+					<div class="cr-nav-label">Overview</div>
+					<nav class="cr-nav" aria-label="Progress overview">
+						<a
+							href="/dashboard"
+							class="cr-nav-item"
+							aria-current={activePath === '/dashboard' ? 'page' : undefined}
+							onclick={handleNavClick}
+						>
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-dashboard" /></svg> Progress
+							Dashboard
+							<span class="cr-trailing">{pct(roadmapStore.sidebarDone, uniqueAllQuestions.length)}%</span>
+						</a>
+					</nav>
+
+					<div class="cr-nav-label">Frontend</div>
+					<nav class="cr-nav" aria-label="Frontend interview categories">
+						<a
+							href="/"
+							class="cr-nav-item"
+							aria-current={activePath === '/' ? 'page' : undefined}
+							onclick={handleNavClick}
+						>
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-grid" /></svg> All frontend
+							<span class="cr-trailing">{shortFrontendCount}</span>
+						</a>
+						<a
+							href="/javascript"
+							class="cr-nav-item"
+							aria-current={activePath === '/javascript' ? 'page' : undefined}
+							onclick={handleNavClick}
+						>
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-code" /></svg> JavaScript
+						</a>
+						<a
+							href="/react"
+							class="cr-nav-item"
+							aria-current={activePath === '/react' ? 'page' : undefined}
+							onclick={handleNavClick}
+						>
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-layers" /></svg> React
+						</a>
+						<a
+							href="/machine-coding"
+							class="cr-nav-item"
+							aria-current={activePath === '/machine-coding' ? 'page' : undefined}
+							onclick={handleNavClick}
+						>
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-terminal" /></svg> Machine coding
+						</a>
+					</nav>
+
+					<div class="cr-nav-label">Backend (80/20 Long-Term)</div>
+					<nav class="cr-nav" aria-label="Backend interview categories">
+						<a
+							href="/python"
+							class="cr-nav-item"
+							aria-current={activePath === '/python' ? 'page' : undefined}
+							onclick={handleNavClick}
+						>
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-code" /></svg> Python &amp; FastAPI
+							<span class="cr-trailing">{navCounts.python.done}/{navCounts.python.total}</span>
+						</a>
+						<a
+							href="/postgresql-redis"
+							class="cr-nav-item"
+							aria-current={activePath === '/postgresql-redis' ? 'page' : undefined}
+							onclick={handleNavClick}
+						>
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-grid" /></svg> PostgreSQL &amp; Redis
+							<span class="cr-trailing">{navCounts.database.done}/{navCounts.database.total}</span>
+						</a>
+					</nav>
+
+					<div class="cr-nav-label">AI</div>
+					<nav class="cr-nav" aria-label="AI interview categories">
+						<a
+							href="/applied-ai"
+							class="cr-nav-item"
+							aria-current={activePath === '/applied-ai' ? 'page' : undefined}
+							onclick={handleNavClick}
+						>
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-activity" /></svg> Applied AI &amp; RAG
+							<span class="cr-trailing">{navCounts.ai.done}/{navCounts.ai.total}</span>
+						</a>
+					</nav>
+
+					<div class="cr-nav-label">DSA</div>
+					<nav class="cr-nav" aria-label="DSA problem lists">
+						<a
+							href="/blind-75"
+							class="cr-nav-item"
+							aria-current={activePath === '/blind-75' ? 'page' : undefined}
+							onclick={handleNavClick}
+						>
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-target" /></svg> Blind 75
+							<span class="cr-trailing">{navCounts.blind75.done}/{navCounts.blind75.total}</span>
+						</a>
+						<a
+							href="/neetcode-150"
+							class="cr-nav-item"
+							aria-current={activePath === '/neetcode-150' ? 'page' : undefined}
+							onclick={handleNavClick}
+						>
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-layers" /></svg> NeetCode 150
+							<span class="cr-trailing"
+								>{navCounts.neetcode150.done}/{navCounts.neetcode150.total}</span
+							>
+						</a>
+						<a
+							href="/dsa"
+							class="cr-nav-item"
+							aria-current={activePath === '/dsa' ? 'page' : undefined}
+							onclick={handleNavClick}
+						>
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-book" /></svg> MeetAPro FG 300
+							<span class="cr-trailing">{navCounts.dsa.done}/{navCounts.dsa.total}</span>
+						</a>
+						<a
+							href="/patterns"
+							class="cr-nav-item"
+							aria-current={activePath.startsWith('/patterns') ? 'page' : undefined}
+							onclick={handleNavClick}
+						>
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-activity" /></svg> Patterns &amp; Algos
+							<span class="cr-trailing">{patternHubCount}</span>
+						</a>
+						<a
+							href="/data-structures"
+							class="cr-nav-item"
+							aria-current={activePath.startsWith('/data-structures') ? 'page' : undefined}
+							onclick={handleNavClick}
+						>
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-grid" /></svg> Data Structures
+							<span class="cr-trailing">{dsHubCount}</span>
+						</a>
+					</nav>
+
+					<div class="cr-nav-label">System Design &amp; Index</div>
+					<nav class="cr-nav" aria-label="System design and directory">
+						<a
+							href="/system-design"
+							class="cr-nav-item"
+							aria-current={activePath === '/system-design' ? 'page' : undefined}
+							onclick={handleNavClick}
+						>
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-layers" /></svg> Architecture &amp; scale
+							<span class="cr-trailing">{navCounts.systems.done}/{navCounts.systems.total}</span>
+						</a>
+						<a
+							href="/questions"
+							class="cr-nav-item"
+							aria-current={activePath.startsWith('/questions') ? 'page' : undefined}
+							onclick={handleNavClick}
+						>
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-book" /></svg> All Questions
+							<span class="cr-trailing">{uniqueAllQuestions.length}</span>
+						</a>
+					</nav>
+
+					<div class="cr-side-mini">
+						<div class="cr-side-mini-title">
+							<strong>Overall progress</strong>
+							<span>{pct(roadmapStore.sidebarDone, uniqueAllQuestions.length)}%</span>
+						</div>
+						<div class="cr-progress">
+							<span style="width:{pct(roadmapStore.sidebarDone, uniqueAllQuestions.length)}%"></span>
+						</div>
+						<div class="cr-side-caption">
+							{roadmapStore.sidebarDone} of {uniqueAllQuestions.length} unique exercises completed · {studyStore.noteCount}
+							notes
+						</div>
+						<a href="/dashboard" class="cr-side-link" onclick={handleNavClick}>
+							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-dashboard" /></svg>
+							Open Progress Dashboard →
+						</a>
+						<button type="button" class="cr-side-link" onclick={resetAllProgress}>
+							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-reset" /></svg> Reset completed
+							items
+						</button>
+					</div>
+
+					<div class="cr-side-foot">
+						<button
+							type="button"
+							class="cr-nav-item cr-side-export"
+							onclick={() => {
+								if (isMobile && drawerActive) closeMobileSidebar(false, true);
+								openAccountabilityDialog('contract');
+							}}
+						>
+							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-target" /></svg>
+							<span>Contract &amp; Pacts</span>
+							<span class="cr-trailing">{gamificationStore.ledger.shields}/{gamificationStore.ledger.maxShields} 🛡</span>
+						</button>
+						<button
+							type="button"
+							class="cr-nav-item cr-side-export"
+							onclick={handleExportClick}
+						>
+							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-export" /></svg>
+							<span>Export &amp; Restore</span>
+						</button>
+					</div>
+				</div>
 			</div>
-			<button
-				bind:this={menuBtnEl}
-				class="cr-icon-btn cr-menu"
-				type="button"
-				aria-label={isMobile
-					? mobileSidebarOpen
-						? 'Hide sidebar'
-						: 'Show sidebar'
-					: roadmapStore.desktopSidebarCollapsed
-						? 'Show sidebar'
-						: 'Hide sidebar'}
-				aria-expanded={isMobile ? mobileSidebarOpen : !roadmapStore.desktopSidebarCollapsed}
-				aria-controls="cr-sidebar"
-				onclick={toggleSidebar}
-			>
-				<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-sidebar" /></svg>
-			</button>
 		</div>
+	</aside>
 
-		<aside
-			class="cr-sidebar"
-			id="cr-sidebar"
-			role={isMobile ? 'dialog' : undefined}
-			aria-modal={isMobile && mobileSidebarOpen ? 'true' : undefined}
-			aria-label="Roadmap navigation"
-			inert={isMobile && !mobileSidebarOpen}
-		>
-			<div class="cr-sidebar-scroll">
-				<div class="cr-brand">
-					<a href="/" class="cr-brand-link" onclick={handleNavClick}>
-						<span class="cr-brand-logo">
-							<img src="/favicon.svg" alt="" width="34" height="34" aria-hidden="true" />
-						</span>
-						<span class="cr-brand-title">Prepin</span>
-					</a>
-					<button
-						bind:this={sidebarCloseBtnEl}
-						type="button"
-						class="cr-icon-btn cr-sidebar-close"
-						aria-label="Close sidebar"
-						onclick={() => closeMobileSidebar(true)}
-					>
-						<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-close" /></svg>
-					</button>
-				</div>
-
-				<div class="cr-side-mini">
-					<div class="cr-side-mini-title">
-						<strong>Overall progress</strong>
-						<span>{pct(roadmapStore.sidebarDone, uniqueAllQuestions.length)}%</span>
-					</div>
-					<div class="cr-progress">
-						<span style="width:{pct(roadmapStore.sidebarDone, uniqueAllQuestions.length)}%"></span>
-					</div>
-					<div class="cr-side-caption">
-						{roadmapStore.sidebarDone} of {uniqueAllQuestions.length} unique exercises completed · {studyStore.noteCount}
-						notes
-					</div>
-					<button type="button" class="cr-side-link" onclick={resetAllProgress}>
-						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-reset" /></svg> Reset completed
-						items
-					</button>
-				</div>
-
-				<div class="cr-side-hub">
-					<button
-						type="button"
-						class="cr-side-pill"
-						onclick={() => {
-							openReviewDialog('review');
-							mobileSidebarOpen = false;
-						}}
-					>
-						Daily Review: <strong>{studyStore.dueCount}</strong>
-					</button>
-					<button
-						type="button"
-						class="cr-side-pill"
-						onclick={() => {
-							openSyncDialog();
-							mobileSidebarOpen = false;
-						}}
-					>
-						Backup / Cloud
-					</button>
-				</div>
-
-				<div class="cr-nav-label">Frontend</div>
-				<nav class="cr-nav" aria-label="Frontend interview categories">
-					<a
-						href="/"
-						class="cr-nav-item"
-						aria-current={activePath === '/' ? 'page' : undefined}
-						onclick={handleNavClick}
-					>
-						<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-grid" /></svg> All frontend
-						<span class="cr-trailing">{shortFrontendCount}</span>
-					</a>
-					<a
-						href="/javascript"
-						class="cr-nav-item"
-						aria-current={activePath === '/javascript' ? 'page' : undefined}
-						onclick={handleNavClick}
-					>
-						<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-code" /></svg> JavaScript
-					</a>
-					<a
-						href="/react"
-						class="cr-nav-item"
-						aria-current={activePath === '/react' ? 'page' : undefined}
-						onclick={handleNavClick}
-					>
-						<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-layers" /></svg> React
-					</a>
-					<a
-						href="/machine-coding"
-						class="cr-nav-item"
-						aria-current={activePath === '/machine-coding' ? 'page' : undefined}
-						onclick={handleNavClick}
-					>
-						<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-terminal" /></svg> Machine coding
-					</a>
-				</nav>
-
-				<div class="cr-nav-label">Backend (80/20 Long-Term)</div>
-				<nav class="cr-nav" aria-label="Backend interview categories">
-					<a
-						href="/python"
-						class="cr-nav-item"
-						aria-current={activePath === '/python' ? 'page' : undefined}
-						onclick={handleNavClick}
-					>
-						<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-code" /></svg> Python &amp; FastAPI
-						<span class="cr-trailing">{navCounts.python.done}/{navCounts.python.total}</span>
-					</a>
-					<a
-						href="/postgresql-redis"
-						class="cr-nav-item"
-						aria-current={activePath === '/postgresql-redis' ? 'page' : undefined}
-						onclick={handleNavClick}
-					>
-						<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-grid" /></svg> PostgreSQL &amp; Redis
-						<span class="cr-trailing">{navCounts.database.done}/{navCounts.database.total}</span>
-					</a>
-					<a
-						href="/applied-ai"
-						class="cr-nav-item"
-						aria-current={activePath === '/applied-ai' ? 'page' : undefined}
-						onclick={handleNavClick}
-					>
-						<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-activity" /></svg> Applied AI &amp; RAG
-						<span class="cr-trailing">{navCounts.ai.done}/{navCounts.ai.total}</span>
-					</a>
-				</nav>
-
-				<div class="cr-nav-label">DSA</div>
-				<nav class="cr-nav" aria-label="DSA problem lists">
-					<a
-						href="/blind-75"
-						class="cr-nav-item"
-						aria-current={activePath === '/blind-75' ? 'page' : undefined}
-						onclick={handleNavClick}
-					>
-						<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-target" /></svg> Blind 75
-						<span class="cr-trailing">{navCounts.blind75.done}/{navCounts.blind75.total}</span>
-					</a>
-					<a
-						href="/neetcode-150"
-						class="cr-nav-item"
-						aria-current={activePath === '/neetcode-150' ? 'page' : undefined}
-						onclick={handleNavClick}
-					>
-						<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-layers" /></svg> NeetCode 150
-						<span class="cr-trailing"
-							>{navCounts.neetcode150.done}/{navCounts.neetcode150.total}</span
-						>
-					</a>
-					<a
-						href="/dsa"
-						class="cr-nav-item"
-						aria-current={activePath === '/dsa' ? 'page' : undefined}
-						onclick={handleNavClick}
-					>
-						<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-book" /></svg> MeetAPro FG 300
-						<span class="cr-trailing">{navCounts.dsa.done}/{navCounts.dsa.total}</span>
-					</a>
-					<a
-						href="/patterns"
-						class="cr-nav-item"
-						aria-current={activePath.startsWith('/patterns') ? 'page' : undefined}
-						onclick={handleNavClick}
-					>
-						<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-activity" /></svg> Patterns &amp; Algos
-						<span class="cr-trailing">{patternHubCount}</span>
-					</a>
-					<a
-						href="/data-structures"
-						class="cr-nav-item"
-						aria-current={activePath.startsWith('/data-structures') ? 'page' : undefined}
-						onclick={handleNavClick}
-					>
-						<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-grid" /></svg> Data Structures
-						<span class="cr-trailing">{dsHubCount}</span>
-					</a>
-				</nav>
-
-				<div class="cr-nav-label">System Design &amp; Index</div>
-				<nav class="cr-nav" aria-label="System design and directory">
-					<a
-						href="/system-design"
-						class="cr-nav-item"
-						aria-current={activePath === '/system-design' ? 'page' : undefined}
-						onclick={handleNavClick}
-					>
-						<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-layers" /></svg> Architecture &amp; scale
-						<span class="cr-trailing">{navCounts.systems.done}/{navCounts.systems.total}</span>
-					</a>
-					<a
-						href="/questions"
-						class="cr-nav-item"
-						aria-current={activePath.startsWith('/questions') ? 'page' : undefined}
-						onclick={handleNavClick}
-					>
-						<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-book" /></svg> All Questions
-						<span class="cr-trailing">{uniqueAllQuestions.length}</span>
-					</a>
-				</nav>
-
-				<div class="cr-side-foot">
-					<a
-						class="cr-nav-item cr-side-back"
-						href="https://os.pawel.in/"
-						target="_blank"
-						rel="noopener noreferrer"
-					>
-						<svg class="cr-ico cr-ico--sm" aria-hidden="true" viewBox="0 0 24 24"
-							><path d="M19 12H5m6 6-6-6 6-6" /></svg
-						>
-						OS Trackers
-					</a>
-				</div>
+	<main class="cr-main" bind:this={mainEl}>
+		<header class="cr-toolbar">
+			<div class="cr-toolbar-left">
+				<button
+					bind:this={menuBtnEl}
+					class="cr-icon-btn cr-menu"
+					type="button"
+					aria-label={isMobile
+						? drawerActive
+							? 'Hide sidebar'
+							: 'Show sidebar'
+						: roadmapStore.desktopSidebarCollapsed
+							? 'Show sidebar'
+							: 'Hide sidebar'}
+					aria-expanded={isMobile ? drawerActive : !roadmapStore.desktopSidebarCollapsed}
+					aria-controls="cr-sidebar"
+					onclick={toggleSidebar}
+				>
+					<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-sidebar" /></svg>
+				</button>
+				{#if breadcrumb}
+					{@render breadcrumb()}
+				{/if}
 			</div>
-		</aside>
-
-		<!-- svelte-ignore a11y_click_events_have_key_events -->
-		<!-- svelte-ignore a11y_no_static_element_interactions -->
-		<div class="cr-scrim" onclick={() => closeMobileSidebar(true)}></div>
-
-		<main class="cr-main">
-			<div class="cr-toolbar">
-				<div class="cr-toolbar-left">
-					{#if breadcrumb}
-						{@render breadcrumb()}
-					{/if}
-				</div>
-				<div class="cr-toolbar-right">
-					<button
-						type="button"
-						class="cr-btn cr-btn--sm cr-btn--review"
-						onclick={() => openReviewDialog('review')}
-						aria-label={`Daily Review (${studyStore.dueCount} due)`}
-						title="Open Daily Review flashcards (powered by FSRS)"
+			<div class="cr-toolbar-right">
+				<button
+					type="button"
+					class="cr-btn cr-btn--sm cr-btn--review"
+					onclick={() => openReviewDialog('review')}
+					aria-label={`Daily Review (${studyStore.dueCount} due)`}
+					title="Open Daily Review flashcards"
+				>
+					<svg class="cr-ico cr-ico--sm cr-ico--review" aria-hidden="true"><use href="#cr-i-cards" /></svg>
+					<span class="cr-btn-label">Daily Review</span>
+					<span class="cr-btn-count">{studyStore.dueCount}</span>
+				</button>
+				<a
+					href="/dashboard"
+					class="cr-btn cr-btn--sm cr-btn--dashboard"
+					aria-current={activePath === '/dashboard' ? 'page' : undefined}
+					onclick={handleNavClick}
+				>
+					<svg class="cr-ico cr-ico--sm cr-ico--dashboard" aria-hidden="true"><use href="#cr-i-dashboard" /></svg>
+					<span class="cr-btn-label">Dashboard</span>
+				</a>
+				<button
+					type="button"
+					class="cr-btn cr-btn--sm cr-btn--cloud"
+					onclick={openSyncDialog}
+					aria-label={syncStore.user
+						? `Cloud Backup — signed in as ${syncStore.user.name || syncStore.user.login}`
+						: 'Cloud Backup'}
+					title={syncStore.user
+						? `Cloud Backup · Signed in as ${syncStore.user.name || syncStore.user.login}`
+						: 'Cloud Backup'}
+				>
+					<svg
+						class="cr-ico cr-ico--sm cr-ico--cloud"
+						viewBox="0 0 24 24"
+						fill="none"
+						aria-hidden="true"
 					>
-						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-cards" /></svg>
-						<span class="cr-btn-label">Daily Review</span>
-						<span class="cr-btn-count">({studyStore.dueCount})</span>
-					</button>
-					<button
-						type="button"
-						class="cr-btn cr-btn--sm"
-						onclick={downloadMarkdown}
-						aria-label="Export Checklist and Notes as Markdown"
-						title="Export Checklist and Notes as Markdown"
-					>
-						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-export" /></svg>
-						<span class="cr-btn-label">Export .md</span>
-					</button>
-					<button
-						type="button"
-						class="cr-btn cr-btn--sm"
-						onclick={openSyncDialog}
-						aria-label="Backup & Cloud Sync"
-						title="JSON Backup & Cloudflare D1 Sync"
-					>
-						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-sync" /></svg>
-						<span class="cr-btn-label">Sync</span>
-					</button>
-					<div class="cr-toolbar-divider"></div>
-					<div class="cr-theme-toggle" role="group" aria-label="Theme">
-						<button
-							type="button"
-							aria-label="Light theme"
-							aria-pressed={roadmapStore.themePreference === 'light'}
-							onclick={() => roadmapStore.setTheme('light')}
-						>
-							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-sun" /></svg>
-						</button>
-						<button
-							type="button"
-							aria-label="Dark theme"
-							aria-pressed={roadmapStore.themePreference === 'dark'}
-							onclick={() => roadmapStore.setTheme('dark')}
-						>
-							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-moon" /></svg>
-						</button>
-						<button
-							type="button"
-							aria-label="System theme"
-							aria-pressed={roadmapStore.themePreference === 'system'}
-							onclick={() => roadmapStore.setTheme('system')}
-						>
-							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-monitor" /></svg>
-						</button>
-					</div>
-				</div>
-			</div>
-
-			<div class="cr-scroll" bind:this={scrollEl} onscroll={() => onScroll?.()}>
-				<div class="cr-content">
-					{@render children({ openReviewDialog, openSyncDialog, rootEl, scrollEl })}
-
-					<section class="cr-tech-overview" aria-labelledby="cr-tech-heading">
-						<h2 id="cr-tech-heading">Technologies &amp; Interview Topics Covered</h2>
-						<p>
-							Switch between short-term interview tracks and long-term 80/20 engineering depth to
-							practice JavaScript internals, React rendering and hooks, timed frontend machine
-							coding UI challenges, MeetaPro FG300, Blind 75 &amp; NeetCode 150 DSA patterns,
-							Python &amp; FastAPI APIs, PostgreSQL query optimization &amp; MVCC, Redis caching,
-							Applied AI RAG pipelines &amp; evaluations, and distributed system design.
-						</p>
-						<nav class="cr-tech-tags" aria-label="Interview topic hubs">
-							<a class="cr-tag cr-tag--link" href="/javascript">JavaScript &amp; Event Loop</a>
-							<a class="cr-tag cr-tag--link" href="/react">React Hooks &amp; Reconciliation</a>
-							<a class="cr-tag cr-tag--link" href="/machine-coding">Machine Coding UI LLD</a>
-							<a class="cr-tag cr-tag--link" href="/dsa">DSA · MeetaPro FG300</a>
-							<a class="cr-tag cr-tag--link" href="/blind-75">Blind 75</a>
-							<a class="cr-tag cr-tag--link" href="/neetcode-150">NeetCode 150</a>
-							<a class="cr-tag cr-tag--link" href="/patterns">DSA Patterns</a>
-							<a class="cr-tag cr-tag--link" href="/data-structures">Data Structures</a>
-							<a class="cr-tag cr-tag--link" href="/python">Python &amp; FastAPI</a>
-							<a class="cr-tag cr-tag--link" href="/postgresql-redis">PostgreSQL &amp; Redis</a>
-							<a class="cr-tag cr-tag--link" href="/applied-ai">Applied AI, LLMs &amp; RAG</a>
-							<a class="cr-tag cr-tag--link" href="/system-design">System Design &amp; SLOs</a>
-						</nav>
-					</section>
-
-					<footer class="cr-bottom-info">
+						<path
+							d="M17.5 19H8.75a6.25 6.25 0 1 1 5.95-8.17A4.25 4.25 0 1 1 17.5 19Z"
+							fill="currentColor"
+							fill-opacity="0.2"
+							stroke="currentColor"
+							stroke-width="1.85"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+						/>
+						<path
+							d="M12 15.25v-4.5m0 0-1.9 1.9M12 10.75l1.9 1.9"
+							stroke="currentColor"
+							stroke-width="1.8"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+						/>
+					</svg>
+					<span class="cr-btn-label">Cloud Backup</span>
+					{#if syncStore.user}
 						<span
-							>Progress &amp; notes save locally (localStorage + IndexedDB). Optional Google/GitHub
-							Cloudflare D1 sync available in Backup / Sync.</span
-						>
-						<nav class="cr-bottom-links" aria-label="Footer">
-							<a href="/questions">All Questions</a>
-							<a href="/patterns">DSA Patterns</a>
-							<a href="/data-structures">Data Structures</a>
-							<a href="https://os.pawel.in/" target="_blank" rel="noopener noreferrer">OS Trackers</a>
-							<a
-								href="https://os.pawel.in/ai-product-engineer.html"
-								target="_blank"
-								rel="noopener noreferrer">AI Engineer</a
-							>
-							<a href="https://os.pawel.in/backend.html" target="_blank" rel="noopener noreferrer"
-								>Backend Stack</a
-							>
-							<a href="https://os.pawel.in/auth.html" target="_blank" rel="noopener noreferrer"
-								>Auth Mastery</a
-							>
-						</nav>
-					</footer>
+							class="cr-cloud-dot"
+							class:is-syncing={syncStore.syncing}
+							aria-hidden="true"
+						></span>
+					{/if}
+				</button>
+				<div class="cr-toolbar-divider" aria-hidden="true"></div>
+				<div class="cr-theme-toggle" role="group" aria-label="Theme">
+					<button
+						type="button"
+						aria-label="Light theme"
+						aria-pressed={roadmapStore.themePreference === 'light'}
+						onclick={() => roadmapStore.setTheme('light')}
+					>
+						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-sun" /></svg>
+					</button>
+					<button
+						type="button"
+						aria-label="Dark theme"
+						aria-pressed={roadmapStore.themePreference === 'dark'}
+						onclick={() => roadmapStore.setTheme('dark')}
+					>
+						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-moon" /></svg>
+					</button>
+					<button
+						type="button"
+						aria-label="System theme"
+						aria-pressed={roadmapStore.themePreference === 'system'}
+						onclick={() => roadmapStore.setTheme('system')}
+					>
+						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-monitor" /></svg>
+					</button>
 				</div>
 			</div>
-		</main>
-	</div>
+		</header>
+
+		<div class="cr-scroll" bind:this={scrollEl} onscroll={() => onScroll?.()}>
+			<div class="cr-content">
+				{@render children({
+					openReviewDialog,
+					openSyncDialog,
+					openAccountabilityDialog,
+					openNotesDrawer,
+					activeNoteKey: notesDrawerOpen ? (notesDrawerTarget?.noteKey ?? null) : null,
+					rootEl,
+					scrollEl
+				})}
+
+				<section class="cr-tech-overview" aria-labelledby="cr-tech-heading">
+					<h2 id="cr-tech-heading">Technologies &amp; Interview Topics Covered</h2>
+					<p>
+						Switch between short-term interview tracks and long-term 80/20 engineering depth to
+						practice JavaScript internals, React rendering and hooks, timed frontend machine
+						coding UI challenges, MeetaPro FG300, Blind 75 &amp; NeetCode 150 DSA patterns,
+						Python &amp; FastAPI APIs, PostgreSQL query optimization &amp; MVCC, Redis caching,
+						Applied AI RAG pipelines &amp; evaluations, and distributed system design.
+					</p>
+					<nav class="cr-tech-tags" aria-label="Interview topic hubs">
+						<a class="cr-tag cr-tag--link" href="/javascript">JavaScript &amp; Event Loop</a>
+						<a class="cr-tag cr-tag--link" href="/react">React Hooks &amp; Reconciliation</a>
+						<a class="cr-tag cr-tag--link" href="/machine-coding">Machine Coding UI LLD</a>
+						<a class="cr-tag cr-tag--link" href="/dsa">DSA · MeetaPro FG300</a>
+						<a class="cr-tag cr-tag--link" href="/blind-75">Blind 75</a>
+						<a class="cr-tag cr-tag--link" href="/neetcode-150">NeetCode 150</a>
+						<a class="cr-tag cr-tag--link" href="/patterns">DSA Patterns</a>
+						<a class="cr-tag cr-tag--link" href="/data-structures">Data Structures</a>
+						<a class="cr-tag cr-tag--link" href="/python">Python &amp; FastAPI</a>
+						<a class="cr-tag cr-tag--link" href="/postgresql-redis">PostgreSQL &amp; Redis</a>
+						<a class="cr-tag cr-tag--link" href="/applied-ai">Applied AI, LLMs &amp; RAG</a>
+						<a class="cr-tag cr-tag--link" href="/system-design">System Design &amp; SLOs</a>
+					</nav>
+				</section>
+
+				<footer class="cr-bottom-info">
+					<span
+						>Progress and notes save automatically on this device. Sign in anytime to sync across
+						devices.</span
+					>
+					<nav class="cr-bottom-links" aria-label="Footer">
+						<a href="/dashboard">Dashboard</a>
+						<a href="/questions">All Questions</a>
+						<a href="/patterns">DSA Patterns</a>
+						<a href="/data-structures">Data Structures</a>
+						<a href="https://os.pawel.in/" target="_blank" rel="noopener noreferrer">OS Trackers</a>
+						<a
+							href="https://os.pawel.in/ai-product-engineer.html"
+							target="_blank"
+							rel="noopener noreferrer">AI Engineer</a
+						>
+						<a href="https://os.pawel.in/backend.html" target="_blank" rel="noopener noreferrer"
+							>Backend Stack</a
+						>
+						<a href="https://os.pawel.in/auth.html" target="_blank" rel="noopener noreferrer"
+							>Auth Mastery</a
+						>
+					</nav>
+				</footer>
+			</div>
+		</div>
+	</main>
 
 	{@render overlay?.()}
+
+	{#if notesDrawerMounted}
+		<NotesDrawer
+			open={notesDrawerOpen}
+			target={notesDrawerTarget}
+			{activePath}
+			onClose={() => (notesDrawerOpen = false)}
+		/>
+	{/if}
 
 	<div class="cr-toast" data-visible={roadmapStore.toastVisible} role="status" aria-live="polite">
 		{roadmapStore.toastMsg}
@@ -704,5 +888,25 @@
 			roadmapStore.reloadFromStorage();
 			onRestored?.();
 		}}
+	/>
+{/if}
+
+{#if exportMounted}
+	<ExportRestoreDialog
+		open={exportOpen}
+		onClose={() => (exportOpen = false)}
+		onRestored={() => {
+			roadmapStore.reloadFromStorage();
+			onRestored?.();
+		}}
+	/>
+{/if}
+
+{#if accountabilityMounted}
+	<AccountabilityDialog
+		open={accountabilityOpen}
+		onClose={() => (accountabilityOpen = false)}
+		initialTab={accountabilityTab}
+		onOpenSync={openSyncDialog}
 	/>
 {/if}

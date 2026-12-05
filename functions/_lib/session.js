@@ -2,7 +2,7 @@
  * Shared jose HS256 session & OAuth state cookie helpers for Cloudflare Pages Functions.
  * @typedef {{ id: string; provider: 'google' | 'github'; login: string; name?: string; avatar_url: string }} PublicUser
  * @typedef {{ provider: 'google' | 'github'; state: string; codeVerifier: string; nonce?: string; returnTo: string; platform?: 'web' | 'tauri' }} OAuthStatePayload
- * @typedef {{ uid: string; login: string; provider: 'google' | 'github'; exp: number }} SessionPayload
+ * @typedef {{ uid: string; login: string; provider: 'google' | 'github'; ver: number; exp: number }} SessionPayload
  * @typedef {Record<string, any>} CfEnv
  */
 import { SignJWT, jwtVerify } from 'jose';
@@ -12,6 +12,11 @@ export const OAUTH_STATE_COOKIE_NAME = 'os_oauth_state';
 const SESSION_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
 const OAUTH_STATE_TTL_SECONDS = 10 * 60; // 10 minutes
 const TAURI_TICKET_TTL_SECONDS = 120; // 2 minutes
+const MIN_SESSION_SECRET_LENGTH = 32;
+const JWT_ISSUER = 'prepin-api';
+const JWT_AUDIENCE = 'prepin-client';
+const TAURI_TICKET_AUDIENCE = 'prepin-tauri-ticket';
+const OAUTH_STATE_AUDIENCE = 'prepin-oauth-state';
 const enc = new TextEncoder();
 
 /**
@@ -30,9 +35,14 @@ export function jsonResponse(body, status = 200, extraHeaders = {}) {
 	});
 }
 
-/** @param {CfEnv} env */
+/**
+ * Returns the dedicated server signing secret (minimum 32 chars).
+ * Never falls back to OAuth client secrets to maintain cryptographic key separation.
+ * @param {CfEnv} env
+ */
 export function getSessionSecret(env) {
-	return String(env?.SESSION_SECRET || env?.GITHUB_CLIENT_SECRET || env?.GOOGLE_CLIENT_SECRET || '');
+	const secret = String(env?.SESSION_SECRET ?? '').trim();
+	return secret.length >= MIN_SESSION_SECRET_LENGTH ? secret : '';
 }
 
 /** @param {CfEnv} env */
@@ -56,6 +66,19 @@ export function sanitizeReturnTo(raw) {
 		return '/';
 	}
 	return trimmed;
+}
+
+/** @param {unknown} raw */
+export function sanitizeAvatarUrl(raw) {
+	if (typeof raw !== 'string') return '';
+	const trimmed = raw.trim();
+	if (!trimmed || trimmed.length > 512) return '';
+	try {
+		const parsed = new URL(trimmed);
+		return parsed.protocol === 'https:' ? parsed.toString() : '';
+	} catch {
+		return '';
+	}
 }
 
 /**
@@ -88,25 +111,39 @@ export function readCookie(cookieHeader, name) {
 		if (eqIdx === -1) continue;
 		const key = part.slice(0, eqIdx).trim();
 		if (key === name) {
-			return part.slice(eqIdx + 1).trim();
+			const rawVal = part.slice(eqIdx + 1).trim();
+			if (!rawVal || rawVal.length > 4096) return null;
+			try {
+				return decodeURIComponent(rawVal);
+			} catch {
+				return rawVal;
+			}
 		}
 	}
 	return null;
 }
 
 /**
- * @param {{ uid: string; login: string; provider: 'google' | 'github' }} payload
+ * @param {{ uid: string; login: string; provider: 'google' | 'github'; ver?: number }} payload
  * @param {string} secret
  */
 export async function signSessionToken(payload, secret) {
 	const key = await importHmacKey(secret, 'session');
+	const ver =
+		typeof payload.ver === 'number' && Number.isInteger(payload.ver) && payload.ver > 0
+			? payload.ver
+			: 1;
 	return new SignJWT({
 		uid: payload.uid,
 		login: payload.login,
-		provider: payload.provider
+		provider: payload.provider,
+		ver
 	})
 		.setProtectedHeader({ alg: 'HS256' })
+		.setIssuer(JWT_ISSUER)
+		.setAudience(JWT_AUDIENCE)
 		.setSubject(payload.uid)
+		.setJti(crypto.randomUUID())
 		.setIssuedAt()
 		.setExpirationTime(`${SESSION_TTL_SECONDS}s`)
 		.sign(key);
@@ -123,12 +160,23 @@ export async function verifySessionToken(cookieHeader, secret) {
 
 	try {
 		const key = await importHmacKey(secret, 'session');
-		const { payload } = await jwtVerify(token, key, { algorithms: ['HS256'] });
+		const { payload } = await jwtVerify(token, key, {
+			algorithms: ['HS256'],
+			issuer: JWT_ISSUER,
+			audience: JWT_AUDIENCE
+		});
 		if (typeof payload.uid !== 'string' || !payload.uid) return null;
+		if (payload.provider !== 'google' && payload.provider !== 'github') return null;
+		const ver =
+			typeof payload.ver === 'number' && Number.isInteger(payload.ver) && payload.ver > 0
+				? payload.ver
+				: null;
+		if (!ver) return null;
 		return {
 			uid: payload.uid,
 			login: typeof payload.login === 'string' ? payload.login : '',
-			provider: payload.provider === 'google' ? 'google' : 'github',
+			provider: payload.provider,
+			ver,
 			exp: typeof payload.exp === 'number' ? payload.exp * 1000 : Date.now()
 		};
 	} catch {
@@ -151,6 +199,9 @@ export async function signOAuthStateToken(payload, secret) {
 		platform: payload.platform === 'tauri' ? 'tauri' : 'web'
 	})
 		.setProtectedHeader({ alg: 'HS256' })
+		.setIssuer(JWT_ISSUER)
+		.setAudience(OAUTH_STATE_AUDIENCE)
+		.setJti(crypto.randomUUID())
 		.setIssuedAt()
 		.setExpirationTime(`${OAUTH_STATE_TTL_SECONDS}s`)
 		.sign(key);
@@ -167,7 +218,11 @@ export async function verifyOAuthStateToken(cookieHeader, secret) {
 
 	try {
 		const key = await importHmacKey(secret, 'oauth-state');
-		const { payload } = await jwtVerify(token, key, { algorithms: ['HS256'] });
+		const { payload } = await jwtVerify(token, key, {
+			algorithms: ['HS256'],
+			issuer: JWT_ISSUER,
+			audience: OAUTH_STATE_AUDIENCE
+		});
 		if (
 			(payload.provider !== 'google' && payload.provider !== 'github') ||
 			typeof payload.state !== 'string' ||
@@ -189,8 +244,8 @@ export async function verifyOAuthStateToken(cookieHeader, secret) {
 }
 
 /**
- * Short-lived one-time-style HMAC ticket used to hand off a Tauri system-browser OAuth
- * login back to the native app via deep link so `tauri-plugin-http` can receive the HttpOnly cookie.
+ * Short-lived single-use HMAC ticket (enforced via jti in D1 `used_auth_tickets`) used to hand off
+ * a Tauri system-browser OAuth login back to the native app via deep link.
  * @param {{ uid: string; login: string; provider: 'google' | 'github' }} payload
  * @param {string} secret
  */
@@ -202,7 +257,10 @@ export async function signTauriAuthTicket(payload, secret) {
 		provider: payload.provider
 	})
 		.setProtectedHeader({ alg: 'HS256' })
+		.setIssuer(JWT_ISSUER)
+		.setAudience(TAURI_TICKET_AUDIENCE)
 		.setSubject(payload.uid)
+		.setJti(crypto.randomUUID())
 		.setIssuedAt()
 		.setExpirationTime(`${TAURI_TICKET_TTL_SECONDS}s`)
 		.sign(key);
@@ -211,18 +269,27 @@ export async function signTauriAuthTicket(payload, secret) {
 /**
  * @param {string} ticket
  * @param {string} secret
- * @returns {Promise<{ uid: string; login: string; provider: 'google' | 'github' } | null>}
+ * @returns {Promise<{ uid: string; login: string; provider: 'google' | 'github'; jti: string; exp: number } | null>}
  */
 export async function verifyTauriAuthTicket(ticket, secret) {
 	if (!ticket || !secret) return null;
 	try {
 		const key = await importHmacKey(secret, 'tauri-ticket');
-		const { payload } = await jwtVerify(ticket, key, { algorithms: ['HS256'] });
+		const { payload } = await jwtVerify(ticket, key, {
+			algorithms: ['HS256'],
+			issuer: JWT_ISSUER,
+			audience: TAURI_TICKET_AUDIENCE
+		});
 		if (typeof payload.uid !== 'string' || !payload.uid) return null;
+		if (typeof payload.jti !== 'string' || !payload.jti) return null;
+		if (payload.provider !== 'google' && payload.provider !== 'github') return null;
+		if (typeof payload.exp !== 'number') return null;
 		return {
 			uid: payload.uid,
 			login: typeof payload.login === 'string' ? payload.login : '',
-			provider: payload.provider === 'google' ? 'google' : 'github'
+			provider: payload.provider,
+			jti: payload.jti,
+			exp: payload.exp * 1000
 		};
 	} catch {
 		return null;
@@ -303,29 +370,32 @@ export async function upsertOAuthUserAndSession(request, env, profile) {
 	const now = Date.now();
 	const provider = profile.provider === 'google' ? 'google' : 'github';
 	const userId = `${provider}:${profile.providerId}`;
+	const safeAvatarUrl = sanitizeAvatarUrl(profile.avatarUrl);
 
 	await env.DB.prepare(
-		`INSERT INTO users (id, login, name, avatar_url, sync_seq, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, 0, ?, ?)
+		`INSERT INTO users (id, login, name, avatar_url, sync_seq, session_version, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, 0, 1, ?, ?)
 		 ON CONFLICT(id) DO UPDATE SET
 		   login = excluded.login,
 		   name = excluded.name,
 		   avatar_url = excluded.avatar_url,
 		   updated_at = excluded.updated_at`
 	)
-		.bind(userId, profile.login, profile.name ?? null, profile.avatarUrl ?? '', now, now)
+		.bind(userId, profile.login, profile.name ?? null, safeAvatarUrl, now, now)
 		.run();
 
-	const row = await env.DB.prepare('SELECT sync_seq FROM users WHERE id = ?')
+	const row = await env.DB.prepare('SELECT sync_seq, session_version FROM users WHERE id = ?')
 		.bind(userId)
 		.first();
 
+	const sessionVersion = Number(row?.session_version ?? 1);
 	const secret = getSessionSecret(env);
 	const token = await signSessionToken(
 		{
 			uid: userId,
 			login: profile.login,
-			provider
+			provider,
+			ver: sessionVersion
 		},
 		secret
 	);
@@ -336,7 +406,7 @@ export async function upsertOAuthUserAndSession(request, env, profile) {
 			provider,
 			login: profile.login,
 			name: profile.name ?? undefined,
-			avatar_url: profile.avatarUrl ?? ''
+			avatar_url: safeAvatarUrl
 		},
 		syncSeq: Number(row?.sync_seq ?? 0),
 		cookieHeader: buildSessionCookie(token, request)
@@ -368,11 +438,26 @@ export async function requireAuthenticatedUser(request, env) {
 	}
 	const secret = getSessionSecret(env);
 	if (!secret) {
-		return { error: jsonResponse({ error: 'Server session secret is missing.' }, 500) };
+		return { error: jsonResponse({ error: 'Server session secret is missing or too weak.' }, 500) };
 	}
 	const session = await verifySessionToken(request.headers.get('Cookie'), secret);
 	if (!session) {
 		return { error: jsonResponse({ error: 'Not signed in.' }, 401) };
 	}
-	return { session };
+
+	const userRow = await env.DB.prepare(
+		'SELECT id, login, name, avatar_url, sync_seq, session_version FROM users WHERE id = ?'
+	)
+		.bind(session.uid)
+		.first();
+
+	if (!userRow || Number(userRow.session_version ?? 1) !== session.ver) {
+		return {
+			error: jsonResponse({ error: 'Session expired or revoked. Please sign in again.' }, 401, {
+				'Set-Cookie': clearSessionCookie(request)
+			})
+		};
+	}
+
+	return { session, userRow };
 }

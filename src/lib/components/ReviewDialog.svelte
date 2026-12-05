@@ -14,9 +14,19 @@
 	} from '$lib/srs/fsrs';
 	import { ALL_STARTER_CANDIDATES, CURATED_PACKS, type StudyPack } from '$lib/srs/packs';
 	import { highlightCode } from '$lib/markdown/highlight';
-	import { renderSafeMarkdown } from '$lib/markdown/render';
+	import { renderSafeMarkdown, safeExternalUrl } from '$lib/markdown/render';
+	import {
+		brierToCalibrationPoints,
+		CONFIDENCE_OPTIONS,
+		evaluateFlowZone,
+		isSuspectSpeedClick
+	} from '$lib/gamification/calibration';
+	import type { ConfidenceProb } from '$lib/gamification/types';
+	import { gamificationStore } from '$lib/stores/gamification.svelte';
 	import { studyStore, type ReviewUndoEntry } from '$lib/stores/study.svelte';
 	import NoteEditor from './NoteEditor.svelte';
+
+	type DialogUndoEntry = ReviewUndoEntry & { calibrationReviewAt?: number };
 
 	type DialogTab = 'review' | 'deck' | 'stats';
 	type DeckFilter = 'all' | 'due' | 'scheduled' | 'suspended' | 'leech';
@@ -79,9 +89,11 @@
 	let showInfo = $state(false);
 	let sessionReviewed = $state(0);
 	let sessionCounts = $state({ again: 0, hard: 0, good: 0, easy: 0 });
-	let undoStack = $state<ReviewUndoEntry[]>([]);
+	let undoStack = $state<DialogUndoEntry[]>([]);
 	let buriedKeys = $state<Set<string>>(new Set());
 	let cardSeconds = $state(0);
+	let cardShownAtMs = $state(Date.now());
+	let selectedConfidence = $state<ConfidenceProb | null>(null);
 	let statusFeedback = $state('');
 	let drawerHeightPx = $state<number | null>(null);
 	let isDraggingDrawer = $state(false);
@@ -190,6 +202,15 @@
 			? Math.round(((sessionCounts.good + sessionCounts.easy) / sessionReviewed) * 100)
 			: 100
 	);
+	const flowStatus = $derived(
+		evaluateFlowZone(
+			sessionReviewed,
+			sessionCounts.hard + sessionCounts.good + sessionCounts.easy
+		)
+	);
+	const calSummary = $derived(gamificationStore.calibrationSummary);
+	const repairQuests = $derived(gamificationStore.repairQuests);
+	const strictCalibration = $derived(gamificationStore.contract.strictCalibrationMode);
 	const formattedTimer = $derived.by(() => {
 		const capped = Math.min(cardSeconds, 120);
 		const m = Math.floor(capped / 60);
@@ -250,7 +271,10 @@
 			showNotes = false;
 			statusFeedback = '';
 			cardSeconds = 0;
+			cardShownAtMs = Date.now();
+			selectedConfidence = null;
 			deckLimit = 40;
+			gamificationStore.init();
 			try {
 				hintDismissed = window.localStorage.getItem(HINT_STORAGE_KEY) === '1';
 			} catch {
@@ -332,13 +356,26 @@
 		showScratchpad = false;
 		showNotes = false;
 		cardSeconds = 0;
+		cardShownAtMs = Date.now();
+		selectedConfidence = null;
 		if (focusReveal && activeTab === 'review') {
 			queueMicrotask(() => revealBtnEl?.focus({ preventScroll: true }));
 		}
 	}
 
+	function selectConfidence(prob: ConfidenceProb) {
+		selectedConfidence = selectedConfidence === prob ? null : prob;
+		if (statusFeedback.startsWith('Select a recall confidence')) {
+			statusFeedback = '';
+		}
+	}
+
 	function revealAnswer() {
 		if (!currentCard || flipped) return;
+		if (strictCalibration && selectedConfidence === null) {
+			statusFeedback = 'Select a recall confidence (Q / W / E) before revealing.';
+			return;
+		}
 		flipped = true;
 		queueMicrotask(() => answerEl?.focus({ preventScroll: true }));
 	}
@@ -357,12 +394,37 @@
 	async function gradeCurrent(grade: Grade) {
 		if (!currentCard) return;
 		const key = currentCard.key;
+		const category = currentCard.category;
+		const elapsedSec = Math.max(0, (Date.now() - cardShownAtMs) / 1000);
+		const bet = selectedConfidence;
 		const res = await studyStore.reviewCardWithUndo(key, grade);
 		if (res) {
-			undoStack = [...undoStack.slice(-29), res.undoEntry];
+			let calibrationReviewAt: number | undefined;
+			let feedback = '';
+			if (bet !== null) {
+				const sample = gamificationStore.recordCalibrationReview({
+					cardKey: key,
+					category,
+					predicted: bet,
+					rating: grade,
+					elapsedSec,
+					reviewAt: res.undoEntry.reviewAt ?? Date.now()
+				});
+				calibrationReviewAt = sample.reviewAt;
+				if (sample.suspectSpeed) {
+					feedback = 'Fast click (<1.5s) excluded from calibration & habit credit.';
+				} else {
+					const pts = brierToCalibrationPoints(sample.brierScore);
+					feedback = `Calibrated ${pts}/100 Brier${grade === Rating.Again && bet >= 0.7 ? ' · Overconfidence logged' : ''}`;
+				}
+			} else if (isSuspectSpeedClick(elapsedSec, grade)) {
+				feedback = 'Fast click (<1.5s) — take a beat to actively recall.';
+			}
+
+			undoStack = [...undoStack.slice(-29), { ...res.undoEntry, calibrationReviewAt }];
 			sessionReviewed += 1;
 			adjustSessionCount(grade, 1);
-			statusFeedback = '';
+			statusFeedback = feedback;
 		}
 		if (pinnedCardKey === key) pinnedCardKey = null;
 		if (studyAheadMode) {
@@ -407,6 +469,9 @@
 		if (!last) return;
 		undoStack = undoStack.slice(0, -1);
 		await studyStore.undoReview(last);
+		if (last.calibrationReviewAt !== undefined) {
+			gamificationStore.undoCalibrationSample(last.previousCard.key, last.calibrationReviewAt);
+		}
 		if (last.kind === 'review') {
 			sessionReviewed = Math.max(0, sessionReviewed - 1);
 			adjustSessionCount(last.grade, -1);
@@ -667,6 +732,21 @@
 			target instanceof HTMLButtonElement || target instanceof HTMLAnchorElement;
 
 		if (!flipped) {
+			if (key === 'q') {
+				e.preventDefault();
+				selectConfidence(0.35);
+				return;
+			}
+			if (key === 'w') {
+				e.preventDefault();
+				selectConfidence(0.7);
+				return;
+			}
+			if (key === 'e') {
+				e.preventDefault();
+				selectConfidence(0.95);
+				return;
+			}
 			if ((e.code === 'Space' || e.key === 'Enter') && !isNativeInteractive) {
 				e.preventDefault();
 				revealAnswer();
@@ -741,6 +821,12 @@
 			</div>
 			<div class="os-anki-sub">
 				<span>Session: {sessionReviewed}</span>
+				{#if sessionReviewed >= 3}
+					<span aria-hidden="true">·</span>
+					<span class={`os-flow-pill is-${flowStatus.zone}`} title={flowStatus.hint}>
+						{flowStatus.label} ({flowStatus.passRatePct}%)
+					</span>
+				{/if}
 				{#if activeTab === 'review' && currentCard}
 					<span aria-hidden="true">·</span>
 					<span class="os-anki-timer" title="Time on current card">{formattedTimer}</span>
@@ -1019,9 +1105,9 @@
 											<strong>Follow-up:</strong> {currentCard.follow}
 										</p>
 									{/if}
-									{#if currentCard.ref}
+									{#if safeExternalUrl(currentCard.ref)}
 										<p class="os-anki-ref">
-											<a href={currentCard.ref} target="_blank" rel="noopener noreferrer">
+											<a href={safeExternalUrl(currentCard.ref)} target="_blank" rel="noopener noreferrer">
 												Reference docs ↗
 											</a>
 										</p>
@@ -1363,6 +1449,98 @@
 						</div>
 					{/if}
 				</section>
+				<section class="os-deck-section">
+					<div class="os-deck-section-head">
+						<h2>Cognitive Calibration (30d)</h2>
+						<span>
+							{#if calSummary.sampleCount > 0}
+								Brier Score: <strong>{calSummary.brierScore}/100</strong> · {calSummary.biasLabel}
+								({calSummary.meanBiasPct >= 0 ? `+${calSummary.meanBiasPct}` : calSummary.meanBiasPct}% bias)
+							{:else}
+								Use Q / W / E confidence bets before revealing cards to measure metacognition
+							{/if}
+						</span>
+					</div>
+					{#if calSummary.sampleCount > 0}
+						<div class="os-cal-grid">
+							{#each calSummary.buckets as b (b.predicted)}
+								<div class="os-cal-bucket">
+									<div class="os-cal-bucket-head">
+										<strong>{b.label} ({b.expectedPct}%)</strong>
+										<span>{b.count} bet{b.count === 1 ? '' : 's'}</span>
+									</div>
+									<div class="os-cal-bars" aria-label={`${b.label} predicted ${b.expectedPct}% vs actual ${b.actualPct}%`}>
+										<div class="os-cal-bar-row">
+											<span>Pred</span>
+											<div class="os-cal-track"><span class="is-pred" style={`width:${b.expectedPct}%`}></span></div>
+											<em>{b.expectedPct}%</em>
+										</div>
+										<div class="os-cal-bar-row">
+											<span>Real</span>
+											<div class="os-cal-track"><span class="is-actual" style={`width:${b.count > 0 ? b.actualPct : 0}%`}></span></div>
+											<em>{b.count > 0 ? `${b.actualPct}%` : '—'}</em>
+										</div>
+									</div>
+								</div>
+							{/each}
+						</div>
+						{#if calSummary.byTopic.length > 0}
+							<div class="os-cal-topics">
+								{#each calSummary.byTopic.slice(0, 4) as t (t.category)}
+									<span class="os-cal-topic-chip" class:is-over={t.biasPct > 10} class:is-under={t.biasPct < -10}>
+										{t.category}: {t.actualPct}% real vs {t.predictedPct}% pred ({t.biasPct >= 0 ? `+${t.biasPct}` : t.biasPct}%)
+									</span>
+								{/each}
+							</div>
+						{/if}
+					{/if}
+				</section>
+
+				<section class="os-deck-section">
+					<div class="os-deck-section-head">
+						<h2>Weak-Spot Repair Quests ({repairQuests.filter((q) => !q.completed).length} active)</h2>
+						<span>Add a 20+ char invariant note &amp; pass 2 Good/Easy recalls to earn +40 Shield progress</span>
+					</div>
+					{#if repairQuests.length === 0}
+						<div class="os-deck-empty">
+							No active leeches (3+ lapses) or low-confidence cards. Keep reviewing honestly!
+						</div>
+					{:else}
+						<div class="os-quest-list">
+							{#each repairQuests.slice(0, 6) as q (q.cardKey)}
+								<div class="os-quest-row" class:is-done={q.completed}>
+									<div class="os-quest-main">
+										<div class="os-quest-title">
+											<strong>{q.title}</strong>
+											<span class="os-anki-badge">{q.category}</span>
+											{#if q.completed}
+												<span class="os-quest-badge is-done">✓ Repaired</span>
+											{/if}
+										</div>
+										<div class="os-quest-steps">
+											<span class:is-met={q.hasInvariantNote}>
+												{q.hasInvariantNote ? '✓' : '○'} Invariant note
+											</span>
+											<span aria-hidden="true">·</span>
+											<span class:is-met={q.consecutivePasses >= q.requiredPasses}>
+												{q.consecutivePasses >= q.requiredPasses ? '✓' : '○'} {q.consecutivePasses}/{q.requiredPasses} recalls
+											</span>
+										</div>
+									</div>
+									{#if !q.completed}
+										<button
+											type="button"
+											class="os-note-btn is-primary"
+											onclick={() => reviewDeckCard(q.cardKey)}
+										>
+											Practice
+										</button>
+									{/if}
+								</div>
+							{/each}
+						</div>
+					{/if}
+				</section>
 			{/if}
 		</div>
 	</div>
@@ -1370,6 +1548,33 @@
 	{#if activeTab === 'review' && currentCard}
 		<div class="os-anki-footer">
 			{#if !flipped}
+				<div class="os-conf-bar" role="group" aria-label="Pre-reveal recall confidence bet">
+					<span class="os-conf-label">Confidence bet:</span>
+					<div class="os-conf-pills">
+						{#each CONFIDENCE_OPTIONS as opt (opt.prob)}
+							<button
+								type="button"
+								class="os-conf-pill"
+								aria-pressed={selectedConfidence === opt.prob}
+								onclick={() => selectConfidence(opt.prob)}
+								title={`Bet ${opt.pctLabel} recall probability (${opt.key.toUpperCase()})`}
+							>
+								<kbd class="os-kbd">{opt.key.toUpperCase()}</kbd>
+								<span>{opt.label}</span>
+								<em>{opt.pctLabel}</em>
+							</button>
+						{/each}
+					</div>
+					<button
+						type="button"
+						class="os-conf-strict"
+						aria-pressed={strictCalibration}
+						onclick={() => gamificationStore.updateContract({ strictCalibrationMode: !strictCalibration })}
+						title="Require confidence bet before revealing cards"
+					>
+						{strictCalibration ? 'Strict ✓' : 'Optional'}
+					</button>
+				</div>
 				<!-- svelte-ignore a11y_autofocus -->
 				<button
 					bind:this={revealBtnEl}

@@ -1,10 +1,11 @@
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import AppShell from '$lib/components/AppShell.svelte';
 	import EnrollButton from '$lib/components/EnrollButton.svelte';
 	import NoteEditor from '$lib/components/NoteEditor.svelte';
 	import SeoHead from '$lib/components/SeoHead.svelte';
+	import { computeHeatmapTooltipCoords } from '$lib/utils/heatmapTooltip';
 	import {
 		allQuestions,
 		itemByProgressKey,
@@ -24,8 +25,16 @@
 		type CategoryRouteMeta
 	} from '$lib/seo/catalog';
 	import { buildCategoryJsonLd } from '$lib/seo/head';
+	import { getNoteSnippet } from '$lib/markdown/render';
 	import { QUEUE_KEY, localDateKey, roadmapStore, storage } from '$lib/stores/roadmap.svelte';
+	import { gamificationStore } from '$lib/stores/gamification.svelte';
 	import { studyStore } from '$lib/stores/study.svelte';
+	import {
+		matchesDifficulty,
+		sortByQuestionOrder,
+		type DifficultyFilter,
+		type QuestionSortOption
+	} from '$lib/utils/questionFilters';
 
 	interface Props {
 		routeMeta: CategoryRouteMeta;
@@ -36,7 +45,6 @@
 	const MAX_ANSWER = 8000;
 	const isDsaCategory = (cat: string) =>
 		cat === 'dsa' || cat === 'blind75' || cat === 'neetcode150';
-	const diffRank: Record<string, number> = { Easy: 1, Medium: 2, Hard: 3 };
 	const listDisplayLabel: Record<string, string> = {
 		'MeetAPro FG 300': 'FG 300',
 		'Blind 75': 'Blind 75',
@@ -60,15 +68,15 @@
 	let priority = $state('all');
 	let status = $state<'all' | 'todo' | 'done' | 'notes' | 'due' | 'srs'>('all');
 	let search = $state('');
-	let dsaDiff = $state('all');
+	let difficulty = $state<DifficultyFilter>('all');
 	let dsaTech = $state('all');
 	let dsaDs = $state('all');
 	let dsaFreq = $state('all');
-	let dsaSort = $state('default');
+	let sortBy = $state<QuestionSortOption>('default');
 
 	let moduleOverrides = $state<Record<string, boolean>>({});
-	let openModuleNotes = $state<Set<string>>(new Set());
 	let openQuestions = $state<Set<string>>(new Set());
+	let inlineNoteOpen = $state<Set<string>>(new Set());
 	let revealed = $state<Set<string>>(new Set());
 	let dueBannerDismissed = $state(false);
 
@@ -83,6 +91,7 @@
 	});
 
 	let hmScrollEl: HTMLElement | undefined = $state();
+	let hmTooltipEl: HTMLDivElement | undefined = $state();
 	let hmTooltip = $state<{
 		visible: boolean;
 		dateStr: string;
@@ -147,12 +156,8 @@
 				hmTooltip.visible = false;
 			}
 		};
-		const onWindowScroll = () => {
-			if (hmTooltip.visible) hmTooltip.visible = false;
-		};
 		window.addEventListener('keydown', onKeyDown);
 		window.addEventListener('pointerdown', onPointerDown);
-		window.addEventListener('scroll', onWindowScroll, { passive: true });
 
 		// Lightweight integration API preserved
 		(window as unknown as { CodingRoadmap: unknown }).CodingRoadmap = {
@@ -186,7 +191,17 @@
 		return () => {
 			window.removeEventListener('keydown', onKeyDown);
 			window.removeEventListener('pointerdown', onPointerDown);
-			window.removeEventListener('scroll', onWindowScroll);
+		};
+	});
+
+	$effect(() => {
+		if (!hmTooltip.visible || typeof window === 'undefined') return;
+		const dismiss = () => {
+			hmTooltip.visible = false;
+		};
+		window.addEventListener('scroll', dismiss, { passive: true, once: true });
+		return () => {
+			window.removeEventListener('scroll', dismiss);
 		};
 	});
 
@@ -235,10 +250,14 @@
 		statItems.filter((item) => item.priority === 'P0' && !isChecked(item)).length
 	);
 	const statPct = $derived(pct(statDone, statItems.length));
+	const habitLedger = $derived(gamificationStore.ledger);
+	const habitContract = $derived(gamificationStore.contract);
+	const calSummary = $derived(gamificationStore.calibrationSummary);
+	const activeRepairQuests = $derived(gamificationStore.activeRepairQuests);
 
-	const dsaEasy = $derived(isDsaView ? statItems.filter((i) => i.difficulty === 'Easy') : []);
-	const dsaMed = $derived(isDsaView ? statItems.filter((i) => i.difficulty === 'Medium') : []);
-	const dsaHard = $derived(isDsaView ? statItems.filter((i) => i.difficulty === 'Hard') : []);
+	const statEasy = $derived(statItems.filter((i) => i.difficulty === 'Easy'));
+	const statMed = $derived(statItems.filter((i) => i.difficulty === 'Medium'));
+	const statHard = $derived(statItems.filter((i) => i.difficulty === 'Hard'));
 
 	const dsaFilterOptions = $derived.by(() => {
 		if (!isDsaView) return { techs: [] as [string, number][], dss: [] as [string, number][] };
@@ -256,15 +275,11 @@
 	});
 
 	const hasActiveFilters = $derived.by(() => {
-		if (search.trim() || status !== 'all') return true;
+		if (search.trim() || status !== 'all' || difficulty !== 'all' || sortBy !== 'default') {
+			return true;
+		}
 		if (isDsaView) {
-			return (
-				dsaDiff !== 'all' ||
-				dsaTech !== 'all' ||
-				dsaDs !== 'all' ||
-				dsaFreq !== 'all' ||
-				dsaSort !== 'default'
-			);
+			return dsaTech !== 'all' || dsaDs !== 'all' || dsaFreq !== 'all';
 		}
 		return priority !== 'all';
 	});
@@ -301,8 +316,9 @@
 				if (status === 'due' && !studyStore.isDue(item.pKey)) return false;
 				if (status === 'srs' && !studyStore.hasCard(item.pKey)) return false;
 
+				if (!matchesDifficulty(item, difficulty)) return false;
+
 				if (dsaMode) {
-					if (dsaDiff !== 'all' && item.difficulty !== dsaDiff) return false;
 					if (dsaTech !== 'all' && !(item.tech || []).includes(dsaTech)) return false;
 					if (dsaDs !== 'all' && !(item.ds || []).includes(dsaDs)) return false;
 					if (!matchesFreqFilter(item)) return false;
@@ -330,25 +346,7 @@
 				return terms.every((term) => searchable.includes(term));
 			});
 
-		if (!dsaMode || dsaSort === 'default') return matched;
-		const copy = [...matched];
-		if (dsaSort === 'freq-desc')
-			copy.sort((a, b) => (b.stars || 0) - (a.stars || 0) || (b.score || 0) - (a.score || 0));
-		else if (dsaSort === 'freq-asc')
-			copy.sort((a, b) => (a.stars || 0) - (b.stars || 0) || (a.score || 0) - (b.score || 0));
-		else if (dsaSort === 'diff-asc')
-			copy.sort(
-				(a, b) =>
-					(diffRank[a.difficulty] || 0) - (diffRank[b.difficulty] || 0) ||
-					(b.score || 0) - (a.score || 0)
-			);
-		else if (dsaSort === 'diff-desc')
-			copy.sort(
-				(a, b) =>
-					(diffRank[b.difficulty] || 0) - (diffRank[a.difficulty] || 0) ||
-					(b.score || 0) - (a.score || 0)
-			);
-		return copy;
+		return sortByQuestionOrder(matched, sortBy, (item) => item);
 	}
 
 	const visibleRows = $derived.by(() =>
@@ -462,25 +460,34 @@
 		return { WEEKS, totalYear, activeDays, streak, cells, monthLabels };
 	});
 
-	function showHmTooltip(cell: HTMLElement, dateStr: string, rootEl: HTMLElement | undefined) {
-		const rect = cell.getBoundingClientRect();
-		const appRect = rootEl?.getBoundingClientRect();
-		if (!appRect) return;
-		const pad = 8;
-		const estW = Math.min(260, window.innerWidth - pad * 2);
-		const estH = 120;
-		const vx = Math.max(
-			pad,
-			Math.min(rect.left + rect.width / 2 - estW / 2, window.innerWidth - estW - pad)
-		);
-		const above = rect.top - estH - 8;
-		const vy = above >= pad ? above : Math.min(rect.bottom + 8, window.innerHeight - estH - pad);
+	async function showHmTooltip(cell: HTMLElement, dateStr: string) {
+		const initial = computeHeatmapTooltipCoords(cell.getBoundingClientRect());
 		hmTooltip = {
 			visible: true,
 			dateStr,
-			x: Math.round(vx - appRect.left),
-			y: Math.round(vy - appRect.top)
+			x: initial.x,
+			y: initial.y
 		};
+		await tick();
+		if (!hmTooltip.visible || hmTooltip.dateStr !== dateStr || !hmTooltipEl || !cell.isConnected) {
+			return;
+		}
+		const measured = computeHeatmapTooltipCoords(
+			cell.getBoundingClientRect(),
+			hmTooltipEl.getBoundingClientRect()
+		);
+		if (measured.x !== hmTooltip.x || measured.y !== hmTooltip.y) {
+			hmTooltip.x = measured.x;
+			hmTooltip.y = measured.y;
+		}
+	}
+
+	function handleHeatmapTarget(target: EventTarget | null) {
+		const cell = (target as Element | null)?.closest<HTMLElement>('.cr-hm-cell[data-date]');
+		const date = cell?.dataset.date;
+		if (cell && date) {
+			showHmTooltip(cell, date);
+		}
 	}
 
 	function resetFilters() {
@@ -488,11 +495,11 @@
 		status = 'all';
 		search = '';
 		format = 'all';
-		dsaDiff = 'all';
+		difficulty = 'all';
 		dsaTech = 'all';
 		dsaDs = 'all';
 		dsaFreq = 'all';
-		dsaSort = 'default';
+		sortBy = 'default';
 	}
 
 	function selectFormat(nextFormat: 'all' | 'theory' | 'concept' | 'output' | 'coding') {
@@ -513,18 +520,17 @@
 		moduleOverrides = { ...moduleOverrides, [id]: !current };
 	}
 
-	function toggleModuleNote(id: string) {
-		const next = new Set(openModuleNotes);
-		if (next.has(id)) next.delete(id);
-		else next.add(id);
-		openModuleNotes = next;
-	}
-
 	function toggleQuestion(id: string) {
 		const next = new Set(openQuestions);
 		if (next.has(id)) next.delete(id);
 		else next.add(id);
 		openQuestions = next;
+	}
+
+	function openInlineNote(id: string) {
+		const next = new Set(inlineNoteOpen);
+		next.add(id);
+		inlineNoteOpen = next;
 	}
 
 	async function enrollModule(mod: QuestionModule, items: FlattenedQuestion[]) {
@@ -680,7 +686,6 @@
 <AppShell
 	activePath={routeMeta.path}
 	onRestored={loadQueueFromStorage}
-	onScroll={() => (hmTooltip.visible = false)}
 >
 	{#snippet breadcrumb()}
 		<nav class="cr-breadcrumb" aria-label="Breadcrumb">
@@ -697,7 +702,7 @@
 		</nav>
 	{/snippet}
 
-	{#snippet children({ openReviewDialog, rootEl })}
+	{#snippet children({ openReviewDialog, openAccountabilityDialog, openNotesDrawer, activeNoteKey })}
 		<div class="cr-intro">
 			<div class="cr-heading-row">
 				<h1 class="cr-h1" id="cr-title" tabindex="-1">{routeMeta.h1}</h1>
@@ -754,11 +759,27 @@
 					<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-grid" /></svg> Total exercises
 				</div>
 				<div class="cr-stat-number">{statItems.length}</div>
-				<div class="cr-stat-note">
-					{isDsaView
-						? `Easy ${dsaEasy.filter(isChecked).length}/${dsaEasy.length} · Med ${dsaMed.filter(isChecked).length}/${dsaMed.length} · Hard ${dsaHard.filter(isChecked).length}/${dsaHard.length}`
-						: 'Curated interview practice'}
-				</div>
+				{#if statEasy.length || statMed.length || statHard.length}
+					<div class="cr-stat-note cr-diff-pills">
+						{#if statEasy.length}
+							<span class="cr-tag cr-tag--xs cr-diff--easy">
+								Easy {statEasy.filter(isChecked).length}/{statEasy.length}
+							</span>
+						{/if}
+						{#if statMed.length}
+							<span class="cr-tag cr-tag--xs cr-diff--medium">
+								Med {statMed.filter(isChecked).length}/{statMed.length}
+							</span>
+						{/if}
+						{#if statHard.length}
+							<span class="cr-tag cr-tag--xs cr-diff--hard">
+								Hard {statHard.filter(isChecked).length}/{statHard.length}
+							</span>
+						{/if}
+					</div>
+				{:else}
+					<div class="cr-stat-note">Curated interview practice</div>
+				{/if}
 			</div>
 			<div class="cr-stat cr-glass">
 				<div class="cr-stat-label">
@@ -788,6 +809,82 @@
 				</div>
 			</div>
 		</div>
+
+		<section class="cr-habit-strip cr-glass" aria-label="Habit contract and cognitive calibration">
+			<div class="cr-habit-metrics">
+				<div class="cr-habit-metric">
+					<span class="cr-habit-label">Daily MVP</span>
+					<strong class="cr-habit-val" class:is-met={habitLedger.todayMet}>
+						{habitLedger.todayReviews}/{habitContract.dailyReviewFloor} cards
+						{#if habitLedger.todayMet}· ✓{/if}
+					</strong>
+					{#if habitContract.implementationIntention.cue || habitContract.implementationIntention.place}
+						<span class="cr-habit-sub">
+							{[habitContract.implementationIntention.cue, habitContract.implementationIntention.place]
+								.filter(Boolean)
+								.join(' · ')}
+						</span>
+					{/if}
+				</div>
+				<div class="cr-habit-metric">
+					<span class="cr-habit-label">Weekly Cadence</span>
+					<strong class="cr-habit-val">
+						{habitLedger.weeklyHits}/{habitLedger.weeklyTarget} days
+					</strong>
+					<span class="cr-habit-sub">
+						{7 - habitLedger.weeklyTarget} rest day{7 - habitLedger.weeklyTarget === 1 ? '' : 's'}/wk · {habitLedger.effectiveStreakDays}d streak
+					</span>
+				</div>
+				<div class="cr-habit-metric">
+					<span class="cr-habit-label">Recovery Shields</span>
+					<strong class="cr-habit-val">
+						{habitLedger.shields}/{habitLedger.maxShields} 🛡
+					</strong>
+					<span class="cr-habit-sub">
+						{habitLedger.shields >= habitLedger.maxShields
+							? 'Max capacity'
+							: `${habitLedger.shieldProgress}/100 to next`}
+					</span>
+				</div>
+				<div class="cr-habit-metric">
+					<span class="cr-habit-label">Calibration (30d)</span>
+					<strong class="cr-habit-val">
+						{calSummary.sampleCount > 0 ? `${calSummary.brierScore}/100` : '—'}
+					</strong>
+					<span class="cr-habit-sub">
+						{calSummary.sampleCount > 0
+							? `${calSummary.biasLabel} (${calSummary.sampleCount})`
+							: 'Bet Q/W/E in Review'}
+					</span>
+				</div>
+			</div>
+			<div class="cr-habit-actions">
+				{#if activeRepairQuests.length > 0}
+					<button
+						type="button"
+						class="cr-btn cr-btn--sm"
+						onclick={() => openReviewDialog('review', activeRepairQuests[0].cardKey)}
+						title="Practice your top Weak-Spot Repair Quest"
+					>
+						Repair ({activeRepairQuests.length})
+					</button>
+				{/if}
+				<button
+					type="button"
+					class="cr-btn cr-btn--sm"
+					onclick={() => openAccountabilityDialog('contract')}
+				>
+					Contract
+				</button>
+				<button
+					type="button"
+					class="cr-btn cr-btn--sm"
+					onclick={() => openAccountabilityDialog('peers')}
+				>
+					Study Pacts
+				</button>
+			</div>
+		</section>
 
 		<section class="cr-heatmap-card cr-glass" aria-label="Daily practice heatmap">
 			<div class="cr-hm-head">
@@ -824,10 +921,16 @@
 						</div>
 						<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 						<!-- svelte-ignore a11y_interactive_supports_focus -->
+						<!-- svelte-ignore a11y_click_events_have_key_events -->
 						<div
 							class="cr-hm-grid"
 							role="grid"
 							aria-label="53-week solve activity"
+							onpointerover={(e) => {
+								if (e.pointerType === 'mouse') handleHeatmapTarget(e.target);
+							}}
+							onfocusin={(e) => handleHeatmapTarget(e.target)}
+							onclick={(e) => handleHeatmapTarget(e.target)}
 							onmouseleave={() => (hmTooltip.visible = false)}
 						>
 							{#each heatmapData.cells as cell}
@@ -840,9 +943,6 @@
 										data-date={cell.date}
 										data-level={cell.level}
 										aria-label={cell.aria}
-										onmouseenter={(e) => cell.date && showHmTooltip(e.currentTarget, cell.date, rootEl)}
-										onfocus={(e) => cell.date && showHmTooltip(e.currentTarget, cell.date, rootEl)}
-										onclick={(e) => cell.date && showHmTooltip(e.currentTarget, cell.date, rootEl)}
 									></button>
 								{/if}
 							{/each}
@@ -941,20 +1041,23 @@
 						<option value="P1">P1 · Important</option>
 						<option value="P2">P2 · Advanced</option>
 					</select>
-				{:else}
-					<select
-						class="cr-select"
-						bind:value={dsaDiff}
-						aria-label="Filter difficulty"
-						onchange={() => {
-							if (dsaDiff !== 'all') openVisibleModules();
-						}}
-					>
-						<option value="all">All difficulties</option>
-						<option value="Easy">Easy</option>
-						<option value="Medium">Medium</option>
-						<option value="Hard">Hard</option>
-					</select>
+				{/if}
+
+				<select
+					class="cr-select"
+					bind:value={difficulty}
+					aria-label="Filter difficulty"
+					onchange={() => {
+						if (difficulty !== 'all') openVisibleModules();
+					}}
+				>
+					<option value="all">All difficulties</option>
+					<option value="Easy">Easy</option>
+					<option value="Medium">Medium</option>
+					<option value="Hard">Hard</option>
+				</select>
+
+				{#if isDsaView}
 					<select
 						class="cr-select"
 						bind:value={dsaTech}
@@ -996,14 +1099,17 @@
 						<option value="2">★★ (2★ Low-Med)</option>
 						<option value="1">★ (1★ Niche)</option>
 					</select>
-					<select class="cr-select" bind:value={dsaSort} aria-label="Sort problems">
-						<option value="default">Default order</option>
+				{/if}
+
+				<select class="cr-select" bind:value={sortBy} aria-label="Sort problems">
+					<option value="default">Default order</option>
+					{#if isDsaView}
 						<option value="freq-desc">Frequency (High → Low)</option>
 						<option value="freq-asc">Frequency (Low → High)</option>
-						<option value="diff-asc">Difficulty (Easy → Hard)</option>
-						<option value="diff-desc">Difficulty (Hard → Easy)</option>
-					</select>
-				{/if}
+					{/if}
+					<option value="diff-asc">Difficulty (Easy → Hard)</option>
+					<option value="diff-desc">Difficulty (Hard → Easy)</option>
+				</select>
 
 				<select class="cr-select" bind:value={status} aria-label="Filter completion status">
 					<option value="all">All status</option>
@@ -1039,8 +1145,11 @@
 						{@const total = mod.items.length}
 						{@const done = mod.items.filter(isChecked).length}
 						{@const expanded = moduleOverrides[mod.id] ?? true}
-						{@const modNoteOpen = openModuleNotes.has(mod.id)}
-						{@const modHasNote = studyStore.hasNote(`mod:${mod.id}`)}
+						{@const modNoteKey = `mod:${mod.id}`}
+						{@const modHasNote = studyStore.hasNote(modNoteKey)}
+						{@const modNoteSnippet = modHasNote
+							? getNoteSnippet(studyStore.getNote(modNoteKey)?.markdown ?? '')
+							: ''}
 						{@const modInSrsCount = items.filter((i) => studyStore.hasCard(i.pKey)).length}
 						{@const modAllInSrs = items.length > 0 && modInSrsCount === items.length}
 						{@const activeListName = categoryListName[mod.category]}
@@ -1070,10 +1179,21 @@
 									type="button"
 									class="cr-note-btn"
 									class:cr-note-btn--filled={modHasNote}
-									aria-expanded={modNoteOpen}
-									onclick={() => toggleModuleNote(mod.id)}
+									aria-pressed={activeNoteKey === modNoteKey}
+									title={modNoteSnippet
+										? `Topic Cheat Sheet: ${modNoteSnippet}`
+										: `Open Topic Cheat Sheet for ${mod.name}`}
+									onclick={() =>
+										openNotesDrawer({
+											noteKey: modNoteKey,
+											scope: 'module',
+											page: 'interview-questions',
+											title: `${mod.name} — Topic Cheat Sheet`,
+											subtitle: 'Module Notes'
+										})}
 								>
-									{modHasNote ? 'Topic Notes •' : 'Topic Notes'}
+									<svg class="cr-ico cr-ico--xs" aria-hidden="true"><use href="#cr-i-note" /></svg>
+									<span>{modHasNote ? 'Topic Notes •' : 'Topic Notes'}</span>
 								</button>
 								<div class="cr-module-progress">
 									<div class="cr-module-count">{done}/{total} done</div>
@@ -1092,18 +1212,6 @@
 								</button>
 							</div>
 
-							{#if modNoteOpen}
-								<div class="cr-mod-notes">
-									<NoteEditor
-										noteKey={`mod:${mod.id}`}
-										scope="module"
-										page="interview-questions"
-										title={`${mod.name} — Topic Cheat Sheet`}
-										compact={true}
-									/>
-								</div>
-							{/if}
-
 							{#if expanded}
 								<div class="cr-question-list">
 									{#each items as item (item.id)}
@@ -1112,6 +1220,9 @@
 										{@const isOpen = openQuestions.has(item.id)}
 										{@const itemNoteKey = `item:${item.pKey}`}
 										{@const hasNote = studyStore.hasNote(itemNoteKey)}
+										{@const noteSnippet = hasNote
+											? getNoteSnippet(studyStore.getNote(itemNoteKey)?.markdown ?? '')
+											: ''}
 										{@const qHref = `/questions/${questionSlug(item)}`}
 
 										<div class="cr-question" id={`cr-q-${item.id}`} data-open={isOpen}>
@@ -1198,10 +1309,32 @@
 															type="button"
 															class="cr-note-btn"
 															class:cr-note-btn--filled={hasNote}
+															aria-pressed={activeNoteKey === itemNoteKey}
+															title={noteSnippet
+																? `Note: ${noteSnippet}`
+																: `Add personal note for ${item.title}`}
+															onclick={() =>
+																openNotesDrawer({
+																	noteKey: itemNoteKey,
+																	scope: 'item',
+																	page: 'interview-questions',
+																	title: item.title,
+																	href: qHref,
+																	subtitle: mod.name
+																})}
+														>
+															<svg class="cr-ico cr-ico--xs" aria-hidden="true"
+																><use href="#cr-i-note" /></svg
+															>
+															<span>{hasNote ? 'Note •' : 'Note'}</span>
+														</button>
+														<button
+															type="button"
+															class="cr-note-btn"
 															aria-expanded={isOpen}
 															onclick={() => toggleQuestion(item.id)}
 														>
-															{hasNote ? 'Note •' : 'Details'}
+															Details
 														</button>
 													</div>
 												{:else}
@@ -1216,9 +1349,6 @@
 															>{item.title}</span
 														>
 														<span class="cr-q-meta">
-															{#if hasNote}
-																<span class="cr-note-btn cr-note-btn--filled">Note</span>
-															{/if}
 															<span class="cr-tag" class:cr-tag--p0={item.priority === 'P0'}
 																>{item.priority}</span
 															>
@@ -1248,6 +1378,29 @@
 																	added ? 'Added to Daily Review' : 'Removed from Daily Review'
 																)}
 														/>
+														<button
+															type="button"
+															class="cr-note-btn"
+															class:cr-note-btn--filled={hasNote}
+															aria-pressed={activeNoteKey === itemNoteKey}
+															title={noteSnippet
+																? `Note: ${noteSnippet}`
+																: `Add personal note for ${item.title}`}
+															onclick={() =>
+																openNotesDrawer({
+																	noteKey: itemNoteKey,
+																	scope: 'item',
+																	page: 'interview-questions',
+																	title: item.title,
+																	href: qHref,
+																	subtitle: mod.name
+																})}
+														>
+															<svg class="cr-ico cr-ico--xs" aria-hidden="true"
+																><use href="#cr-i-note" /></svg
+															>
+															<span>{hasNote ? 'Note •' : 'Note'}</span>
+														</button>
 													</div>
 												{/if}
 											</div>
@@ -1404,14 +1557,61 @@
 														</div>
 													{/if}
 
-													<NoteEditor
-														noteKey={itemNoteKey}
-														scope="item"
-														page="interview-questions"
-														title={item.title}
-														cardSeed={questionToCardSeed(item)}
-														compact={true}
-													/>
+													{#if hasNote || inlineNoteOpen.has(item.id)}
+														<div style="margin-top:12px">
+															<NoteEditor
+																noteKey={itemNoteKey}
+																scope="item"
+																page="interview-questions"
+																title={item.title}
+																variant="integrated"
+																compact={true}
+																autoFocus={!hasNote && inlineNoteOpen.has(item.id)}
+																onPopOut={() =>
+																	openNotesDrawer({
+																		noteKey: itemNoteKey,
+																		scope: 'item',
+																		page: 'interview-questions',
+																		title: item.title,
+																		href: qHref,
+																		subtitle: mod.name
+																	})}
+															/>
+														</div>
+													{:else}
+														<div class="cr-note-prompt-bar">
+															<span class="cr-note-prompt-label">
+																<svg class="cr-ico cr-ico--sm" aria-hidden="true"
+																	><use href="#cr-i-note" /></svg
+																>
+																Personal notes
+															</span>
+															<div class="cr-note-prompt-actions">
+																<button
+																	type="button"
+																	class="cr-note-btn"
+																	onclick={() => openInlineNote(item.id)}
+																>
+																	+ Write inline
+																</button>
+																<button
+																	type="button"
+																	class="cr-note-btn"
+																	onclick={() =>
+																		openNotesDrawer({
+																			noteKey: itemNoteKey,
+																			scope: 'item',
+																			page: 'interview-questions',
+																			title: item.title,
+																			href: qHref,
+																			subtitle: mod.name
+																		})}
+																>
+																	Side panel →
+																</button>
+															</div>
+														</div>
+													{/if}
 												</div>
 											{/if}
 										</div>
@@ -1491,6 +1691,8 @@
 					{@const submitted = Boolean(queueSubmitted[activeQueueItem.id])}
 					{@const draft =
 						queueDrafts[activeQueueItem.id] ?? queueSubmitted[activeQueueItem.id] ?? ''}
+					{@const activeNoteKeyForQueue = `item:${activeQueueItem.pKey}`}
+					{@const queueHasNote = studyStore.hasNote(activeNoteKeyForQueue)}
 					<div class="cr-queue-meta">
 						<span class="cr-tag"
 							>{activeQueueItem.category === 'react' ? 'React' : 'JavaScript'}</span
@@ -1498,6 +1700,27 @@
 						<span class="cr-tag" class:cr-tag--p0={activeQueueItem.priority === 'P0'}
 							>{activeQueueItem.priority}</span
 						>
+						<span class={`cr-tag ${diffClass(activeQueueItem.difficulty)}`}
+							>{activeQueueItem.difficulty}</span
+						>
+						<button
+							type="button"
+							class="cr-note-btn"
+							class:cr-note-btn--filled={queueHasNote}
+							aria-pressed={activeNoteKey === activeNoteKeyForQueue}
+							onclick={() =>
+								openNotesDrawer({
+									noteKey: activeNoteKeyForQueue,
+									scope: 'item',
+									page: 'interview-questions',
+									title: activeQueueItem.title,
+									href: `/questions/${questionSlug(activeQueueItem)}`,
+									subtitle: 'Concept Queue'
+								})}
+						>
+							<svg class="cr-ico cr-ico--xs" aria-hidden="true"><use href="#cr-i-note" /></svg>
+							<span>{queueHasNote ? 'Notes •' : 'Notes'}</span>
+						</button>
 						<span class="cr-queue-count">Question {qIdx + 1} of {queueItems.length}</span>
 					</div>
 					<h2 tabindex="-1">{activeQueueItem.title}</h2>
@@ -1567,14 +1790,25 @@
 										)}
 								/>
 							</div>
-							<NoteEditor
-								noteKey={`item:${activeQueueItem.pKey}`}
-								scope="item"
-								page="interview-questions"
-								title={activeQueueItem.title}
-								cardSeed={questionToCardSeed(activeQueueItem)}
-								compact={true}
-							/>
+							<div style="margin-top:14px">
+								<NoteEditor
+									noteKey={activeNoteKeyForQueue}
+									scope="item"
+									page="interview-questions"
+									title={activeQueueItem.title}
+									variant="integrated"
+									compact={true}
+									onPopOut={() =>
+										openNotesDrawer({
+											noteKey: activeNoteKeyForQueue,
+											scope: 'item',
+											page: 'interview-questions',
+											title: activeQueueItem.title,
+											href: `/questions/${questionSlug(activeQueueItem)}`,
+											subtitle: 'Concept Queue'
+										})}
+								/>
+							</div>
 						</section>
 					{/if}
 
@@ -1620,6 +1854,7 @@
 		{#if hmTooltip.visible}
 			{@const keys = roadmapStore.activity[hmTooltip.dateStr] || []}
 			<div
+				bind:this={hmTooltipEl}
 				class="cr-hm-tooltip"
 				role="tooltip"
 				style={`left:${hmTooltip.x}px;top:${hmTooltip.y}px;`}
@@ -1640,7 +1875,8 @@
 								<span class="cr-hm-tt-name">{it ? it.title : k}</span>
 								{#if it}
 									<span class="cr-hm-tt-meta">
-										{it.stars ? `${it.difficulty} · ${it.stars}★` : it.difficulty}
+										<span class={`cr-tag cr-tag--xs ${diffClass(it.difficulty)}`}>{it.difficulty}</span>
+										{#if it.stars}<span>{it.stars}★</span>{/if}
 									</span>
 								{/if}
 							</li>

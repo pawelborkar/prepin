@@ -276,8 +276,14 @@ export function buildOAuthStartUrl(
 	returnTo = '/',
 	options: { platform?: 'web' | 'tauri' } = {}
 ): string {
+	const trimmedReturn = returnTo.trim();
 	const safeReturnTo =
-		returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : '/';
+		trimmedReturn.startsWith('/') &&
+		!trimmedReturn.startsWith('//') &&
+		!trimmedReturn.includes('\\') &&
+		!/[\r\n\0]/.test(trimmedReturn)
+			? trimmedReturn
+			: '/';
 	const params = new URLSearchParams({ returnTo: safeReturnTo });
 	if (options.platform === 'tauri') {
 		params.set('platform', 'tauri');
@@ -297,7 +303,9 @@ export function parseDeepLinkAuthUrl(rawUrl: string): DeepLinkAuthNotice | null 
 	} catch {
 		return null;
 	}
-	if (parsed.protocol !== 'preppo:') return null;
+	if (parsed.protocol !== 'preppo:' || parsed.hostname !== 'auth' || parsed.pathname !== '/callback') {
+		return null;
+	}
 
 	const err = parsed.searchParams.get('auth_error');
 	if (err) {
@@ -359,18 +367,23 @@ export function consumeAuthCallbackQuery(): AuthCallbackNotice | null {
 }
 
 export async function fetchAuthSession(): Promise<AuthSessionResponse> {
-	const res = await apiFetch('/api/auth/me', {
-		cache: 'no-store'
-	});
-	if (!res.ok) {
-		return {
-			authenticated: false,
-			user: null,
-			syncSeq: 0,
-			providers: { google: false, github: false }
-		};
+	const fallback: AuthSessionResponse = {
+		authenticated: false,
+		user: null,
+		syncSeq: 0,
+		providers: { google: false, github: false }
+	};
+	try {
+		const res = await apiFetch('/api/auth/me', {
+			cache: 'no-store'
+		});
+		if (!res.ok) return fallback;
+		const contentType = res.headers.get('content-type') || '';
+		if (!contentType.includes('application/json')) return fallback;
+		return (await res.json()) as AuthSessionResponse;
+	} catch {
+		return fallback;
 	}
-	return (await res.json()) as AuthSessionResponse;
 }
 
 export async function exchangeTauriAuthTicket(ticket: string): Promise<{
