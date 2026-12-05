@@ -1,0 +1,260 @@
+/* Shared Apple-inspired modal sheet surface, animations, and controls */
+dialog.os-dialog.os-apple-sheet {
+	--ap-surface: rgba(24, 25, 30, 0.94);
+	--ap-surface-card: rgba(255, 255, 255, 0.055);
+	--ap-surface-row-hover: rgba(255, 255, 255, 0.04);
+	--ap-surface-nested: rgba(0, 0, 0, 0.24);
+	--ap-sky-top: rgba(56, 139, 253, 0.26);
+	--ap-sky-mid: rgba(56, 139, 253, 0.08);
+	--ap-cloud-fill: rgba(165, 208, 255, 0.22);
+	--ap-tile-bg: rgba(34, 37, 46, 0.92);
+	--ap-tile-border: rgba(255, 255, 255, 0.14);
+	--ap-tile-left: #64d2ff;
+	--ap-tile-right: #5ac8fa;
+	--ap-medallion-bg: rgba(32, 34, 42, 0.96);
+	--ap-medallion-border: rgba(255, 255, 255, 0.18);
+	--ap-medallion-ink: #f5f5f7;
+	--ap-dash: rgba(255, 255, 255, 0.24);
+	--ap-border: rgba(255, 255, 255, 0.12);
+	--ap-border-subtle: rgba(255, 255, 255, 0.08);
+	--ap-border-hairline: rgba(255, 255, 255, 0.08);
+	--ap-specular: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+	--ap-ink: #f5f5f7;
+	--ap-ink-secondary: rgba(235, 235, 245, 0.66);
+	--ap-ink-tertiary: rgba(235, 235, 245, 0.48);
+	--ap-btn-bg: rgba(255, 255, 255, 0.1);
+	--ap-btn-bg-hover: rgba(255, 255, 255, 0.16);
+	--ap-btn-border: rgba(255, 255, 255, 0.09);
+	--ap-seg-track: rgba(0, 0, 0, 0.34);
+	--ap-seg-active: rgba(255, 255, 255, 0.18);
+	--ap-seg-shadow: 0 1px 3px rgba(0, 0, 0, 0.32);
+	--ap-close-bg: rgba(255, 255, 255, 0.1);
+	--ap-close-bg-hover: rgba(255, 255, 255, 0.18);
+	--ap-avatar-ring: #20222a;
+	--ap-feedback-bg: rgba(10, 132, 255, 0.14);
+	--ap-feedback-border: rgba(100, 210, 255, 0.26);
+	--ap-feedback-ink: #bfe9ff;
+	--ap-error-bg: rgba(255, 69, 58, 0.15);
+	--ap-error-border: rgba(255, 69, 58, 0.32);
+	--ap-error-ink: #ffb3ae;
+
+	max-height: min(90dvh, 44rem);
+	border-radius: 24px;
+	border: 1px solid var(--ap-border);
+	background: var(--ap-surface);
+	backdrop-filter: blur(40px) saturate(1.8);
+	-webkit-backdrop-filter: blur(40px) saturate(1.8);
+	box-shadow:
+		0 28px 80px rgba(0, 0, 0, 0.62),
+		0 6px 20px rgba(0, 0, 0, 0.3),
+		var(--ap-specular);
+	color: var(--ap-ink);
+	font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', var(--os-font-sans, sans-serif);
+	-webkit-font-smoothing: antialiased;
+	color-scheme: dark;
+	opacity: 0;
+	transition-property: opacity, transform, display, overlay;
+	transition-duration: 0.24s;
+	transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+	transition-behavior: allow-discrete;
+}
+
+dialog.os-dialog.os-apple-sheet[data-theme='light'] {
+	--ap-surface: rgba(255, 255, 255, 0.96);
+	--ap-surface-card: rgba(242, 244, 248, 0.85);
+	--ap-surface-row-hover: rgba(0, 0, 0, 0.025);
+	--ap-surface-nested: rgba(0, 0, 0, 0.035);
+	--ap-sky-top: #cfeaff;
+	--ap-sky-mid: #eaf5ff;
+	--ap-cloud-fill: #ffffff;
+	--ap-tile-bg: #ffffff;
+	--ap-tile-border: rgba(0, 0, 0, 0.06);
+	--ap-tile-left: #0a84ff;
+	--ap-tile-right: #30b0c7;
+	--ap-medallion-bg: #ffffff;
+	--ap-medallion-border: rgba(0, 0, 0, 0.06);
+	--ap-medallion-ink: #1d1d1f;
+	--ap-dash: rgba(60, 60, 67, 0.28);
+	--ap-border: rgba(0, 0, 0, 0.09);
+	--ap-border-subtle: rgba(0, 0, 0, 0.07);
+	--ap-border-hairline: rgba(0, 0, 0, 0.07);
+	--ap-specular: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+	--ap-ink: #1d1d1f;
+	--ap-ink-secondary: rgba(60, 60, 67, 0.72);
+	--ap-ink-tertiary: rgba(60, 60, 67, 0.54);
+	--ap-btn-bg: rgba(0, 0, 0, 0.055);
+	--ap-btn-bg-hover: rgba(0, 0, 0, 0.095);
+	--ap-btn-border: rgba(0, 0, 0, 0.07);
+	--ap-seg-track: rgba(118, 118, 128, 0.14);
+	--ap-seg-active: #ffffff;
+	--ap-seg-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+	--ap-close-bg: rgba(255, 255, 255, 0.75);
+	--ap-close-bg-hover: #ffffff;
+	--ap-avatar-ring: #ffffff;
+	--ap-feedback-bg: rgba(0, 122, 255, 0.1);
+	--ap-feedback-border: rgba(0, 122, 255, 0.22);
+	--ap-feedback-ink: #005bb5;
+	--ap-error-bg: rgba(255, 59, 48, 0.1);
+	--ap-error-border: rgba(255, 59, 48, 0.24);
+	--ap-error-ink: #c92a22;
+	color-scheme: light;
+	box-shadow:
+		0 24px 64px rgba(15, 23, 42, 0.18),
+		0 4px 16px rgba(15, 23, 42, 0.08),
+		var(--ap-specular);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	dialog.os-dialog.os-apple-sheet {
+		transform: scale(0.96) translateY(8px);
+	}
+}
+
+dialog.os-dialog.os-apple-sheet[open]:where(:not([data-closing])) {
+	opacity: 1;
+	@starting-style {
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	dialog.os-dialog.os-apple-sheet[open]:where(:not([data-closing])) {
+		transform: scale(1) translateY(0);
+		@starting-style {
+			transform: scale(0.96) translateY(8px);
+		}
+	}
+}
+
+dialog.os-dialog.os-apple-sheet::backdrop {
+	background-color: rgba(0, 0, 0, 0);
+	backdrop-filter: blur(0px);
+	-webkit-backdrop-filter: blur(0px);
+	transition-property: background-color, backdrop-filter, display, overlay;
+	transition-duration: 0.24s;
+	transition-timing-function: ease-out;
+	transition-behavior: allow-discrete;
+}
+
+dialog.os-dialog.os-apple-sheet[open]:where(:not([data-closing]))::backdrop {
+	background-color: rgba(4, 6, 12, 0.56);
+	backdrop-filter: blur(10px);
+	-webkit-backdrop-filter: blur(10px);
+	@starting-style {
+		background-color: rgba(4, 6, 12, 0);
+		backdrop-filter: blur(0px);
+		-webkit-backdrop-filter: blur(0px);
+	}
+}
+
+dialog.os-dialog.os-apple-sheet[data-theme='light'][open]:where(:not([data-closing]))::backdrop {
+	background-color: rgba(15, 23, 42, 0.28);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	dialog.os-dialog.os-apple-sheet,
+	dialog.os-dialog.os-apple-sheet::backdrop {
+		transition-duration: 0.1s;
+	}
+}
+
+.ap-close-btn {
+	width: 1.85rem;
+	height: 1.85rem;
+	min-width: 1.85rem;
+	min-height: 1.85rem;
+	border-radius: 999px;
+	border: 1px solid var(--ap-btn-border);
+	background: var(--ap-close-bg);
+	color: var(--ap-ink-secondary);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	cursor: pointer;
+	backdrop-filter: blur(10px);
+	-webkit-backdrop-filter: blur(10px);
+	transition: background 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+
+.ap-close-btn--floating {
+	position: absolute;
+	top: 0.85rem;
+	right: 0.85rem;
+}
+
+.ap-close-btn:hover {
+	background: var(--ap-close-bg-hover);
+	color: var(--ap-ink);
+}
+
+.ap-close-btn:active {
+	transform: scale(0.92);
+}
+
+.ap-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.45rem;
+	min-block-size: 2rem;
+	padding: 0.36rem 0.85rem;
+	border-radius: 999px;
+	border: 1px solid transparent;
+	font: inherit;
+	font-size: 0.8rem;
+	font-weight: 500;
+	letter-spacing: -0.008em;
+	cursor: pointer;
+	transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.15s ease;
+	white-space: nowrap;
+}
+
+.ap-btn:active:not(:disabled) {
+	transform: scale(0.975);
+}
+
+.ap-btn:disabled {
+	opacity: 0.52;
+	cursor: not-allowed;
+}
+
+.ap-btn--subtle {
+	background: var(--ap-btn-bg);
+	border-color: var(--ap-btn-border);
+	color: var(--ap-ink);
+}
+
+.ap-btn--subtle:hover:not(:disabled) {
+	background: var(--ap-btn-bg-hover);
+}
+
+.ap-btn:focus-visible,
+.ap-close-btn:focus-visible {
+	outline: 2px solid #0a84ff;
+	outline-offset: 2px;
+}
+
+.ap-feedback {
+	padding: 0.65rem 0.85rem;
+	border-radius: 12px;
+	background: var(--ap-feedback-bg);
+	border: 1px solid var(--ap-feedback-border);
+	color: var(--ap-feedback-ink);
+	font-size: 0.79rem;
+	line-height: 1.4;
+}
+
+.ap-feedback--error {
+	background: var(--ap-error-bg);
+	border-color: var(--ap-error-border);
+	color: var(--ap-error-ink);
+}
+
+@media (max-width: 600px) {
+	.ap-close-btn {
+		width: 2.25rem;
+		height: 2.25rem;
+		min-width: 2.25rem;
+		min-height: 2.25rem;
+	}
+}
