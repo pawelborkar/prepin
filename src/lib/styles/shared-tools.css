@@ -17,7 +17,7 @@ html,
 body {
   font-family: var(--os-font-sans);
   font-optical-sizing: auto;
-  background: #09090b;
+  background: #121317;
   color-scheme: dark;
 }
 
@@ -116,9 +116,7 @@ dialog.os-dialog:modal {
 }
 
 dialog.os-dialog::backdrop {
-  background: rgba(5, 7, 12, 0.72);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: rgba(5, 7, 12, 0.78);
   overflow: hidden;
   overscroll-behavior: contain;
 }
@@ -1016,9 +1014,7 @@ dialog.os-dialog.os-anki-dialog {
   z-index: 5;
   border: 0;
   padding: 0;
-  background: rgba(4, 6, 12, 0.56);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
+  background: rgba(4, 6, 12, 0.64);
   opacity: 0;
   pointer-events: none;
   cursor: pointer;
