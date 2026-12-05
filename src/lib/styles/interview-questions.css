@@ -3,6 +3,7 @@
       EDGE-TO-EDGE ROADMAP UI · performance-tuned CSS
       Namespace: cr-
     */
+    html, body { margin: 0; padding: 0; }
     html[data-theme="dark"] { background: #121317; color-scheme: dark; }
     html[data-theme="light"] { background: #f8fafc; color-scheme: light; }
     html.cr-drawer-lock,
@@ -166,6 +167,7 @@
     }
     .cr-brand + .cr-nav-label { margin-top: 8px; }
     .cr-nav { display: grid; gap: 2px; padding: 0 12px; }
+    .cr-app a.cr-nav-item,
     .cr-nav-item {
       width: 100%; text-align: left; display: flex; align-items: center; gap: 10px;
       border: 0; border-radius: 8px; background: transparent; padding: 6px 12px; min-height: 33px;
@@ -173,7 +175,9 @@
       transition: background-color 150ms ease, color 150ms ease;
       color: var(--cr-text);
     }
-    .cr-nav-item:hover { background: var(--cr-hover); }
+    .cr-app a.cr-nav-item:hover,
+    .cr-nav-item:hover { background: var(--cr-hover); color: var(--cr-text); }
+    .cr-app a.cr-nav-item[aria-current="page"],
     .cr-nav-item[aria-current="page"] {
       background: var(--cr-selected); color: var(--cr-accent); font-weight: 600;
       box-shadow: inset 0 1px 0 rgba(255,255,255,0.05);
@@ -216,8 +220,6 @@
       -webkit-backdrop-filter: blur(14px) saturate(140%);
     }
     .cr-toolbar-left, .cr-toolbar-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
-    .cr-breadcrumb { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .cr-breadcrumb span { color: var(--cr-secondary); }
     .cr-menu {
       display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
       min-width: 34px; min-height: 34px; border-radius: 9px;
@@ -746,11 +748,31 @@
     .cr-app[data-layout="embedded"] .cr-content { max-width: 100%; padding: 0; }
     
     @media (pointer: coarse) {
-      .cr-app :where(button:not(.cr-hm-cell), select, input[type="search"], .cr-nav-item, .cr-btn, .cr-icon-btn) {
+      .cr-app :where(button:not(.cr-hm-cell, .os-chip), select, input[type="search"], .cr-nav-item, .cr-btn, .cr-icon-btn) {
         min-height: 44px;
       }
-      .cr-theme-toggle button { min-width: 34px; min-height: 34px; height: 34px; }
-      button.cr-note-btn { min-height: 40px; }
+      .cr-app .cr-toolbar-right .cr-btn,
+      .cr-app .cr-menu {
+        min-block-size: 44px;
+      }
+      .cr-app .cr-theme-toggle {
+        min-block-size: 44px;
+      }
+      .cr-app .cr-theme-toggle button { min-width: 34px; min-height: 36px; height: 36px; }
+      .cr-app .cr-segment button,
+      .cr-app .cr-segment--compact button {
+        min-block-size: 36px;
+        padding: 6px 12px;
+      }
+      .cr-app .cr-note-btn,
+      .cr-app .os-enroll-btn,
+      .cr-app .os-due-chip {
+        min-block-size: 38px;
+      }
+      .cr-app .os-chip {
+        min-block-size: 32px;
+        padding: 4px 10px;
+      }
       .cr-checkbox { width: 28px; height: 28px; }
       .cr-checkbox::after { content: ""; position: absolute; inset: -8px; }
       .cr-search input, .cr-select, .cr-queue textarea { font-size: 16px; }
@@ -826,6 +848,7 @@
         display: flex;
         flex-direction: column;
         height: 100svh;
+        height: 100dvh;
         background: var(--cr-sidebar);
         border-right: 1px solid var(--cr-border);
         box-shadow: 16px 0 40px rgba(0, 0, 0, 0.35);
@@ -876,6 +899,7 @@
       100% { --drawer-backdrop: 0; }
     }
     @media (max-width: 640px) {
+      html { scroll-padding-top: calc(110px + env(safe-area-inset-top, 0px)); }
       .cr-toolbar {
         flex-wrap: wrap;
         padding: max(8px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) 8px max(12px, env(safe-area-inset-left, 0px));
@@ -884,6 +908,8 @@
       .cr-toolbar-left { flex: 1 1 100%; min-width: 0; min-height: 40px; }
       .cr-toolbar-right { width: 100%; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
       .cr-toolbar-divider { display: none; }
+      .cr-review-banner-actions { width: 100%; justify-content: flex-start; }
+      .cr-review-banner-actions > .cr-icon-btn { margin-inline-start: auto; }
       .cr-stat-label { white-space: normal; line-height: 1.3; }
       .cr-stat-note { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.35; }
       .cr-format-bar .cr-segment, .cr-dsa-bar .cr-segment { width: 100%; }
@@ -896,7 +922,7 @@
       .cr-module-icon { width: 34px; height: 34px; border-radius: 10px; }
       .cr-module-labels { flex: 1 1 calc(100% - 56px); min-width: 0; }
       .cr-module-desc { font-size: 12px; }
-      .cr-module-progress { flex: 1 1 auto; width: auto; min-width: 90px; max-width: 180px; }
+      .cr-module-progress { flex: 1 1 160px; width: auto; min-width: 120px; max-width: none; }
       .cr-module-count { text-align: left; margin-bottom: 5px; }
       .cr-module-header > .cr-icon-btn { margin-inline-start: auto; }
       .cr-mod-notes { padding: 0 14px 12px; }
@@ -965,17 +991,33 @@
       display: flex;
       align-items: center;
       gap: 6px;
+      min-width: 0;
+      max-width: 100%;
       font-size: 13px;
       font-weight: 500;
       white-space: nowrap;
       overflow: hidden;
-      text-overflow: ellipsis;
     }
-    .cr-breadcrumb a {
+    .cr-breadcrumb > a {
+      flex: 0 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
       color: var(--cr-secondary);
     }
-    .cr-breadcrumb a:hover {
+    .cr-breadcrumb > a:hover {
       color: var(--cr-text);
+    }
+    .cr-breadcrumb > span {
+      flex-shrink: 0;
+      color: var(--cr-secondary);
+    }
+    .cr-breadcrumb > span:last-child {
+      flex: 0 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--cr-secondary);
     }
     .cr-intro-copy {
       margin: 10px 0 0;
@@ -1059,7 +1101,8 @@
     .cr-hub-card-meta {
       display: flex;
       flex-wrap: wrap;
-      align-items: center;
+      align-items: safe center;
+      justify-content: space-between;
       gap: 6px;
       font-size: 12px;
       color: var(--cr-secondary);

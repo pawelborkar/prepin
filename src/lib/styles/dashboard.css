@@ -893,6 +893,14 @@ progress.cr-bar-progress::-moz-progress-bar {
     font-weight: 600;
     color: var(--cr-secondary);
   }
+
+  .cr-dash-table tbody td[data-label="Action"]::before {
+    display: none;
+  }
+
+  .cr-dash-table .cr-num-cell {
+    white-space: normal;
+  }
 }
 
 /* Breakdown Strips */
@@ -925,6 +933,16 @@ progress.cr-bar-progress::-moz-progress-bar {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+}
+
+.cr-tax-controls .cr-search {
+  flex: 1 1 220px;
+  max-width: 280px;
+  min-height: 36px;
+}
+
+.cr-tax-controls .cr-select {
+  min-height: 36px;
 }
 
 .cr-tax-grid {
@@ -1124,7 +1142,20 @@ progress.cr-bar-progress::-moz-progress-bar {
   }
 }
 
+@media (max-width: 640px) {
+  .cr-tax-controls .cr-search {
+    max-width: none;
+    flex: 1 1 100%;
+  }
+  .cr-tax-controls .cr-select {
+    flex: 1 1 100%;
+  }
+}
+
 @media (max-width: 560px) {
+  .cr-dash-card {
+    padding: 14px;
+  }
   .cr-kpi-grid,
   .cr-dash-grid-4 {
     grid-template-columns: minmax(0, 1fr);
@@ -1134,5 +1165,16 @@ progress.cr-bar-progress::-moz-progress-bar {
   }
   .cr-focus-row {
     flex-wrap: wrap;
+  }
+  .cr-focus-title {
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+  .cr-stacked-head,
+  .cr-pack-dash-top,
+  .cr-tax-top,
+  .cr-track-nums {
+    flex-wrap: wrap;
+    gap: 4px 8px;
   }
 }

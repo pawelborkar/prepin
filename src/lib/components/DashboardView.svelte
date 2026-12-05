@@ -899,7 +899,7 @@
 						</button>
 					</div>
 
-					<label class="cr-search" style="max-width:280px;min-height:36px;">
+					<label class="cr-search">
 						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-search" /></svg>
 						<input
 							type="search"
@@ -909,7 +909,7 @@
 						/>
 					</label>
 
-					<select class="cr-select" style="min-height:36px;" bind:value={taxSort} aria-label="Sort taxonomy">
+					<select class="cr-select" bind:value={taxSort} aria-label="Sort taxonomy">
 						<option value="least">Least complete first</option>
 						<option value="most">Most complete first</option>
 						<option value="count">Most problems</option>

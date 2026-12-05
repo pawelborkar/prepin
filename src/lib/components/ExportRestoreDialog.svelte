@@ -333,13 +333,15 @@
 		min-width: 0;
 	}
 
-	.ap-btn--done {
+	.ap-btn--done,
+	.ap-btn--done:hover:not(:disabled) {
 		background: rgba(48, 209, 88, 0.16);
 		border-color: rgba(48, 209, 88, 0.3);
 		color: #30d158;
 	}
 
-	dialog.os-export-card[data-theme='light'] .ap-btn--done {
+	dialog.os-export-card[data-theme='light'] .ap-btn--done,
+	dialog.os-export-card[data-theme='light'] .ap-btn--done:hover:not(:disabled) {
 		color: #1a8f38;
 	}
 

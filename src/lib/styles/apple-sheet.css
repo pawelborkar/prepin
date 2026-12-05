@@ -252,7 +252,8 @@ dialog.os-dialog.os-apple-sheet[data-theme='light'][open]:where(:not([data-closi
 }
 
 dialog.os-dialog.os-apple-sheet.os-sheet-card {
-	width: min(25.5rem, calc(100vw - 1.5rem));
+	width: min(25.5rem, calc(100dvw - 1.5rem));
+	max-width: calc(100dvw - 1.5rem);
 }
 
 .ap-hero-stage {
@@ -411,9 +412,14 @@ dialog.os-dialog.os-apple-sheet.os-sheet-card {
 	}
 
 	dialog.os-dialog.os-apple-sheet.os-sheet-card {
-		width: calc(100vw - 0.85rem);
+		width: calc(100dvw - 0.85rem);
+		max-width: calc(100dvw - 0.85rem);
 		max-height: 92dvh;
 		border-radius: 20px;
+	}
+
+	.ap-override-row {
+		flex-wrap: wrap;
 	}
 
 	.ap-sheet-card-body {
