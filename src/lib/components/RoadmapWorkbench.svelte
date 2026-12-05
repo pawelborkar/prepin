@@ -1,10 +1,11 @@
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import AppShell from '$lib/components/AppShell.svelte';
 	import EnrollButton from '$lib/components/EnrollButton.svelte';
 	import NoteEditor from '$lib/components/NoteEditor.svelte';
 	import SeoHead from '$lib/components/SeoHead.svelte';
+	import { computeHeatmapTooltipCoords } from '$lib/utils/heatmapTooltip';
 	import {
 		allQuestions,
 		itemByProgressKey,
@@ -83,6 +84,7 @@
 	});
 
 	let hmScrollEl: HTMLElement | undefined = $state();
+	let hmTooltipEl: HTMLDivElement | undefined = $state();
 	let hmTooltip = $state<{
 		visible: boolean;
 		dateStr: string;
@@ -468,23 +470,26 @@
 		return { WEEKS, totalYear, activeDays, streak, cells, monthLabels };
 	});
 
-	function showHmTooltip(cell: HTMLElement, dateStr: string) {
-		const rect = cell.getBoundingClientRect();
-		const pad = 8;
-		const estW = Math.min(260, window.innerWidth - pad * 2);
-		const estH = 120;
-		const vx = Math.max(
-			pad,
-			Math.min(rect.left + rect.width / 2 - estW / 2, window.innerWidth - estW - pad)
-		);
-		const above = rect.top - estH - 8;
-		const vy = above >= pad ? above : Math.min(rect.bottom + 8, window.innerHeight - estH - pad);
+	async function showHmTooltip(cell: HTMLElement, dateStr: string) {
+		const initial = computeHeatmapTooltipCoords(cell.getBoundingClientRect());
 		hmTooltip = {
 			visible: true,
 			dateStr,
-			x: Math.round(vx),
-			y: Math.round(vy)
+			x: initial.x,
+			y: initial.y
 		};
+		await tick();
+		if (!hmTooltip.visible || hmTooltip.dateStr !== dateStr || !hmTooltipEl || !cell.isConnected) {
+			return;
+		}
+		const measured = computeHeatmapTooltipCoords(
+			cell.getBoundingClientRect(),
+			hmTooltipEl.getBoundingClientRect()
+		);
+		if (measured.x !== hmTooltip.x || measured.y !== hmTooltip.y) {
+			hmTooltip.x = measured.x;
+			hmTooltip.y = measured.y;
+		}
 	}
 
 	function handleHeatmapTarget(target: EventTarget | null) {
@@ -1634,6 +1639,7 @@
 		{#if hmTooltip.visible}
 			{@const keys = roadmapStore.activity[hmTooltip.dateStr] || []}
 			<div
+				bind:this={hmTooltipEl}
 				class="cr-hm-tooltip"
 				role="tooltip"
 				style={`left:${hmTooltip.x}px;top:${hmTooltip.y}px;`}

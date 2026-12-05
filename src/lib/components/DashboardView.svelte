@@ -1,11 +1,12 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import AppShell from '$lib/components/AppShell.svelte';
 	import DonutChart from '$lib/components/DonutChart.svelte';
 	import ForecastAndDistributionCharts from '$lib/components/ForecastAndDistributionCharts.svelte';
 	import ProgressRing from '$lib/components/ProgressRing.svelte';
 	import SeoHead from '$lib/components/SeoHead.svelte';
 	import TimelineChart from '$lib/components/TimelineChart.svelte';
+	import { computeHeatmapTooltipCoords } from '$lib/utils/heatmapTooltip';
 	import {
 		computeDashboardSnapshot,
 		formatFullDate,
@@ -53,6 +54,7 @@
 	let noteTagFilter = $state<string>('all');
 
 	let hmScrollEl: HTMLElement | undefined = $state();
+	let hmTooltipEl: HTMLDivElement | undefined = $state();
 	let hmTooltip = $state<{
 		visible: boolean;
 		dateStr: string;
@@ -166,6 +168,17 @@
 		};
 	});
 
+	$effect(() => {
+		if (!hmTooltip.visible || typeof window === 'undefined') return;
+		const dismiss = () => {
+			hmTooltip.visible = false;
+		};
+		window.addEventListener('scroll', dismiss, { passive: true, once: true });
+		return () => {
+			window.removeEventListener('scroll', dismiss);
+		};
+	});
+
 	function openGoalsEditor() {
 		draftExercises = dashboardGoalsStore.goals.dailyExercises;
 		draftReviews = dashboardGoalsStore.goals.dailyReviews;
@@ -184,31 +197,34 @@
 		roadmapStore.showToast('Study goals updated');
 	}
 
-	function handleHeatmapTarget(target: EventTarget | null) {
+	async function handleHeatmapTarget(target: EventTarget | null) {
 		const cell = (target as Element | null)?.closest<HTMLElement>('.cr-hm-cell[data-date]');
 		const date = cell?.dataset.date;
 		if (!cell || !date) return;
 		const cellData = snapshot.heatmap53w.cells.find((c) => !c.empty && c.date === date);
 		if (!cellData) return;
-		const rect = cell.getBoundingClientRect();
-		const pad = 8;
-		const estW = Math.min(280, window.innerWidth - pad * 2);
-		const estH = 140;
-		const vx = Math.max(
-			pad,
-			Math.min(rect.left + rect.width / 2 - estW / 2, window.innerWidth - estW - pad)
-		);
-		const above = rect.top - estH - 8;
-		const vy = above >= pad ? above : Math.min(rect.bottom + 8, window.innerHeight - estH - pad);
+		const initial = computeHeatmapTooltipCoords(cell.getBoundingClientRect());
 		hmTooltip = {
 			visible: true,
 			dateStr: date,
 			solves: cellData.solves ?? 0,
 			reviews: cellData.reviews ?? 0,
 			solvedKeys: cellData.solvedKeys ?? [],
-			x: Math.round(vx),
-			y: Math.round(vy)
+			x: initial.x,
+			y: initial.y
 		};
+		await tick();
+		if (!hmTooltip.visible || hmTooltip.dateStr !== date || !hmTooltipEl || !cell.isConnected) {
+			return;
+		}
+		const measured = computeHeatmapTooltipCoords(
+			cell.getBoundingClientRect(),
+			hmTooltipEl.getBoundingClientRect()
+		);
+		if (measured.x !== hmTooltip.x || measured.y !== hmTooltip.y) {
+			hmTooltip.x = measured.x;
+			hmTooltip.y = measured.y;
+		}
 	}
 
 	async function enrollPackSlice(packId: string, limit?: number) {
@@ -1230,6 +1246,7 @@
 	{#snippet overlay()}
 		{#if hmTooltip.visible}
 			<div
+				bind:this={hmTooltipEl}
 				class="cr-hm-tooltip"
 				role="tooltip"
 				style={`left:${hmTooltip.x}px;top:${hmTooltip.y}px;`}
