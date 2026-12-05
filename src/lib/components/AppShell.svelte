@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick, type Snippet } from 'svelte';
+	import AccountabilityDialog from '$lib/components/AccountabilityDialog.svelte';
 	import BackupSyncDialog from '$lib/components/BackupSyncDialog.svelte';
 	import ExportRestoreDialog from '$lib/components/ExportRestoreDialog.svelte';
 	import ReviewDialog from '$lib/components/ReviewDialog.svelte';
@@ -9,6 +10,7 @@
 	} from '$lib/data/interviewQuestions';
 	import type { Track } from '$lib/data/types';
 	import { DATA_STRUCTURE_ENTRIES, PATTERN_ENTRIES } from '$lib/seo/catalog';
+	import { gamificationStore } from '$lib/stores/gamification.svelte';
 	import { roadmapStore, uniqueAllQuestions } from '$lib/stores/roadmap.svelte';
 	import { studyStore } from '$lib/stores/study.svelte';
 	import { syncStore } from '$lib/stores/sync.svelte';
@@ -25,6 +27,7 @@
 						cardKey?: string | null
 					) => void;
 					openSyncDialog: () => void;
+					openAccountabilityDialog: (tab?: 'contract' | 'peers') => void;
 					rootEl: HTMLElement | undefined;
 					scrollEl: HTMLElement | undefined;
 				}
@@ -62,6 +65,10 @@
 	let exportOpen = $state(false);
 	let exportMounted = $state(false);
 
+	let accountabilityOpen = $state(false);
+	let accountabilityMounted = $state(false);
+	let accountabilityTab = $state<'contract' | 'peers'>('contract');
+
 	const starterCandidates = buildStarterDeckCandidates();
 
 	export function openReviewDialog(
@@ -82,6 +89,12 @@
 	export function openExportDialog() {
 		exportMounted = true;
 		exportOpen = true;
+	}
+
+	export function openAccountabilityDialog(tab: 'contract' | 'peers' = 'contract') {
+		accountabilityMounted = true;
+		accountabilityTab = tab;
+		accountabilityOpen = true;
 	}
 
 	function handleExportClick() {
@@ -126,6 +139,7 @@
 
 	onMount(() => {
 		roadmapStore.init();
+		gamificationStore.init();
 		void studyStore.ensureLoaded().then(async () => {
 			await studyStore.seedStarterDeck(starterCandidates, 10);
 		});
@@ -605,6 +619,18 @@
 						<button
 							type="button"
 							class="cr-nav-item cr-side-export"
+							onclick={() => {
+								if (isMobile && drawerActive) closeMobileSidebar(false, true);
+								openAccountabilityDialog('contract');
+							}}
+						>
+							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-target" /></svg>
+							<span>Contract &amp; Pacts</span>
+							<span class="cr-trailing">{gamificationStore.ledger.shields}/{gamificationStore.ledger.maxShields} 🛡</span>
+						</button>
+						<button
+							type="button"
+							class="cr-nav-item cr-side-export"
 							onclick={handleExportClick}
 						>
 							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-export" /></svg>
@@ -736,7 +762,13 @@
 
 		<div class="cr-scroll" bind:this={scrollEl} onscroll={() => onScroll?.()}>
 			<div class="cr-content">
-				{@render children({ openReviewDialog, openSyncDialog, rootEl, scrollEl })}
+				{@render children({
+					openReviewDialog,
+					openSyncDialog,
+					openAccountabilityDialog,
+					rootEl,
+					scrollEl
+				})}
 
 				<section class="cr-tech-overview" aria-labelledby="cr-tech-heading">
 					<h2 id="cr-tech-heading">Technologies &amp; Interview Topics Covered</h2>
@@ -828,5 +860,14 @@
 			roadmapStore.reloadFromStorage();
 			onRestored?.();
 		}}
+	/>
+{/if}
+
+{#if accountabilityMounted}
+	<AccountabilityDialog
+		open={accountabilityOpen}
+		onClose={() => (accountabilityOpen = false)}
+		initialTab={accountabilityTab}
+		onOpenSync={openSyncDialog}
 	/>
 {/if}

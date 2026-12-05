@@ -1794,3 +1794,247 @@ dialog.os-dialog.os-anki-dialog {
     transition: none;
   }
 }
+
+/* Gamification: Pre-reveal confidence bet, flow pill, calibration & repair quests */
+.os-flow-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.os-flow-pill.is-optimal_flow {
+  border-color: rgba(52, 211, 153, 0.4);
+  background: rgba(52, 211, 153, 0.12);
+  color: #34d399;
+}
+
+.os-flow-pill.is-overloaded {
+  border-color: rgba(248, 113, 113, 0.4);
+  background: rgba(248, 113, 113, 0.12);
+  color: #fca5a5;
+}
+
+.os-flow-pill.is-underchallenged {
+  border-color: rgba(250, 204, 21, 0.35);
+  background: rgba(250, 204, 21, 0.1);
+  color: #fde047;
+}
+
+.os-conf-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.55rem;
+}
+
+.os-conf-label {
+  font-size: 0.75rem;
+  opacity: 0.72;
+  font-weight: 500;
+}
+
+.os-conf-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  flex: 1 1 auto;
+}
+
+.os-conf-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.28rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: inherit;
+  font: inherit;
+  font-size: 0.76rem;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.os-conf-pill em {
+  font-style: normal;
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+}
+
+.os-conf-pill[aria-pressed='true'] {
+  border-color: rgba(59, 130, 246, 0.65);
+  background: rgba(59, 130, 246, 0.18);
+  color: #93c5fd;
+}
+
+.os-conf-strict {
+  padding: 0.22rem 0.5rem;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.72rem;
+  opacity: 0.75;
+  cursor: pointer;
+}
+
+.os-conf-strict[aria-pressed='true'] {
+  opacity: 1;
+  border-color: rgba(229, 184, 75, 0.5);
+  color: #f2d37e;
+}
+
+.os-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.os-cal-bucket {
+  padding: 0.65rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.os-cal-bucket-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 0.76rem;
+  margin-bottom: 0.45rem;
+}
+
+.os-cal-bucket-head span {
+  opacity: 0.65;
+}
+
+.os-cal-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.os-cal-bar-row {
+  display: grid;
+  grid-template-columns: 2.1rem 1fr 2.2rem;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.72rem;
+}
+
+.os-cal-bar-row em {
+  font-style: normal;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.os-cal-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+}
+
+.os-cal-track span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.os-cal-track span.is-pred {
+  background: rgba(148, 163, 184, 0.65);
+}
+
+.os-cal-track span.is-actual {
+  background: linear-gradient(90deg, #3b82f6, #34d399);
+}
+
+.os-cal-topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.6rem;
+}
+
+.os-cal-topic-chip {
+  font-size: 0.73rem;
+  padding: 0.22rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.os-cal-topic-chip.is-over {
+  border-color: rgba(248, 113, 113, 0.38);
+  color: #fca5a5;
+}
+
+.os-cal-topic-chip.is-under {
+  border-color: rgba(96, 165, 250, 0.38);
+  color: #93c5fd;
+}
+
+.os-quest-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.os-quest-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.os-quest-row.is-done {
+  opacity: 0.75;
+}
+
+.os-quest-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+}
+
+.os-quest-steps {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.22rem;
+  font-size: 0.74rem;
+  opacity: 0.72;
+}
+
+.os-quest-steps .is-met {
+  color: #34d399;
+  opacity: 1;
+}
+
+.os-quest-badge.is-done {
+  font-size: 0.72rem;
+  padding: 0.1rem 0.42rem;
+  border-radius: 999px;
+  background: rgba(52, 211, 153, 0.14);
+  color: #34d399;
+}
+
+@media (max-width: 600px) {
+  .os-cal-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

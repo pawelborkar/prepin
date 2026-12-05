@@ -101,6 +101,7 @@
     .cr-svg-defs { position: absolute; width: 0; height: 0; pointer-events: none; overflow: hidden; }
     .cr-ico { width: 16px; height: 16px; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; fill: none; }
     .cr-ico--sm { width: 14px; height: 14px; }
+    .cr-ico--xs { width: 12px; height: 12px; }
     .cr-ico--lg { width: 20px; height: 20px; }
 
     .cr-glass {
@@ -281,6 +282,65 @@
     .cr-stat-note { font-size: 11px; color: var(--cr-secondary); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .cr-stat-note--accent { color: var(--cr-good); font-weight: 500; }
     .cr-stat-progress { margin-top: 8px; height: 5px; }
+
+    /* Habit & Calibration Strip */
+    .cr-habit-strip {
+      margin-top: 12px;
+      padding: 12px 16px;
+      border-radius: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px 16px;
+    }
+    .cr-habit-metrics {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px 18px;
+      flex: 1 1 560px;
+      min-width: 0;
+    }
+    .cr-habit-metric {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .cr-habit-label {
+      font-size: 10.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--cr-secondary);
+    }
+    .cr-habit-val {
+      font-size: 14px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--cr-text);
+      margin-top: 1px;
+    }
+    .cr-habit-val.is-met {
+      color: var(--cr-good);
+    }
+    .cr-habit-sub {
+      font-size: 11px;
+      color: var(--cr-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .cr-habit-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    @media (max-width: 720px) {
+      .cr-habit-metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
 
     /* Activity Heatmap */
     .cr-heatmap-card { margin-top: 12px; padding: 14px 16px; border-radius: 14px; }
@@ -570,7 +630,8 @@
       cursor: pointer;
     }
     .cr-note-btn:hover,
-    .cr-note-btn[aria-expanded="true"] {
+    .cr-note-btn[aria-expanded="true"],
+    .cr-note-btn[aria-pressed="true"] {
       border-color: var(--cr-accent);
       color: var(--cr-text);
     }
@@ -578,6 +639,32 @@
       border-color: rgba(52, 211, 153, 0.45);
       color: var(--cr-good);
       background: rgba(52, 211, 153, 0.1);
+    }
+    .cr-note-prompt-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 12px;
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px dashed var(--cr-border-strong);
+      background: var(--cr-subtle);
+    }
+    .cr-note-prompt-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--cr-secondary);
+    }
+    .cr-note-prompt-actions {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
     }
     .cr-srs-pill {
       padding: 2px 7px;
