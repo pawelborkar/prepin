@@ -147,12 +147,8 @@
 				hmTooltip.visible = false;
 			}
 		};
-		const onWindowScroll = () => {
-			if (hmTooltip.visible) hmTooltip.visible = false;
-		};
 		window.addEventListener('keydown', onKeyDown);
 		window.addEventListener('pointerdown', onPointerDown);
-		window.addEventListener('scroll', onWindowScroll, { passive: true });
 
 		// Lightweight integration API preserved
 		(window as unknown as { CodingRoadmap: unknown }).CodingRoadmap = {
@@ -186,7 +182,17 @@
 		return () => {
 			window.removeEventListener('keydown', onKeyDown);
 			window.removeEventListener('pointerdown', onPointerDown);
-			window.removeEventListener('scroll', onWindowScroll);
+		};
+	});
+
+	$effect(() => {
+		if (!hmTooltip.visible || typeof window === 'undefined') return;
+		const dismiss = () => {
+			hmTooltip.visible = false;
+		};
+		window.addEventListener('scroll', dismiss, { passive: true, once: true });
+		return () => {
+			window.removeEventListener('scroll', dismiss);
 		};
 	});
 
@@ -462,10 +468,8 @@
 		return { WEEKS, totalYear, activeDays, streak, cells, monthLabels };
 	});
 
-	function showHmTooltip(cell: HTMLElement, dateStr: string, rootEl: HTMLElement | undefined) {
+	function showHmTooltip(cell: HTMLElement, dateStr: string) {
 		const rect = cell.getBoundingClientRect();
-		const appRect = rootEl?.getBoundingClientRect();
-		if (!appRect) return;
 		const pad = 8;
 		const estW = Math.min(260, window.innerWidth - pad * 2);
 		const estH = 120;
@@ -478,9 +482,17 @@
 		hmTooltip = {
 			visible: true,
 			dateStr,
-			x: Math.round(vx - appRect.left),
-			y: Math.round(vy - appRect.top)
+			x: Math.round(vx),
+			y: Math.round(vy)
 		};
+	}
+
+	function handleHeatmapTarget(target: EventTarget | null) {
+		const cell = (target as Element | null)?.closest<HTMLElement>('.cr-hm-cell[data-date]');
+		const date = cell?.dataset.date;
+		if (cell && date) {
+			showHmTooltip(cell, date);
+		}
 	}
 
 	function resetFilters() {
@@ -680,7 +692,6 @@
 <AppShell
 	activePath={routeMeta.path}
 	onRestored={loadQueueFromStorage}
-	onScroll={() => (hmTooltip.visible = false)}
 >
 	{#snippet breadcrumb()}
 		<nav class="cr-breadcrumb" aria-label="Breadcrumb">
@@ -697,7 +708,7 @@
 		</nav>
 	{/snippet}
 
-	{#snippet children({ openReviewDialog, rootEl })}
+	{#snippet children({ openReviewDialog })}
 		<div class="cr-intro">
 			<div class="cr-heading-row">
 				<h1 class="cr-h1" id="cr-title" tabindex="-1">{routeMeta.h1}</h1>
@@ -824,10 +835,16 @@
 						</div>
 						<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 						<!-- svelte-ignore a11y_interactive_supports_focus -->
+						<!-- svelte-ignore a11y_click_events_have_key_events -->
 						<div
 							class="cr-hm-grid"
 							role="grid"
 							aria-label="53-week solve activity"
+							onpointerover={(e) => {
+								if (e.pointerType === 'mouse') handleHeatmapTarget(e.target);
+							}}
+							onfocusin={(e) => handleHeatmapTarget(e.target)}
+							onclick={(e) => handleHeatmapTarget(e.target)}
 							onmouseleave={() => (hmTooltip.visible = false)}
 						>
 							{#each heatmapData.cells as cell}
@@ -840,9 +857,6 @@
 										data-date={cell.date}
 										data-level={cell.level}
 										aria-label={cell.aria}
-										onmouseenter={(e) => cell.date && showHmTooltip(e.currentTarget, cell.date, rootEl)}
-										onfocus={(e) => cell.date && showHmTooltip(e.currentTarget, cell.date, rootEl)}
-										onclick={(e) => cell.date && showHmTooltip(e.currentTarget, cell.date, rootEl)}
 									></button>
 								{/if}
 							{/each}
