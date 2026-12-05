@@ -12,7 +12,28 @@ const config = {
 			precompress: false,
 			strict: true
 		}),
-		inlineStyleThreshold: 20480
+		inlineStyleThreshold: 20480,
+		csp: {
+			mode: 'hash',
+			directives: {
+				'default-src': ['self'],
+				'script-src': ['self'],
+				'style-src': ['self', 'unsafe-inline', 'https://fonts.googleapis.com'],
+				'font-src': ['self', 'https://fonts.gstatic.com'],
+				'img-src': ['self', 'data:', 'https:'],
+				'connect-src': [
+					'self',
+					'ipc:',
+					'http://ipc.localhost',
+					'https://ipc.localhost',
+					'https://prepin.pawel.in',
+					'https://prepin.pages.dev'
+				],
+				'object-src': ['none'],
+				'base-uri': ['self'],
+				'form-action': ['self', 'https://accounts.google.com', 'https://github.com']
+			}
+		}
 	}
 };
 

@@ -8,10 +8,43 @@ const markdownParser = new Marked({
 	renderer: {
 		code({ text, lang }: Tokens.Code): string {
 			const { html, language } = highlightCode(text, lang);
-			return `<pre><code class="hljs language-${language}">${html}</code></pre>\n`;
+			return `<pre><code class="hljs language-${escapeHljsHtml(language)}">${html}</code></pre>\n`;
 		}
 	}
 });
+
+let purifyHookRegistered = false;
+
+function ensurePurifyLinkHook(): void {
+	if (purifyHookRegistered || typeof window === 'undefined' || typeof DOMPurify?.addHook !== 'function') {
+		return;
+	}
+	purifyHookRegistered = true;
+	DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+		if (node.tagName === 'A') {
+			const href = node.getAttribute('href') ?? '';
+			if (/^https?:\/\//i.test(href)) {
+				node.setAttribute('target', '_blank');
+				node.setAttribute('rel', 'noopener noreferrer');
+			}
+		}
+	});
+}
+
+/**
+ * Validates that an external link uses a safe HTTP(S) scheme, rejecting `javascript:` / `data:` URIs.
+ */
+export function safeExternalUrl(raw?: string | null): string | null {
+	if (typeof raw !== 'string') return null;
+	const trimmed = raw.trim();
+	if (!trimmed) return null;
+	try {
+		const parsed = new URL(trimmed);
+		return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.toString() : null;
+	} catch {
+		return null;
+	}
+}
 
 export function escapeHtml(str: string): string {
 	return escapeHljsHtml(str);
@@ -27,10 +60,13 @@ export function renderSafeMarkdown(markdown: string): string {
 	if (typeof window === 'undefined') {
 		return `<p>${escapeHtml(markdown)}</p>`;
 	}
+	ensurePurifyLinkHook();
 	return DOMPurify.sanitize(rawHtml, {
 		USE_PROFILES: { html: true },
 		FORBID_TAGS: ['style', 'script', 'iframe', 'object', 'embed', 'form'],
-		FORBID_ATTR: ['style', 'onerror', 'onload', 'onclick']
+		FORBID_ATTR: ['style', 'onerror', 'onload', 'onclick'],
+		ALLOW_DATA_ATTR: false,
+		ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto):|[^a-z]|[a-z+.-]+(?:[^a-z+.-:]|$))/i
 	});
 }
 

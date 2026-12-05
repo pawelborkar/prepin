@@ -276,8 +276,14 @@ export function buildOAuthStartUrl(
 	returnTo = '/',
 	options: { platform?: 'web' | 'tauri' } = {}
 ): string {
+	const trimmedReturn = returnTo.trim();
 	const safeReturnTo =
-		returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : '/';
+		trimmedReturn.startsWith('/') &&
+		!trimmedReturn.startsWith('//') &&
+		!trimmedReturn.includes('\\') &&
+		!/[\r\n\0]/.test(trimmedReturn)
+			? trimmedReturn
+			: '/';
 	const params = new URLSearchParams({ returnTo: safeReturnTo });
 	if (options.platform === 'tauri') {
 		params.set('platform', 'tauri');
@@ -297,7 +303,9 @@ export function parseDeepLinkAuthUrl(rawUrl: string): DeepLinkAuthNotice | null 
 	} catch {
 		return null;
 	}
-	if (parsed.protocol !== 'preppo:') return null;
+	if (parsed.protocol !== 'preppo:' || parsed.hostname !== 'auth' || parsed.pathname !== '/callback') {
+		return null;
+	}
 
 	const err = parsed.searchParams.get('auth_error');
 	if (err) {

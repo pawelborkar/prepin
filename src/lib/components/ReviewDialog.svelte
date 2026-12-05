@@ -14,7 +14,7 @@
 	} from '$lib/srs/fsrs';
 	import { ALL_STARTER_CANDIDATES, CURATED_PACKS, type StudyPack } from '$lib/srs/packs';
 	import { highlightCode } from '$lib/markdown/highlight';
-	import { renderSafeMarkdown } from '$lib/markdown/render';
+	import { renderSafeMarkdown, safeExternalUrl } from '$lib/markdown/render';
 	import { studyStore, type ReviewUndoEntry } from '$lib/stores/study.svelte';
 	import NoteEditor from './NoteEditor.svelte';
 
@@ -1019,9 +1019,9 @@
 											<strong>Follow-up:</strong> {currentCard.follow}
 										</p>
 									{/if}
-									{#if currentCard.ref}
+									{#if safeExternalUrl(currentCard.ref)}
 										<p class="os-anki-ref">
-											<a href={currentCard.ref} target="_blank" rel="noopener noreferrer">
+											<a href={safeExternalUrl(currentCard.ref)} target="_blank" rel="noopener noreferrer">
 												Reference docs ↗
 											</a>
 										</p>

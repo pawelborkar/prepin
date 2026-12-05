@@ -56,17 +56,90 @@ export async function exportWorkspaceSnapshot(): Promise<WorkspaceSnapshot> {
 	};
 }
 
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+	const proto = Object.getPrototypeOf(value);
+	return proto === Object.prototype || proto === null;
+}
+
+function safeCopyRecord<T>(
+	target: Record<string, T>,
+	source: unknown,
+	guard?: (val: unknown) => val is T
+): Record<string, T> {
+	if (!isPlainObject(source)) return target;
+	for (const [k, v] of Object.entries(source)) {
+		if (FORBIDDEN_KEYS.has(k)) continue;
+		if (guard && !guard(v)) continue;
+		Object.defineProperty(target, k, {
+			value: v,
+			enumerable: true,
+			writable: true,
+			configurable: true
+		});
+	}
+	return target;
+}
+
+function escapeHtml(raw: string): string {
+	return raw.replace(/[&<>"']/g, (ch) => {
+		const map: Record<string, string> = {
+			'&': '&amp;',
+			'<': '&lt;',
+			'>': '&gt;',
+			'"': '&quot;',
+			"'": '&#39;'
+		};
+		return map[ch] ?? ch;
+	});
+}
+
 export function isValidSnapshot(data: unknown): data is WorkspaceSnapshot {
-	if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+	if (!isPlainObject(data)) return false;
 	const obj = data as Partial<WorkspaceSnapshot>;
-	return (
-		obj.version === 2 &&
-		Array.isArray(obj.notes) &&
-		Array.isArray(obj.cards) &&
-		Array.isArray(obj.revlogs) &&
-		typeof obj.localStorage === 'object' &&
-		obj.localStorage !== null
+	if (
+		obj.version !== 2 ||
+		!Array.isArray(obj.notes) ||
+		!Array.isArray(obj.cards) ||
+		!Array.isArray(obj.revlogs) ||
+		!isPlainObject(obj.localStorage)
+	) {
+		return false;
+	}
+
+	const validNotes = obj.notes.every(
+		(n) =>
+			isPlainObject(n) &&
+			typeof n.key === 'string' &&
+			n.key.length > 0 &&
+			typeof n.markdown === 'string' &&
+			typeof n.updatedAt === 'number' &&
+			Number.isFinite(n.updatedAt)
 	);
+	if (!validNotes) return false;
+
+	const validCards = obj.cards.every(
+		(c) =>
+			isPlainObject(c) &&
+			typeof c.key === 'string' &&
+			c.key.length > 0 &&
+			isPlainObject(c.card) &&
+			typeof c.updatedAt === 'number' &&
+			Number.isFinite(c.updatedAt)
+	);
+	if (!validCards) return false;
+
+	const validRevlogs = obj.revlogs.every(
+		(r) =>
+			isPlainObject(r) &&
+			typeof r.key === 'string' &&
+			r.key.length > 0 &&
+			typeof r.reviewAt === 'number' &&
+			Number.isFinite(r.reviewAt)
+	);
+	return validRevlogs;
 }
 
 /**
@@ -171,30 +244,47 @@ export async function mergeWorkspaceSnapshot(
 }
 
 export function mergeLocalStorageKey(key: string, localVal: unknown, remoteVal: unknown): unknown {
-	if (!localVal || typeof localVal !== 'object') return remoteVal;
-	if (!remoteVal || typeof remoteVal !== 'object') return localVal;
+	if (!isPlainObject(localVal)) return remoteVal;
+	if (!isPlainObject(remoteVal)) return localVal;
 
 	if (key === 'cr-roadmap-checks-v1') {
-		return { ...(localVal as Record<string, boolean>), ...(remoteVal as Record<string, boolean>) };
+		const out: Record<string, boolean> = {};
+		safeCopyRecord(out, localVal, (v): v is boolean => typeof v === 'boolean');
+		safeCopyRecord(out, remoteVal, (v): v is boolean => typeof v === 'boolean');
+		return out;
 	}
 	if (key === 'cr-roadmap-activity-v1') {
-		const out: Record<string, string[]> = { ...(localVal as Record<string, string[]>) };
-		for (const [date, items] of Object.entries(remoteVal as Record<string, string[]>)) {
-			if (!Array.isArray(items)) continue;
-			out[date] = [...new Set([...(out[date] ?? []), ...items])];
+		const out: Record<string, string[]> = {};
+		safeCopyRecord(out, localVal, (v): v is string[] => Array.isArray(v));
+		for (const [date, items] of Object.entries(remoteVal)) {
+			if (FORBIDDEN_KEYS.has(date) || !Array.isArray(items)) continue;
+			const safeItems = items.filter((item): item is string => typeof item === 'string');
+			const existing = Array.isArray(out[date]) ? out[date] : [];
+			Object.defineProperty(out, date, {
+				value: [...new Set([...existing, ...safeItems])],
+				enumerable: true,
+				writable: true,
+				configurable: true
+			});
 		}
 		return out;
 	}
 	if (key === 'pawel_roadmap_v1' || key === 'auth_checklist_v1') {
-		const l = localVal as { checked?: Record<string, boolean>; open?: Record<string, boolean> };
-		const r = remoteVal as { checked?: Record<string, boolean>; open?: Record<string, boolean> };
-		return {
-			checked: { ...(l.checked ?? {}), ...(r.checked ?? {}) },
-			open: { ...(l.open ?? {}), ...(r.open ?? {}) }
-		};
+		const l = localVal as { checked?: unknown; open?: unknown };
+		const r = remoteVal as { checked?: unknown; open?: unknown };
+		const checked: Record<string, boolean> = {};
+		const open: Record<string, boolean> = {};
+		safeCopyRecord(checked, l.checked, (v): v is boolean => typeof v === 'boolean');
+		safeCopyRecord(checked, r.checked, (v): v is boolean => typeof v === 'boolean');
+		safeCopyRecord(open, l.open, (v): v is boolean => typeof v === 'boolean');
+		safeCopyRecord(open, r.open, (v): v is boolean => typeof v === 'boolean');
+		return { checked, open };
 	}
 	if (key === 'roadmap-state') {
-		return { ...(localVal as Record<string, unknown>), ...(remoteVal as Record<string, unknown>) };
+		const out: Record<string, unknown> = {};
+		safeCopyRecord(out, localVal);
+		safeCopyRecord(out, remoteVal);
+		return out;
 	}
 	return remoteVal;
 }
@@ -229,19 +319,24 @@ export function buildAnkiTsvExport(cards: SrsCardRecord[], notesByKey: Map<strin
 	return cards
 		.map((c) => {
 			const note = notesByKey.get(`item:${c.key}`)?.markdown?.trim();
-			const front = [c.title, c.front, c.code ? `<pre><code>${c.code}</code></pre>` : '']
+			const front = [
+				escapeHtml(c.title),
+				escapeHtml(c.front),
+				c.code ? `<pre><code>${escapeHtml(c.code)}</code></pre>` : ''
+			]
 				.filter(Boolean)
 				.join('<br><br>');
 			const back = [
-				c.output ? `<pre><code>${c.output}</code></pre>` : '',
-				c.back,
-				c.follow ? `<b>Follow-up:</b> ${c.follow}` : '',
-				note ? `<b>My Notes:</b> ${note}` : ''
+				c.output ? `<pre><code>${escapeHtml(c.output)}</code></pre>` : '',
+				escapeHtml(c.back),
+				c.follow ? `<b>Follow-up:</b> ${escapeHtml(c.follow)}` : '',
+				note ? `<b>My Notes:</b> ${escapeHtml(note)}` : ''
 			]
 				.filter(Boolean)
 				.join('<br><br>');
 			const tags = ['os-pawel', c.page, c.category, c.priority ?? '']
 				.filter(Boolean)
+				.map(escapeHtml)
 				.join(' ');
 			return `${clean(front)}\t${clean(back)}\t${clean(tags)}`;
 		})
