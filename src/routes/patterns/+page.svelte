@@ -67,11 +67,9 @@
 						<span class="cr-tag cr-tag--p0">{pat.problems.length} problems</span>
 					</div>
 					<div class="cr-hub-card-meta">
-						<span class="cr-diff--easy">Easy {pat.easyCount}</span>
-						<span>·</span>
-						<span class="cr-diff--medium">Med {pat.mediumCount}</span>
-						<span>·</span>
-						<span class="cr-diff--hard">Hard {pat.hardCount}</span>
+						<span class="cr-tag cr-tag--xs cr-diff--easy">Easy {pat.easyCount}</span>
+						<span class="cr-tag cr-tag--xs cr-diff--medium">Med {pat.mediumCount}</span>
+						<span class="cr-tag cr-tag--xs cr-diff--hard">Hard {pat.hardCount}</span>
 						<span>·</span>
 						<span>Avg {pat.avgStars}★</span>
 					</div>

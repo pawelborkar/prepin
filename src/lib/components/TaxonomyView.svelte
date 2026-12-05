@@ -144,8 +144,10 @@
 			<div class="cr-stat cr-glass">
 				<div class="cr-stat-label">Total problems</div>
 				<div class="cr-stat-number">{entry.problems.length}</div>
-				<div class="cr-stat-note">
-					Easy {entry.easyCount} · Med {entry.mediumCount} · Hard {entry.hardCount}
+				<div class="cr-stat-note cr-diff-pills">
+					<span class="cr-tag cr-tag--xs cr-diff--easy">Easy {entry.easyCount}</span>
+					<span class="cr-tag cr-tag--xs cr-diff--medium">Med {entry.mediumCount}</span>
+					<span class="cr-tag cr-tag--xs cr-diff--hard">Hard {entry.hardCount}</span>
 				</div>
 			</div>
 			<div class="cr-stat cr-glass">

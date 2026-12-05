@@ -843,21 +843,10 @@ progress.cr-bar-progress::-moz-progress-bar {
 
 .cr-diff-mini {
   display: inline-flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 4px;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-}
-
-.cr-diff-mini .e {
-  color: var(--cr-good);
-}
-
-.cr-diff-mini .m {
-  color: #f59e0b;
-}
-
-.cr-diff-mini .h {
-  color: #fb7185;
 }
 
 @container (width < 640px) {

@@ -249,9 +249,9 @@
 	);
 	const statPct = $derived(pct(statDone, statItems.length));
 
-	const dsaEasy = $derived(isDsaView ? statItems.filter((i) => i.difficulty === 'Easy') : []);
-	const dsaMed = $derived(isDsaView ? statItems.filter((i) => i.difficulty === 'Medium') : []);
-	const dsaHard = $derived(isDsaView ? statItems.filter((i) => i.difficulty === 'Hard') : []);
+	const statEasy = $derived(statItems.filter((i) => i.difficulty === 'Easy'));
+	const statMed = $derived(statItems.filter((i) => i.difficulty === 'Medium'));
+	const statHard = $derived(statItems.filter((i) => i.difficulty === 'Hard'));
 
 	const dsaFilterOptions = $derived.by(() => {
 		if (!isDsaView) return { techs: [] as [string, number][], dss: [] as [string, number][] };
@@ -754,11 +754,27 @@
 					<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-grid" /></svg> Total exercises
 				</div>
 				<div class="cr-stat-number">{statItems.length}</div>
-				<div class="cr-stat-note">
-					{isDsaView
-						? `Easy ${dsaEasy.filter(isChecked).length}/${dsaEasy.length} · Med ${dsaMed.filter(isChecked).length}/${dsaMed.length} · Hard ${dsaHard.filter(isChecked).length}/${dsaHard.length}`
-						: 'Curated interview practice'}
-				</div>
+				{#if statEasy.length || statMed.length || statHard.length}
+					<div class="cr-stat-note cr-diff-pills">
+						{#if statEasy.length}
+							<span class="cr-tag cr-tag--xs cr-diff--easy">
+								Easy {statEasy.filter(isChecked).length}/{statEasy.length}
+							</span>
+						{/if}
+						{#if statMed.length}
+							<span class="cr-tag cr-tag--xs cr-diff--medium">
+								Med {statMed.filter(isChecked).length}/{statMed.length}
+							</span>
+						{/if}
+						{#if statHard.length}
+							<span class="cr-tag cr-tag--xs cr-diff--hard">
+								Hard {statHard.filter(isChecked).length}/{statHard.length}
+							</span>
+						{/if}
+					</div>
+				{:else}
+					<div class="cr-stat-note">Curated interview practice</div>
+				{/if}
 			</div>
 			<div class="cr-stat cr-glass">
 				<div class="cr-stat-label">
@@ -1507,6 +1523,9 @@
 						<span class="cr-tag" class:cr-tag--p0={activeQueueItem.priority === 'P0'}
 							>{activeQueueItem.priority}</span
 						>
+						<span class={`cr-tag ${diffClass(activeQueueItem.difficulty)}`}
+							>{activeQueueItem.difficulty}</span
+						>
 						<span class="cr-queue-count">Question {qIdx + 1} of {queueItems.length}</span>
 					</div>
 					<h2 tabindex="-1">{activeQueueItem.title}</h2>
@@ -1650,7 +1669,8 @@
 								<span class="cr-hm-tt-name">{it ? it.title : k}</span>
 								{#if it}
 									<span class="cr-hm-tt-meta">
-										{it.stars ? `${it.difficulty} · ${it.stars}★` : it.difficulty}
+										<span class={`cr-tag cr-tag--xs ${diffClass(it.difficulty)}`}>{it.difficulty}</span>
+										{#if it.stars}<span>{it.stars}★</span>{/if}
 									</span>
 								{/if}
 							</li>

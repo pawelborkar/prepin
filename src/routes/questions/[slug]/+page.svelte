@@ -363,10 +363,8 @@
 									</span>
 									<span>{rel.primaryCategory.navLabel}</span>
 									{#if rel.item.stars}
-										<span>·</span>
 										<span>{rel.item.stars}★</span>
 									{:else}
-										<span>·</span>
 										<span>{rel.item.priority}</span>
 									{/if}
 								</div>

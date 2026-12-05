@@ -245,6 +245,9 @@
 		if (diffDays < 30) return `${diffDays}d ago`;
 		return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 	}
+
+	const diffClass = (d: string) =>
+		d === 'Easy' ? 'cr-diff--easy' : d === 'Medium' ? 'cr-diff--medium' : d === 'Hard' ? 'cr-diff--hard' : '';
 </script>
 
 <SeoHead
@@ -739,9 +742,9 @@
 									</td>
 									<td data-label="Difficulty">
 										<div class="cr-diff-mini">
-											<span class="e">E {row.easyDone}/{row.easyTotal}</span>
-											<span class="m">M {row.mediumDone}/{row.mediumTotal}</span>
-											<span class="h">H {row.hardDone}/{row.hardTotal}</span>
+											<span class="cr-tag cr-tag--xs cr-diff--easy">E {row.easyDone}/{row.easyTotal}</span>
+											<span class="cr-tag cr-tag--xs cr-diff--medium">M {row.mediumDone}/{row.mediumTotal}</span>
+											<span class="cr-tag cr-tag--xs cr-diff--hard">H {row.hardDone}/{row.hardTotal}</span>
 										</div>
 									</td>
 									<td data-label="FSRS Deck" class="cr-num-cell">
@@ -949,9 +952,9 @@
 							></progress>
 							<div class="cr-tax-foot">
 								<span class="cr-diff-mini">
-									<span class="e">E {tax.easyDone}/{tax.easyTotal}</span>
-									<span class="m">M {tax.mediumDone}/{tax.mediumTotal}</span>
-									<span class="h">H {tax.hardDone}/{tax.hardTotal}</span>
+									<span class="cr-tag cr-tag--xs cr-diff--easy">E {tax.easyDone}/{tax.easyTotal}</span>
+									<span class="cr-tag cr-tag--xs cr-diff--medium">M {tax.mediumDone}/{tax.mediumTotal}</span>
+									<span class="cr-tag cr-tag--xs cr-diff--hard">H {tax.hardDone}/{tax.hardTotal}</span>
 								</span>
 								<span>{tax.avgStars}★</span>
 							</div>
@@ -1153,7 +1156,7 @@
 													<span class="cr-tag cr-tag--p0">
 														{row.stars ? `${row.stars}★` : row.priority}
 													</span>
-													<span>{row.difficulty}</span>
+													<span class={`cr-tag ${diffClass(row.difficulty)}`}>{row.difficulty}</span>
 													{#if row.inSrs}
 														<span>· In SRS</span>
 													{/if}
@@ -1266,7 +1269,8 @@
 								<span class="cr-hm-tt-name">{it ? it.title : k}</span>
 								{#if it}
 									<span class="cr-hm-tt-meta">
-										{it.stars ? `${it.difficulty} · ${it.stars}★` : it.difficulty}
+										<span class={`cr-tag cr-tag--xs ${diffClass(it.difficulty)}`}>{it.difficulty}</span>
+										{#if it.stars}<span>{it.stars}★</span>{/if}
 									</span>
 								{/if}
 							</li>
