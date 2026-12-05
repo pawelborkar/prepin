@@ -9,7 +9,11 @@ export const FORBIDDEN_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'proto
 const JSON_REQUIRED_PATHS = new Set([
 	'/api/sync',
 	'/api/auth/token',
-	'/api/auth/exchange'
+	'/api/auth/exchange',
+	'/api/accountability/opt-in',
+	'/api/accountability/pacts',
+	'/api/accountability/pacts/join',
+	'/api/accountability/pacts/leave'
 ]);
 
 const TAURI_WEBVIEW_ORIGINS = new Set([

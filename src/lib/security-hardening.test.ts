@@ -15,6 +15,10 @@ import {
 	readJsonBodyWithLimit
 } from '../../functions/_lib/security.js';
 import { clampClientTimestamp, onRequestPost as syncPost } from '../../functions/api/sync.js';
+import { onRequestGet as accSummaryGet } from '../../functions/api/accountability/summary.js';
+import { onRequestPost as accOptInPost } from '../../functions/api/accountability/opt-in.js';
+import { onRequestPost as accCreatePactPost } from '../../functions/api/accountability/pacts.js';
+import { onRequestPost as accJoinPactPost } from '../../functions/api/accountability/pacts/join.js';
 import { onRequestPost as exchangePost } from '../../functions/api/auth/exchange.js';
 import { onRequestPost as logoutPost } from '../../functions/api/auth/logout.js';
 import {
@@ -355,5 +359,218 @@ describe('Sync Validation, Backup Safety & XSS Defenses', () => {
 			ticket: 'abc',
 			provider: 'google'
 		});
+	});
+});
+
+describe('Accountability Endpoints, Anonymity Floor & Pact Bounds', () => {
+	function createAccountabilityMockDb(optedInCount = 3) {
+		const users = new Map<string, any>([
+			['github:1', { id: 'github:1', login: 'pawel', sync_seq: 1, session_version: 1 }]
+		]);
+		const profiles = new Map<string, any>();
+		for (let i = 0; i < optedInCount; i++) {
+			const uid = i === 0 ? 'github:1' : `github:peer-${i}`;
+			profiles.set(uid, {
+				user_id: uid,
+				opted_in: 1,
+				display_alias: `peer-${i}`,
+				weekly_goal_days: 5,
+				daily_review_target: 10,
+				consistency_7d: Math.min(7, i + 2),
+				retention_30d: 75 + i * 4,
+				calibration_score: 65 + i * 5,
+				pact_streak: 0,
+				updated_at: Date.now()
+			});
+		}
+		const pacts = new Map<string, any>([
+			[
+				'pact-full',
+				{
+					id: 'pact-full',
+					invite_code: 'FULL1234',
+					title: 'Full Pact',
+					week_key: '2026-W49',
+					pact_streak: 1,
+					created_by: 'github:peer-1',
+					created_at: 1,
+					updated_at: 1
+				}
+			]
+		]);
+		const members = new Map<string, any[]>();
+		members.set('pact-full', [
+			{ pact_id: 'pact-full', user_id: 'github:peer-1', weekly_days_hit: 3, goal_days: 5, calibration_score: 80 },
+			{ pact_id: 'pact-full', user_id: 'github:peer-2', weekly_days_hit: 4, goal_days: 5, calibration_score: 82 },
+			{ pact_id: 'pact-full', user_id: 'github:peer-3', weekly_days_hit: 5, goal_days: 5, calibration_score: 88 },
+			{ pact_id: 'pact-full', user_id: 'github:peer-4', weekly_days_hit: 2, goal_days: 5, calibration_score: 79 }
+		]);
+
+		const prepare = (sql: string) => {
+			let args: any[] = [];
+			const stmt = {
+				bind(...bound: any[]) {
+					args = bound;
+					return stmt;
+				},
+				async first() {
+					if (sql.includes('FROM users WHERE id = ?')) {
+						return users.get(args[0]) ?? null;
+					}
+					if (sql.includes('FROM accountability_profiles WHERE user_id = ?')) {
+						return profiles.get(args[0]) ?? null;
+					}
+					if (sql.includes('FROM study_pacts WHERE invite_code = ?')) {
+						return [...pacts.values()].find((p) => p.invite_code === args[0]) ?? null;
+					}
+					if (sql.includes('FROM study_pact_members WHERE pact_id = ? AND user_id = ?')) {
+						const list = members.get(args[0]) ?? [];
+						return list.find((m) => m.user_id === args[1]) ? { ok: 1 } : null;
+					}
+					if (sql.includes('SELECT COUNT(*) AS cnt FROM study_pact_members WHERE user_id = ?')) {
+						let cnt = 0;
+						for (const list of members.values()) {
+							if (list.some((m) => m.user_id === args[0])) cnt++;
+						}
+						return { cnt };
+					}
+					if (sql.includes('SELECT COUNT(*) AS cnt FROM study_pact_members WHERE pact_id = ?')) {
+						return { cnt: (members.get(args[0]) ?? []).length };
+					}
+					return null;
+				},
+				async all() {
+					if (sql.includes('FROM accountability_profiles WHERE opted_in = 1')) {
+						return { results: [...profiles.values()].filter((p) => p.opted_in === 1) };
+					}
+					if (sql.includes('FROM study_pacts p')) {
+						return { results: [] };
+					}
+					if (sql.trim().toUpperCase().startsWith('SELECT')) {
+						const row = await stmt.first();
+						return { results: row ? [row] : [] };
+					}
+					return { results: [] };
+				},
+				async run() {
+					return { meta: { changes: 1 } };
+				}
+			};
+			return stmt;
+		};
+
+		return {
+			prepare,
+			async batch(stmts: any[]) {
+				return Promise.all(stmts.map((s) => s.all()));
+			}
+		};
+	}
+
+	it('requires authentication and CSRF JSON enforcement on accountability routes', async () => {
+		const res401 = await accSummaryGet({
+			request: new Request('https://prepin.example/api/accountability/summary'),
+			env: { DB: createAccountabilityMockDb(5), SESSION_SECRET: TEST_SECRET }
+		});
+		expect(res401.status).toBe(401);
+
+		const csrfBlocked = enforceCsrfProtection(
+			new Request('https://prepin.example/api/accountability/opt-in', {
+				method: 'POST',
+				headers: { Origin: 'https://evil.example', 'Content-Type': 'application/json' }
+			}),
+			{}
+		);
+		expect(csrfBlocked?.status).toBe(403);
+
+		const nonJsonBlocked = enforceCsrfProtection(
+			new Request('https://prepin.example/api/accountability/pacts', {
+				method: 'POST',
+				headers: { Origin: 'https://prepin.example', 'Content-Type': 'text/plain' }
+			}),
+			{}
+		);
+		expect(nonJsonBlocked?.status).toBe(415);
+	});
+
+	it('withholds cohort percentiles when cohortSize < 5 and returns them when >= 5', async () => {
+		const token = await signSessionToken(
+			{ uid: 'github:1', login: 'pawel', provider: 'github', ver: 1 },
+			TEST_SECRET
+		);
+
+		const smallRes = await accSummaryGet({
+			request: new Request('https://prepin.example/api/accountability/summary', {
+				headers: { Cookie: `os_session=${token}` }
+			}),
+			env: { DB: createAccountabilityMockDb(3), SESSION_SECRET: TEST_SECRET }
+		});
+		expect(smallRes.status).toBe(200);
+		const smallJson = (await smallRes.json()) as any;
+		expect(smallJson.cohort.cohortSize).toBe(3);
+		expect(smallJson.cohort.percentiles).toBeNull();
+
+		const fullRes = await accSummaryGet({
+			request: new Request('https://prepin.example/api/accountability/summary', {
+				headers: { Cookie: `os_session=${token}` }
+			}),
+			env: { DB: createAccountabilityMockDb(5), SESSION_SECRET: TEST_SECRET }
+		});
+		const fullJson = (await fullRes.json()) as any;
+		expect(fullJson.cohort.cohortSize).toBe(5);
+		expect(fullJson.cohort.percentiles).not.toBeNull();
+		expect(fullJson.cohort.percentiles.calibrationPct).toBeGreaterThanOrEqual(0);
+	});
+
+	it('enforces MAX_PACT_MEMBERS (4) when joining a full Study Pact and validates opt-in payload', async () => {
+		const token = await signSessionToken(
+			{ uid: 'github:1', login: 'pawel', provider: 'github', ver: 1 },
+			TEST_SECRET
+		);
+		const db = createAccountabilityMockDb(5);
+
+		const joinRes = await accJoinPactPost({
+			request: new Request('https://prepin.example/api/accountability/pacts/join', {
+				method: 'POST',
+				headers: {
+					Cookie: `os_session=${token}`,
+					'Content-Type': 'application/json'
+				},
+				body: JSON.stringify({ inviteCode: 'FULL1234' })
+			}),
+			env: { DB: db, SESSION_SECRET: TEST_SECRET }
+		});
+		expect(joinRes.status).toBe(409);
+
+		const optRes = await accOptInPost({
+			request: new Request('https://prepin.example/api/accountability/opt-in', {
+				method: 'POST',
+				headers: {
+					Cookie: `os_session=${token}`,
+					'Content-Type': 'application/json'
+				},
+				body: JSON.stringify({
+					optedIn: true,
+					displayAlias: 'PawelPrep',
+					weeklyGoalDays: 5,
+					calibrationScore: 88
+				})
+			}),
+			env: { DB: db, SESSION_SECRET: TEST_SECRET }
+		});
+		expect(optRes.status).toBe(200);
+
+		const createRes = await accCreatePactPost({
+			request: new Request('https://prepin.example/api/accountability/pacts', {
+				method: 'POST',
+				headers: {
+					Cookie: `os_session=${token}`,
+					'Content-Type': 'application/json'
+				},
+				body: JSON.stringify({ title: 'Winter Loop' })
+			}),
+			env: { DB: db, SESSION_SECRET: TEST_SECRET }
+		});
+		expect(createRes.status).toBe(201);
 	});
 });
