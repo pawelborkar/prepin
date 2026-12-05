@@ -98,7 +98,7 @@
 
 <dialog
 	bind:this={dialogEl}
-	class="os-dialog os-apple-sheet os-cloud-card"
+	class="os-dialog os-apple-sheet os-sheet-card os-cloud-card"
 	data-theme={roadmapStore.resolvedTheme}
 	closedby="any"
 	aria-labelledby="os-backup-dialog-title"
@@ -108,70 +108,37 @@
 	onpointerup={(e) => sheet.onPointerUp(e, dialogEl)}
 >
 	<div class="ap-hero-stage">
-		<div class="ap-hero-sky" aria-hidden="true">
-			<svg class="ap-cloud-backdrop" viewBox="0 0 420 176" fill="none" preserveAspectRatio="xMidYMax slice">
-				<path
-					d="M-18 176c0-32 27-57 60-57 11 0 21 3 30 8 11-28 38-48 70-48 22 0 42 9 56 24 14-26 42-44 74-44 45 0 82 35 84 80 26 2 46 18 46 37H-18Z"
-					fill="currentColor"
-					opacity="0.34"
-				/>
-				<path
-					d="M28 176c2-27 25-48 53-48 9 0 18 2 26 7 12-32 43-55 79-55 34 0 64 20 77 49 9-5 20-8 31-8 34 0 62 24 65 55H28Z"
-					fill="currentColor"
-					opacity="0.62"
-				/>
-			</svg>
-
-			<div class="ap-float-tile ap-float-tile--left">
-				<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-					<path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" />
-					<polyline points="14 2 14 8 20 8" />
-					<line x1="8" x2="16" y1="13" y2="13" />
-					<line x1="8" x2="13" y1="17" y2="17" />
-				</svg>
-			</div>
-
-			<div class="ap-float-tile ap-float-tile--right">
-				<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-					<rect width="18" height="14" x="3" y="5" rx="2.5" />
-					<path d="M7 10h10M7 14h6" />
-				</svg>
-			</div>
-
-			<div class="ap-lock-cluster">
-				<span class="ap-dash"></span>
+		<div
+			class="ap-hero-sky"
+			class:ap-hero-sky--signedin={Boolean(syncStore.user)}
+			aria-hidden="true"
+		>
+			{#if syncStore.user}
 				<div class="ap-lock-medallion">
-					{#if syncStore.user}
-						{#if syncStore.user.avatar_url}
-							<img
-								src={syncStore.user.avatar_url}
-								alt=""
-								width="46"
-								height="46"
-								class="ap-hero-avatar"
-								referrerpolicy="no-referrer"
-							/>
-						{:else}
-							<span class="ap-hero-initial">
-								{userInitial(syncStore.user.login, syncStore.user.name)}
-							</span>
-						{/if}
-						<span
-							class="ap-medallion-dot"
-							class:ap-medallion-dot--busy={syncStore.syncing}
-						></span>
+					{#if syncStore.user.avatar_url}
+						<img
+							src={syncStore.user.avatar_url}
+							alt=""
+							width="60"
+							height="60"
+							class="ap-hero-avatar"
+							referrerpolicy="no-referrer"
+						/>
 					{:else}
-						<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
-							<path d="M12 2a5 5 0 0 0-5 5v2.1A3.5 3.5 0 0 0 4.5 12.5v6A3.5 3.5 0 0 0 8 22h8a3.5 3.5 0 0 0 3.5-3.5v-6A3.5 3.5 0 0 0 17 9.1V7a5 5 0 0 0-5-5Zm-3 7V7a3 3 0 1 1 6 0v2H9Zm3 4.25a1.75 1.75 0 0 1 .9 3.25V18a.9.9 0 1 1-1.8 0v-1.5a1.75 1.75 0 0 1 .9-3.25Z" />
-						</svg>
+						<span class="ap-hero-initial">
+							{userInitial(syncStore.user.login, syncStore.user.name)}
+						</span>
 					{/if}
+					<span
+						class="ap-medallion-dot"
+						class:ap-medallion-dot--busy={syncStore.syncing}
+					></span>
 				</div>
-				<span class="ap-dash"></span>
-			</div>
+			{/if}
 		</div>
 	</div>
 
-	<div class="ap-cloud-body">
+	<div class="ap-sheet-card-body">
 		{#if syncStore.user}
 			<div class="ap-editorial-head">
 				<h1 id="os-backup-dialog-title">
@@ -326,91 +293,63 @@
 </dialog>
 
 <style>
-	dialog.os-dialog.os-cloud-card {
-		width: min(25.5rem, calc(100vw - 1.5rem));
-	}
-
-	.ap-hero-stage {
-		position: relative;
-		height: 10.5rem;
-		overflow: hidden;
-		flex-shrink: 0;
-	}
-
 	.ap-hero-sky {
-		position: relative;
-		width: 100%;
-		height: 100%;
-		background: linear-gradient(180deg, var(--ap-sky-top) 0%, var(--ap-sky-mid) 62%, transparent 100%);
+		background-image: url('/assets/cloud-hero/cloud-hero-dark-2x.jpg');
+		background-image: image-set(
+			url('/assets/cloud-hero/cloud-hero-dark-1x.webp') type('image/webp') 1x,
+			url('/assets/cloud-hero/cloud-hero-dark-2x.webp') type('image/webp') 2x,
+			url('/assets/cloud-hero/cloud-hero-dark-1x.jpg') type('image/jpeg') 1x,
+			url('/assets/cloud-hero/cloud-hero-dark-2x.jpg') type('image/jpeg') 2x
+		);
 	}
 
-	.ap-cloud-backdrop {
-		position: absolute;
-		inset: 0;
-		width: 100%;
-		height: 100%;
-		color: var(--ap-cloud-fill);
-		pointer-events: none;
+	.ap-hero-sky--signedin {
+		background-image: url('/assets/cloud-hero/cloud-hero-dark-signedin-2x.jpg');
+		background-image: image-set(
+			url('/assets/cloud-hero/cloud-hero-dark-signedin-1x.webp') type('image/webp') 1x,
+			url('/assets/cloud-hero/cloud-hero-dark-signedin-2x.webp') type('image/webp') 2x,
+			url('/assets/cloud-hero/cloud-hero-dark-signedin-1x.jpg') type('image/jpeg') 1x,
+			url('/assets/cloud-hero/cloud-hero-dark-signedin-2x.jpg') type('image/jpeg') 2x
+		);
 	}
 
-	.ap-float-tile {
-		position: absolute;
-		width: 2.35rem;
-		height: 2.35rem;
-		border-radius: 10px;
-		background: var(--ap-tile-bg);
-		border: 1px solid var(--ap-tile-border);
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		box-shadow: 0 8px 20px rgba(0, 0, 0, 0.14);
+	dialog.os-cloud-card[data-theme='light'] .ap-hero-sky {
+		background-image: url('/assets/cloud-hero/cloud-hero-light-2x.jpg');
+		background-image: image-set(
+			url('/assets/cloud-hero/cloud-hero-light-1x.webp') type('image/webp') 1x,
+			url('/assets/cloud-hero/cloud-hero-light-2x.webp') type('image/webp') 2x,
+			url('/assets/cloud-hero/cloud-hero-light-1x.jpg') type('image/jpeg') 1x,
+			url('/assets/cloud-hero/cloud-hero-light-2x.jpg') type('image/jpeg') 2x
+		);
 	}
 
-	.ap-float-tile--left {
-		top: 3.1rem;
-		left: 20%;
-		color: var(--ap-tile-left);
-		transform: rotate(-7deg);
-	}
-
-	.ap-float-tile--right {
-		top: 2.2rem;
-		right: 21%;
-		color: var(--ap-tile-right);
-		transform: rotate(7deg);
-	}
-
-	.ap-lock-cluster {
-		position: absolute;
-		left: 50%;
-		top: 56%;
-		transform: translate(-50%, -50%);
-		display: inline-flex;
-		align-items: center;
-		gap: 0.65rem;
-	}
-
-	.ap-dash {
-		width: 0.55rem;
-		height: 1.5px;
-		border-radius: 999px;
-		background: var(--ap-dash);
+	dialog.os-cloud-card[data-theme='light'] .ap-hero-sky--signedin {
+		background-image: url('/assets/cloud-hero/cloud-hero-light-signedin-2x.jpg');
+		background-image: image-set(
+			url('/assets/cloud-hero/cloud-hero-light-signedin-1x.webp') type('image/webp') 1x,
+			url('/assets/cloud-hero/cloud-hero-light-signedin-2x.webp') type('image/webp') 2x,
+			url('/assets/cloud-hero/cloud-hero-light-signedin-1x.jpg') type('image/jpeg') 1x,
+			url('/assets/cloud-hero/cloud-hero-light-signedin-2x.jpg') type('image/jpeg') 2x
+		);
 	}
 
 	.ap-lock-medallion {
-		position: relative;
-		width: 3.45rem;
-		height: 3.45rem;
+		position: absolute;
+		left: 50%;
+		top: 50%;
+		transform: translate(-50%, -50%);
+		width: 4rem;
+		height: 4rem;
 		border-radius: 999px;
 		background: var(--ap-medallion-bg);
-		border: 1px solid var(--ap-medallion-border);
+		border: 1.5px solid var(--ap-medallion-border);
 		color: var(--ap-medallion-ink);
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
 		box-shadow:
-			0 12px 28px rgba(0, 0, 0, 0.22),
-			0 2px 6px rgba(0, 0, 0, 0.12);
+			0 8px 22px rgba(0, 0, 0, 0.28),
+			inset 0 1px 0 rgba(255, 255, 255, 0.16);
 	}
 
 	.ap-hero-avatar {
@@ -421,16 +360,16 @@
 	}
 
 	.ap-hero-initial {
-		font-size: 1.15rem;
+		font-size: 1.35rem;
 		font-weight: 650;
 	}
 
 	.ap-medallion-dot {
 		position: absolute;
-		right: -1px;
-		bottom: -1px;
-		width: 12px;
-		height: 12px;
+		right: 1px;
+		bottom: 1px;
+		width: 13px;
+		height: 13px;
 		border-radius: 999px;
 		background: #30d158;
 		border: 2px solid var(--ap-avatar-ring);
@@ -444,33 +383,6 @@
 	@keyframes ap-pulse {
 		0%, 100% { opacity: 1; }
 		50% { opacity: 0.4; }
-	}
-
-	.ap-cloud-body {
-		padding: 0.25rem 1.45rem 1.5rem;
-		display: grid;
-		gap: 0.95rem;
-		overflow-y: auto;
-	}
-
-	.ap-editorial-head {
-		display: grid;
-		gap: 0.4rem;
-	}
-
-	.ap-editorial-head h1 {
-		margin: 0;
-		font-size: 1.42rem;
-		font-weight: 600;
-		letter-spacing: -0.025em;
-		line-height: 1.18;
-	}
-
-	.ap-editorial-copy {
-		margin: 0;
-		font-size: 0.86rem;
-		line-height: 1.48;
-		color: var(--ap-ink-secondary);
 	}
 
 	.ap-oauth-buttons {
@@ -489,23 +401,6 @@
 		margin: 0;
 		font-size: 0.8rem;
 		color: var(--ap-ink-tertiary);
-	}
-
-	.ap-btn--primary {
-		background: #0a84ff;
-		color: #ffffff;
-		font-weight: 600;
-		box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
-	}
-
-	.ap-btn--primary:hover:not(:disabled) {
-		background: #1a8eff;
-	}
-
-	.ap-btn--action {
-		min-block-size: 2.45rem;
-		border-radius: 999px;
-		font-size: 0.84rem;
 	}
 
 	.ap-btn--auth {
@@ -539,104 +434,11 @@
 		background: #2ea043;
 	}
 
-	.ap-btn--ghost {
-		background: transparent;
-		border-color: var(--ap-border);
-		color: var(--ap-ink-secondary);
-	}
-
-	.ap-btn--ghost:hover:not(:disabled) {
-		background: var(--ap-btn-bg);
-		color: var(--ap-ink);
-	}
-
 	.ap-spin {
 		animation: ap-spin-anim 0.9s linear infinite;
 	}
 
 	@keyframes ap-spin-anim {
 		to { transform: rotate(360deg); }
-	}
-
-	.ap-disclosure {
-		border-top: 1px solid var(--ap-border-hairline);
-		padding-top: 0.65rem;
-	}
-
-	.ap-disclosure-summary {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.5rem;
-		font-size: 0.78rem;
-		font-weight: 500;
-		color: var(--ap-ink-secondary);
-		cursor: pointer;
-		list-style: none;
-		user-select: none;
-		border-radius: 8px;
-		padding: 0.1rem 0;
-	}
-
-	.ap-disclosure-summary::-webkit-details-marker {
-		display: none;
-	}
-
-	.ap-disclosure-summary:hover {
-		color: var(--ap-ink);
-	}
-
-	.ap-disclosure-summary:focus-visible {
-		outline: 2px solid #0a84ff;
-		outline-offset: 2px;
-	}
-
-	.ap-chevron {
-		transition: transform 0.18s ease;
-	}
-
-	.ap-disclosure[open] .ap-chevron {
-		transform: rotate(90deg);
-	}
-
-	.ap-disclosure-body {
-		display: grid;
-		gap: 0.5rem;
-		margin-top: 0.6rem;
-	}
-
-	.ap-override-row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.75rem;
-		padding: 0.6rem 0.75rem;
-		border-radius: 11px;
-		background: var(--ap-surface-nested);
-		border: 1px solid var(--ap-border-hairline);
-	}
-
-	.ap-row-title {
-		font-size: 0.84rem;
-		font-weight: 550;
-		letter-spacing: -0.012em;
-		line-height: 1.25;
-	}
-
-	.ap-row-sub {
-		font-size: 0.73rem;
-		color: var(--ap-ink-secondary);
-		line-height: 1.3;
-	}
-
-	@media (max-width: 600px) {
-		dialog.os-dialog.os-cloud-card {
-			width: calc(100vw - 0.85rem);
-			max-height: 92dvh;
-			border-radius: 20px;
-		}
-		.ap-cloud-body {
-			padding: 0.2rem 1.1rem max(1.15rem, env(safe-area-inset-bottom, 0px));
-		}
 	}
 </style>
