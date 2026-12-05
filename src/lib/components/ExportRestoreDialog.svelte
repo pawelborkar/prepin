@@ -31,11 +31,16 @@
 	const sheet = createSheetDialogController();
 
 	$effect(() => {
+		return () => clearTimeout(exportFlashTimer);
+	});
+
+	$effect(() => {
 		if (!dialogEl) return;
 		if (open && !dialogEl.open) {
 			sheet.resetOnOpen(dialogEl);
 			exportMsg = '';
 			exportIsError = false;
+			lastExported = null;
 			void studyStore.ensureLoaded();
 			dialogEl.showModal();
 		} else if (!open && dialogEl.open && !sheet.isClosing) {
@@ -44,6 +49,8 @@
 	});
 
 	function handleCloseEvent() {
+		clearTimeout(exportFlashTimer);
+		lastExported = null;
 		sheet.resetOnClose(dialogEl);
 		onClose();
 	}
@@ -125,7 +132,7 @@
 
 <dialog
 	bind:this={dialogEl}
-	class="os-dialog os-apple-sheet os-export-sheet"
+	class="os-dialog os-apple-sheet os-sheet-card os-export-card"
 	data-theme={roadmapStore.resolvedTheme}
 	closedby="any"
 	aria-labelledby="os-export-dialog-title"
@@ -134,165 +141,134 @@
 	onpointerdown={(e) => sheet.onPointerDown(e, dialogEl)}
 	onpointerup={(e) => sheet.onPointerUp(e, dialogEl)}
 >
-	<header class="ap-sheet-header">
-		<div class="ap-sheet-title-center">
+	<div class="ap-hero-stage">
+		<div class="ap-hero-sky ap-export-sky" aria-hidden="true"></div>
+	</div>
+
+	<div class="ap-sheet-card-body">
+		<div class="ap-editorial-head">
 			<h1 id="os-export-dialog-title">Export &amp; Restore</h1>
-			<p class="ap-sheet-meta">
+			<p class="ap-editorial-copy ap-export-meta">
 				{studyStore.noteCount} {studyStore.noteCount === 1 ? 'note' : 'notes'} · {studyStore.cardsByKey.size} {studyStore.cardsByKey.size === 1 ? 'flashcard' : 'flashcards'} · {studyStore.dueCount} due
 			</p>
 		</div>
-	</header>
 
-	<div class="ap-sheet-body">
-		<section class="ap-group" aria-label="Export">
-			<div class="ap-group-header">Export</div>
-			<div class="ap-list">
-				<button type="button" class="ap-action-row" onclick={exportJson}>
-					<span class="ap-list-lead">
-						<span class="ap-app-icon ap-app-icon--blue" aria-hidden="true">
-							<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-								<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-								<polyline points="14 2 14 8 20 8" />
-							</svg>
-						</span>
-						<span class="ap-row-text">
-							<span class="ap-row-title">Full Backup</span>
-							<span class="ap-row-sub">Notes, flashcards, and progress · JSON</span>
-						</span>
-					</span>
-					<span class="ap-row-trailing" class:is-done={lastExported === 'json'} aria-hidden="true">
-						{#if lastExported === 'json'}
-							<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-								<polyline points="20 6 9 17 4 12" />
-							</svg>
-						{:else}
-							<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-								<path d="M12 3v12" />
-								<path d="m7 10 5 5 5-5" />
-								<path d="M5 20h14" />
-							</svg>
-						{/if}
-					</span>
+		<button
+			type="button"
+			class="ap-btn ap-btn--primary ap-btn--action ap-btn--full"
+			onclick={exportJson}
+		>
+			{#if lastExported === 'json'}
+				<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<polyline points="20 6 9 17 4 12" />
+				</svg>
+				<span>Full Backup Exported</span>
+			{:else}
+				<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<path d="M12 3v12" />
+					<path d="m7 10 5 5 5-5" />
+					<path d="M5 20h14" />
+				</svg>
+				<span>Download Full Backup · JSON</span>
+			{/if}
+		</button>
+
+		<section class="ap-export-formats" aria-label="Other Export Formats">
+			<div class="ap-override-row">
+				<div class="ap-row-text">
+					<div class="ap-row-title">Markdown Notes</div>
+					<div class="ap-row-sub">Organized by topic · MD</div>
+				</div>
+				<button
+					type="button"
+					class="ap-btn ap-btn--subtle"
+					class:ap-btn--done={lastExported === 'md'}
+					onclick={exportNotesMd}
+				>
+					{#if lastExported === 'md'}
+						<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<polyline points="20 6 9 17 4 12" />
+						</svg>
+						<span>Saved</span>
+					{:else}
+						<span>Export</span>
+					{/if}
 				</button>
+			</div>
 
-				<button type="button" class="ap-action-row" onclick={exportNotesMd}>
-					<span class="ap-list-lead">
-						<span class="ap-app-icon ap-app-icon--purple" aria-hidden="true">
-							<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-								<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
-							</svg>
-						</span>
-						<span class="ap-row-text">
-							<span class="ap-row-title">Markdown Notes</span>
-							<span class="ap-row-sub">Organized by topic · MD</span>
-						</span>
-					</span>
-					<span class="ap-row-trailing" class:is-done={lastExported === 'md'} aria-hidden="true">
-						{#if lastExported === 'md'}
-							<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-								<polyline points="20 6 9 17 4 12" />
-							</svg>
-						{:else}
-							<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-								<path d="M12 3v12" />
-								<path d="m7 10 5 5 5-5" />
-								<path d="M5 20h14" />
-							</svg>
-						{/if}
-					</span>
-				</button>
-
-				<button type="button" class="ap-action-row" onclick={exportAnkiTsv}>
-					<span class="ap-list-lead">
-						<span class="ap-app-icon ap-app-icon--green" aria-hidden="true">
-							<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-								<rect width="18" height="14" x="3" y="5" rx="2" />
-								<path d="M7 10h10M7 14h6" />
-							</svg>
-						</span>
-						<span class="ap-row-text">
-							<span class="ap-row-title">Anki Deck</span>
-							<span class="ap-row-sub">Flashcards and notes · TSV</span>
-						</span>
-					</span>
-					<span class="ap-row-trailing" class:is-done={lastExported === 'tsv'} aria-hidden="true">
-						{#if lastExported === 'tsv'}
-							<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-								<polyline points="20 6 9 17 4 12" />
-							</svg>
-						{:else}
-							<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-								<path d="M12 3v12" />
-								<path d="m7 10 5 5 5-5" />
-								<path d="M5 20h14" />
-							</svg>
-						{/if}
-					</span>
+			<div class="ap-override-row">
+				<div class="ap-row-text">
+					<div class="ap-row-title">Anki Deck</div>
+					<div class="ap-row-sub">Flashcards and notes · TSV</div>
+				</div>
+				<button
+					type="button"
+					class="ap-btn ap-btn--subtle"
+					class:ap-btn--done={lastExported === 'tsv'}
+					onclick={exportAnkiTsv}
+				>
+					{#if lastExported === 'tsv'}
+						<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<polyline points="20 6 9 17 4 12" />
+						</svg>
+						<span>Saved</span>
+					{:else}
+						<span>Export</span>
+					{/if}
 				</button>
 			</div>
 		</section>
 
-		<section class="ap-group" aria-label="Restore">
-			<div class="ap-group-header">Restore</div>
-			<div class="ap-list">
-				<div class="ap-restore-top">
-					<span class="ap-list-lead">
-						<span class="ap-app-icon ap-app-icon--amber" aria-hidden="true">
-							<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-								<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-								<polyline points="17 8 12 3 7 8" />
-								<line x1="12" x2="12" y1="3" y2="15" />
-							</svg>
-						</span>
-						<span class="ap-row-text">
-							<span class="ap-row-title">Import Backup</span>
-							<span class="ap-row-sub" class:ap-row-sub--warn={importMode === 'replace'}>
-								{importMode === 'merge'
-									? 'Adds missing items and keeps newer edits'
-									: 'Replaces all notes and flashcards on this device'}
-							</span>
-						</span>
-					</span>
-				</div>
-
-				<div class="ap-restore-bar">
-					<div class="ap-segmented" role="group" aria-label="Import mode">
-						<button
-							type="button"
-							class="ap-seg-btn"
-							class:is-active={importMode === 'merge'}
-							aria-pressed={importMode === 'merge'}
-							onclick={() => (importMode = 'merge')}
-						>
-							Merge
-						</button>
-						<button
-							type="button"
-							class="ap-seg-btn"
-							class:is-active={importMode === 'replace'}
-							aria-pressed={importMode === 'replace'}
-							onclick={() => (importMode = 'replace')}
-						>
-							Replace
-						</button>
-					</div>
-
+		<section class="ap-restore-section" aria-label="Restore">
+			<div class="ap-restore-head">
+				<span class="ap-section-label" id="ap-import-mode-label">Restore</span>
+				<div class="ap-segmented" role="group" aria-labelledby="ap-import-mode-label">
 					<button
 						type="button"
-						class="ap-btn ap-btn--choose"
-						onclick={() => fileInputEl?.click()}
+						class="ap-seg-btn"
+						class:is-active={importMode === 'merge'}
+						aria-pressed={importMode === 'merge'}
+						onclick={() => (importMode = 'merge')}
 					>
-						Choose File…
+						Merge
 					</button>
-					<input
-						bind:this={fileInputEl}
-						type="file"
-						accept="application/json,.json"
-						hidden
-						onchange={handleFileImport}
-					/>
+					<button
+						type="button"
+						class="ap-seg-btn"
+						class:is-active={importMode === 'replace'}
+						aria-pressed={importMode === 'replace'}
+						onclick={() => (importMode = 'replace')}
+					>
+						Replace
+					</button>
 				</div>
 			</div>
+
+			<div class="ap-override-row">
+				<div class="ap-row-text">
+					<div class="ap-row-title">Backup File</div>
+					<div class="ap-row-sub" class:ap-row-sub--warn={importMode === 'replace'}>
+						{importMode === 'merge'
+							? 'Adds missing items and keeps newer edits · JSON'
+							: 'Replaces all notes and flashcards on this device · JSON'}
+					</div>
+				</div>
+				<button
+					type="button"
+					class="ap-btn ap-btn--subtle"
+					onclick={() => fileInputEl?.click()}
+				>
+					Choose File…
+				</button>
+			</div>
+
+			<input
+				bind:this={fileInputEl}
+				type="file"
+				accept="application/json,.json"
+				hidden
+				onchange={handleFileImport}
+			/>
 		</section>
 
 		{#if exportMsg}
@@ -320,219 +296,79 @@
 </dialog>
 
 <style>
-	dialog.os-dialog.os-export-sheet {
-		width: min(27.5rem, calc(100vw - 1.5rem));
+	.ap-export-sky {
+		background-image: url('/assets/export-hero/export-hero-dark-2x.jpg');
+		background-image: image-set(
+			url('/assets/export-hero/export-hero-dark-1x.webp') type('image/webp') 1x,
+			url('/assets/export-hero/export-hero-dark-2x.webp') type('image/webp') 2x,
+			url('/assets/export-hero/export-hero-dark-1x.jpg') type('image/jpeg') 1x,
+			url('/assets/export-hero/export-hero-dark-2x.jpg') type('image/jpeg') 2x
+		);
 	}
 
-	.ap-sheet-header {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		padding: 1.1rem 3rem 0.85rem;
-		background: linear-gradient(180deg, var(--ap-sky-mid) 0%, transparent 100%);
+	dialog.os-export-card[data-theme='light'] .ap-export-sky {
+		background-image: url('/assets/export-hero/export-hero-light-2x.jpg');
+		background-image: image-set(
+			url('/assets/export-hero/export-hero-light-1x.webp') type('image/webp') 1x,
+			url('/assets/export-hero/export-hero-light-2x.webp') type('image/webp') 2x,
+			url('/assets/export-hero/export-hero-light-1x.jpg') type('image/jpeg') 1x,
+			url('/assets/export-hero/export-hero-light-2x.jpg') type('image/jpeg') 2x
+		);
 	}
 
-	.ap-sheet-title-center {
-		text-align: center;
-		display: grid;
-		gap: 0.16rem;
-	}
-
-	.ap-sheet-header h1 {
-		margin: 0;
-		font-size: 1.04rem;
-		font-weight: 600;
-		letter-spacing: -0.02em;
-		line-height: 1.2;
-	}
-
-	.ap-sheet-meta {
-		margin: 0;
-		font-size: 0.75rem;
+	.ap-export-meta {
 		font-variant-numeric: tabular-nums;
-		color: var(--ap-ink-secondary);
 	}
 
-	.ap-sheet-body {
-		padding: 0.25rem 1.2rem 1.25rem;
-		overflow-y: auto;
-		scrollbar-width: thin;
-		scrollbar-color: rgba(128, 128, 138, 0.3) transparent;
-		display: grid;
-		gap: 1rem;
-		flex: 1 1 auto;
-	}
-
-	.ap-group {
-		display: grid;
-		gap: 0.42rem;
-	}
-
-	.ap-group-header {
-		padding-inline: 0.45rem;
-		font-size: 0.75rem;
-		font-weight: 600;
-		letter-spacing: -0.005em;
-		color: var(--ap-ink-secondary);
-	}
-
-	.ap-list {
-		border-radius: 16px;
-		border: 1px solid var(--ap-border-subtle);
-		background: var(--ap-surface-card);
-		overflow: hidden;
-	}
-
-	.ap-action-row {
+	.ap-btn--full {
 		width: 100%;
-		border: 0;
-		background: transparent;
-		color: inherit;
-		font: inherit;
-		text-align: left;
+	}
+
+	.ap-export-formats {
+		display: grid;
+		gap: 0.5rem;
+	}
+
+	.ap-row-text {
+		min-width: 0;
+	}
+
+	.ap-btn--done {
+		background: rgba(48, 209, 88, 0.16);
+		border-color: rgba(48, 209, 88, 0.3);
+		color: #30d158;
+	}
+
+	dialog.os-export-card[data-theme='light'] .ap-btn--done {
+		color: #1a8f38;
+	}
+
+	.ap-restore-section {
+		border-top: 1px solid var(--ap-border-hairline);
+		padding-top: 0.75rem;
+		display: grid;
+		gap: 0.55rem;
+	}
+
+	.ap-restore-head {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.75rem;
-		padding: 0.75rem 0.9rem;
-		cursor: pointer;
-		transition: background 0.14s ease, transform 0.12s cubic-bezier(0.22, 1, 0.36, 1);
 	}
 
-	.ap-action-row:hover {
-		background: var(--ap-surface-row-hover);
-	}
-
-	.ap-action-row:active {
-		background: var(--ap-btn-bg);
-	}
-
-	.ap-action-row:focus-visible,
-	.ap-seg-btn:focus-visible {
-		outline: 2px solid #0a84ff;
-		outline-offset: -2px;
-	}
-
-	.ap-action-row + .ap-action-row {
-		border-top: 1px solid var(--ap-border-hairline);
-	}
-
-	.ap-list-lead {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
-		min-width: 0;
-	}
-
-	.ap-app-icon {
-		width: 2rem;
-		height: 2rem;
-		border-radius: 9px;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		flex: 0 0 auto;
-		color: #ffffff;
-		box-shadow:
-			inset 0 1px 0 rgba(255, 255, 255, 0.28),
-			0 2px 6px rgba(0, 0, 0, 0.18);
-	}
-
-	.ap-app-icon--blue {
-		background: linear-gradient(180deg, #3299ff 0%, #0a84ff 100%);
-	}
-
-	.ap-app-icon--purple {
-		background: linear-gradient(180deg, #c969f8 0%, #af52de 100%);
-	}
-
-	.ap-app-icon--green {
-		background: linear-gradient(180deg, #43dc6c 0%, #28b84c 100%);
-	}
-
-	.ap-app-icon--amber {
-		background: linear-gradient(180deg, #ffb340 0%, #ff9500 100%);
-	}
-
-	.ap-row-text {
-		display: grid;
-		gap: 0.08rem;
-		min-width: 0;
-	}
-
-	.ap-row-title {
-		font-size: 0.86rem;
+	.ap-section-label {
+		font-size: 0.78rem;
 		font-weight: 550;
-		letter-spacing: -0.012em;
-		line-height: 1.25;
-	}
-
-	.ap-row-sub {
-		font-size: 0.74rem;
 		color: var(--ap-ink-secondary);
-		line-height: 1.3;
 	}
 
 	.ap-row-sub--warn {
 		color: #ff9f0a;
 	}
 
-	dialog.os-apple-sheet[data-theme='light'] .ap-row-sub--warn {
+	dialog.os-export-card[data-theme='light'] .ap-row-sub--warn {
 		color: #b25800;
-	}
-
-	.ap-row-trailing {
-		width: 1.85rem;
-		height: 1.85rem;
-		border-radius: 999px;
-		background: var(--ap-btn-bg);
-		color: var(--ap-ink-secondary);
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		flex: 0 0 auto;
-		transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
-	}
-
-	.ap-action-row:hover .ap-row-trailing {
-		background: rgba(10, 132, 255, 0.16);
-		color: #0a84ff;
-	}
-
-	.ap-row-trailing.is-done {
-		background: rgba(48, 209, 88, 0.18) !important;
-		color: #30d158 !important;
-		transform: scale(1.06);
-	}
-
-	.ap-restore-top {
-		padding: 0.75rem 0.9rem;
-	}
-
-	.ap-restore-bar {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.75rem;
-		padding: 0.65rem 0.9rem;
-		border-top: 1px solid var(--ap-border-hairline);
-		background: var(--ap-surface-nested);
-	}
-
-	.ap-btn--choose {
-		background: rgba(10, 132, 255, 0.16);
-		border-color: rgba(10, 132, 255, 0.25);
-		color: #0a84ff;
-		font-weight: 600;
-		padding: 0.38rem 0.95rem;
-	}
-
-	dialog.os-apple-sheet:not([data-theme='light']) .ap-btn--choose {
-		color: #64d2ff;
-	}
-
-	.ap-btn--choose:hover {
-		background: rgba(10, 132, 255, 0.24);
 	}
 
 	.ap-segmented {
@@ -551,10 +387,11 @@
 		font: inherit;
 		font-size: 0.74rem;
 		font-weight: 500;
-		padding: 0.3rem 0.75rem;
+		padding: 0.28rem 0.72rem;
 		border-radius: 7px;
 		cursor: pointer;
-		transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+		touch-action: manipulation;
+		transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 	}
 
 	.ap-seg-btn:hover:not(.is-active) {
@@ -568,17 +405,15 @@
 		box-shadow: var(--ap-seg-shadow);
 	}
 
-	@media (max-width: 600px) {
-		dialog.os-dialog.os-export-sheet {
-			width: calc(100vw - 0.85rem);
-			max-height: 92dvh;
-			border-radius: 20px;
-		}
-		.ap-sheet-header {
-			padding: 0.95rem 1rem 0.75rem;
-		}
-		.ap-sheet-body {
-			padding: 0.2rem 1rem max(1rem, env(safe-area-inset-bottom, 0px));
+	.ap-seg-btn:focus-visible {
+		outline: 2px solid #0a84ff;
+		outline-offset: 1px;
+	}
+
+	@media (pointer: coarse) {
+		.ap-seg-btn {
+			min-height: 36px;
+			padding: 0.35rem 0.85rem;
 		}
 	}
 </style>
