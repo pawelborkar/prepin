@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { onMount, tick, type Snippet } from 'svelte';
+	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import AccountabilityDialog from '$lib/components/AccountabilityDialog.svelte';
 	import BackupSyncDialog from '$lib/components/BackupSyncDialog.svelte';
 	import ExportRestoreDialog from '$lib/components/ExportRestoreDialog.svelte';
+	import NotesDrawer, { type NoteDrawerTarget } from '$lib/components/NotesDrawer.svelte';
 	import ReviewDialog from '$lib/components/ReviewDialog.svelte';
 	import {
 		allQuestions,
@@ -28,6 +29,8 @@
 					) => void;
 					openSyncDialog: () => void;
 					openAccountabilityDialog: (tab?: 'contract' | 'peers') => void;
+					openNotesDrawer: (target: NoteDrawerTarget) => void;
+					activeNoteKey: string | null;
 					rootEl: HTMLElement | undefined;
 					scrollEl: HTMLElement | undefined;
 				}
@@ -69,6 +72,18 @@
 	let accountabilityMounted = $state(false);
 	let accountabilityTab = $state<'contract' | 'peers'>('contract');
 
+	let notesDrawerOpen = $state(false);
+	let notesDrawerMounted = $state(false);
+	let notesDrawerTarget = $state<NoteDrawerTarget | null>(null);
+
+	let lastActivePath = untrack(() => activePath);
+	$effect(() => {
+		if (activePath !== lastActivePath) {
+			lastActivePath = activePath;
+			notesDrawerOpen = false;
+		}
+	});
+
 	const starterCandidates = buildStarterDeckCandidates();
 
 	export function openReviewDialog(
@@ -95,6 +110,16 @@
 		accountabilityMounted = true;
 		accountabilityTab = tab;
 		accountabilityOpen = true;
+	}
+
+	export function openNotesDrawer(target: NoteDrawerTarget) {
+		if (notesDrawerOpen && notesDrawerTarget?.noteKey === target.noteKey) {
+			notesDrawerOpen = false;
+			return;
+		}
+		notesDrawerMounted = true;
+		notesDrawerTarget = target;
+		notesDrawerOpen = true;
 	}
 
 	function handleExportClick() {
@@ -340,6 +365,9 @@
 				><circle cx="11" cy="11" r="7" /><path d="m16 16 5 5" /></symbol
 			>
 			<symbol id="cr-i-check" viewBox="0 0 24 24"><path d="m5 12 5 5L20 7" /></symbol>
+			<symbol id="cr-i-note" viewBox="0 0 24 24"
+				><path d="M12 20h9M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" /></symbol
+			>
 			<symbol id="cr-i-sidebar" viewBox="0 0 24 24"
 				><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /></symbol
 			>
@@ -766,6 +794,8 @@
 					openReviewDialog,
 					openSyncDialog,
 					openAccountabilityDialog,
+					openNotesDrawer,
+					activeNoteKey: notesDrawerOpen ? (notesDrawerTarget?.noteKey ?? null) : null,
 					rootEl,
 					scrollEl
 				})}
@@ -824,6 +854,15 @@
 	</main>
 
 	{@render overlay?.()}
+
+	{#if notesDrawerMounted}
+		<NotesDrawer
+			open={notesDrawerOpen}
+			target={notesDrawerTarget}
+			{activePath}
+			onClose={() => (notesDrawerOpen = false)}
+		/>
+	{/if}
 
 	<div class="cr-toast" data-visible={roadmapStore.toastVisible} role="status" aria-live="polite">
 		{roadmapStore.toastMsg}
