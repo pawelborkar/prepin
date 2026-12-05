@@ -11,6 +11,7 @@ export const LOCAL_STORAGE_KEYS = [
 	'cr-roadmap-theme-v1',
 	'cr-roadmap-sidebar-v1',
 	'cr-roadmap-concept-queue-v1',
+	'os_gamification_v1',
 	'pawel_roadmap_v1',
 	'auth_checklist_v1',
 	'roadmap-state',
@@ -285,6 +286,60 @@ export function mergeLocalStorageKey(key: string, localVal: unknown, remoteVal: 
 		safeCopyRecord(out, localVal);
 		safeCopyRecord(out, remoteVal);
 		return out;
+	}
+	if (key === 'os_gamification_v1') {
+		const l = localVal as Record<string, any>;
+		const r = remoteVal as Record<string, any>;
+
+		const lContract = isPlainObject(l.contract) ? l.contract : {};
+		const rContract = isPlainObject(r.contract) ? r.contract : {};
+		const lContractTs = Number(lContract.updatedAt ?? 0);
+		const rContractTs = Number(rContract.updatedAt ?? 0);
+		const mergedContract = rContractTs >= lContractTs ? rContract : lContract;
+
+		const lStart = typeof l.startedAtDateKey === 'string' ? l.startedAtDateKey : '';
+		const rStart = typeof r.startedAtDateKey === 'string' ? r.startedAtDateKey : '';
+		const validDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
+		const startedAtDateKey =
+			validDate(lStart) && validDate(rStart)
+				? lStart < rStart
+					? lStart
+					: rStart
+				: validDate(lStart)
+					? lStart
+					: validDate(rStart)
+						? rStart
+						: '';
+
+		const sampleMap = new Map<string, Record<string, unknown>>();
+		for (const list of [l.calibrationSamples, r.calibrationSamples]) {
+			if (!Array.isArray(list)) continue;
+			for (const item of list) {
+				if (!isPlainObject(item)) continue;
+				if (typeof item.cardKey !== 'string' || typeof item.reviewAt !== 'number') continue;
+				sampleMap.set(`${item.cardKey}:${item.reviewAt}`, item);
+			}
+		}
+		const calibrationSamples = [...sampleMap.values()]
+			.sort((a, b) => Number(b.reviewAt ?? 0) - Number(a.reviewAt ?? 0))
+			.slice(0, 400);
+
+		const repairedSet = new Set<string>();
+		for (const list of [l.repairedQuestKeys, r.repairedQuestKeys]) {
+			if (!Array.isArray(list)) continue;
+			for (const k of list) {
+				if (typeof k === 'string' && k) repairedSet.add(k);
+			}
+		}
+
+		return {
+			version: 1,
+			...(startedAtDateKey ? { startedAtDateKey } : {}),
+			contract: mergedContract,
+			calibrationSamples,
+			repairedQuestKeys: [...repairedSet],
+			updatedAt: Math.max(Number(l.updatedAt ?? 0), Number(r.updatedAt ?? 0))
+		};
 	}
 	return remoteVal;
 }

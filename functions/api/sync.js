@@ -29,6 +29,7 @@ export const ALLOWED_KV_KEYS = new Set([
 	'cr-roadmap-theme-v1',
 	'cr-roadmap-sidebar-v1',
 	'cr-roadmap-concept-queue-v1',
+	'os_gamification_v1',
 	'pawel_roadmap_v1',
 	'auth_checklist_v1',
 	'roadmap-state',
