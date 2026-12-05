@@ -14,6 +14,7 @@ import {
 	upsertOAuthUserAndSession,
 	verifyOAuthStateToken
 } from './session.js';
+import { parseAllowedOrigins } from './security.js';
 
 /** @type {oauth.AuthorizationServer} */
 const GOOGLE_AS = {
@@ -97,6 +98,7 @@ function redirectTauriDeepLink(params, extraCookies = []) {
 	const qs = new URLSearchParams(params).toString();
 	const deepLink = `preppo://auth/callback?${qs}`;
 	const safeHref = escapeHtml(deepLink);
+	const safeScriptUrl = JSON.stringify(deepLink).replace(/</g, '\\u003c');
 	const isError = Boolean(params.auth_error);
 	const heading = isError ? 'Sign-in could not be completed' : 'Signed in to Prepin';
 	const bodyText = isError
@@ -124,19 +126,40 @@ function redirectTauriDeepLink(params, extraCookies = []) {
     <a class="btn" href="${safeHref}">Open Prepin</a>
   </div>
   <script>
-    window.location.replace(${JSON.stringify(deepLink)});
+    window.location.replace(${safeScriptUrl});
   </script>
 </body>
 </html>`;
 
 	const headers = new Headers({
 		'Content-Type': 'text/html;charset=utf-8',
-		'Cache-Control': 'no-store'
+		'Cache-Control': 'no-store',
+		'Referrer-Policy': 'no-referrer',
+		'X-Frame-Options': 'DENY',
+		'Content-Security-Policy':
+			"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
 	});
 	for (const c of extraCookies) {
 		if (c) headers.append('Set-Cookie', c);
 	}
 	return new Response(html, { status: 200, headers });
+}
+
+/**
+ * @param {Request} request
+ * @param {Record<string, any>} env
+ */
+function resolveSafeOrigin(request, env) {
+	const url = new URL(request.url);
+	const rawAllowed = String(env?.ALLOWED_ORIGINS ?? '').trim();
+	if (!rawAllowed) return url.origin;
+	const allowed = parseAllowedOrigins(env);
+	if (allowed.has(url.origin)) return url.origin;
+	const firstConfigured = rawAllowed
+		.split(',')
+		.map((s) => s.trim().replace(/\/+$/, ''))
+		.find(Boolean);
+	return firstConfigured || url.origin;
 }
 
 /**
@@ -155,9 +178,10 @@ export async function handleOAuthStart(providerName, { request, env }) {
 	}
 
 	const url = new URL(request.url);
+	const safeOrigin = resolveSafeOrigin(request, env);
 	const returnTo = sanitizeReturnTo(url.searchParams.get('returnTo'));
 	const platform = url.searchParams.get('platform') === 'tauri' ? 'tauri' : 'web';
-	const redirectUri = `${url.origin}/api/auth/${cfg.name}/callback`;
+	const redirectUri = `${safeOrigin}/api/auth/${cfg.name}/callback`;
 
 	const state = oauth.generateRandomState();
 	const codeVerifier = oauth.generateRandomCodeVerifier();
@@ -205,6 +229,7 @@ export async function handleOAuthCallback(providerName, { request, env }, option
 	const cfg = getProviderConfig(providerName, env);
 	const secret = getSessionSecret(env);
 	const url = new URL(request.url);
+	const safeOrigin = resolveSafeOrigin(request, env);
 	const clearState = clearOAuthStateCookie(request);
 
 	if (!env.DB || !secret) {
@@ -217,7 +242,7 @@ export async function handleOAuthCallback(providerName, { request, env }, option
 	const savedState = await verifyOAuthStateToken(request.headers.get('Cookie'), secret);
 	if (!savedState || savedState.provider !== cfg.name) {
 		return redirectWithQuery(
-			url.origin,
+			safeOrigin,
 			'/',
 			'auth_error',
 			'OAuth session expired or invalid. Please try signing in again.',
@@ -237,7 +262,7 @@ export async function handleOAuthCallback(providerName, { request, env }, option
 		const fetchImpl = options.fetchImpl ?? globalThis.fetch;
 
 		const params = oauth.validateAuthResponse(cfg.as, client, url, savedState.state);
-		const redirectUri = `${url.origin}/api/auth/${cfg.name}/callback`;
+		const redirectUri = `${safeOrigin}/api/auth/${cfg.name}/callback`;
 
 		const tokenResponse = await oauth.authorizationCodeGrantRequest(
 			cfg.as,
@@ -272,7 +297,10 @@ export async function handleOAuthCallback(providerName, { request, env }, option
 				throw new Error('Google ID token missing subject claim.');
 			}
 			let name = typeof claims.name === 'string' ? claims.name : undefined;
-			let email = typeof claims.email === 'string' ? claims.email : undefined;
+			let email =
+				claims.email_verified !== false && typeof claims.email === 'string'
+					? claims.email
+					: undefined;
 			let picture = typeof claims.picture === 'string' ? claims.picture : undefined;
 
 			if (!name || !picture) {
@@ -290,7 +318,11 @@ export async function handleOAuthCallback(providerName, { request, env }, option
 						userInfoRes
 					);
 					name = name || (typeof info.name === 'string' ? info.name : undefined);
-					email = email || (typeof info.email === 'string' ? info.email : undefined);
+					email =
+						email ||
+						(info.email_verified !== false && typeof info.email === 'string'
+							? info.email
+							: undefined);
 					picture = picture || (typeof info.picture === 'string' ? info.picture : undefined);
 				} catch {
 					// Keep ID token claims if optional userinfo fetch fails
@@ -345,7 +377,7 @@ export async function handleOAuthCallback(providerName, { request, env }, option
 				[clearState]
 			);
 		}
-		return redirectWithQuery(url.origin, returnTo, 'auth_ok', cfg.name, [
+		return redirectWithQuery(safeOrigin, returnTo, 'auth_ok', cfg.name, [
 			clearState,
 			sessionResult.cookieHeader
 		]);
@@ -353,12 +385,10 @@ export async function handleOAuthCallback(providerName, { request, env }, option
 		const message =
 			err instanceof oauth.AuthorizationResponseError
 				? err.error_description || `Sign-in cancelled (${err.error}).`
-				: err instanceof Error
-					? err.message
-					: 'OAuth sign-in failed.';
+				: 'OAuth sign-in failed. Please try again.';
 		if (savedState.platform === 'tauri') {
 			return redirectTauriDeepLink({ auth_error: message }, [clearState]);
 		}
-		return redirectWithQuery(url.origin, returnTo, 'auth_error', message, [clearState]);
+		return redirectWithQuery(safeOrigin, returnTo, 'auth_error', message, [clearState]);
 	}
 }
