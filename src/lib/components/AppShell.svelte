@@ -84,6 +84,11 @@
 		exportOpen = true;
 	}
 
+	function handleExportClick() {
+		if (isMobile && drawerActive) finalizeDrawerClose(false);
+		openExportDialog();
+	}
+
 	function isDsaCategory(cat: string) {
 		return cat === 'dsa' || cat === 'blind75' || cat === 'neetcode150';
 	}
@@ -370,6 +375,9 @@
 			<symbol id="cr-i-user" viewBox="0 0 24 24"
 				><circle cx="12" cy="8" r="4" /><path d="M4 20a8 8 0 0 1 16 0" /></symbol
 			>
+			<symbol id="cr-i-dashboard" viewBox="0 0 24 24"
+				><path d="M4 19V9m6 10V5m6 14v-7m6 7V8" /></symbol
+			>
 		</defs></svg
 	>
 
@@ -412,56 +420,19 @@
 						</button>
 					</div>
 
-					<div class="cr-side-mini">
-						<div class="cr-side-mini-title">
-							<strong>Overall progress</strong>
-							<span>{pct(roadmapStore.sidebarDone, uniqueAllQuestions.length)}%</span>
-						</div>
-						<div class="cr-progress">
-							<span style="width:{pct(roadmapStore.sidebarDone, uniqueAllQuestions.length)}%"></span>
-						</div>
-						<div class="cr-side-caption">
-							{roadmapStore.sidebarDone} of {uniqueAllQuestions.length} unique exercises completed · {studyStore.noteCount}
-							notes
-						</div>
-						<button type="button" class="cr-side-link" onclick={resetAllProgress}>
-							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-reset" /></svg> Reset completed
-							items
-						</button>
-					</div>
-
-					<div class="cr-side-hub">
-						<button
-							type="button"
-							class="cr-side-pill"
-							onclick={() => {
-								openReviewDialog('review');
-								if (isMobile && drawerActive) finalizeDrawerClose(false);
-							}}
+					<div class="cr-nav-label">Overview</div>
+					<nav class="cr-nav" aria-label="Progress overview">
+						<a
+							href="/dashboard"
+							class="cr-nav-item"
+							aria-current={activePath === '/dashboard' ? 'page' : undefined}
+							onclick={handleNavClick}
 						>
-							Daily Review: <strong>{studyStore.dueCount}</strong>
-						</button>
-						<button
-							type="button"
-							class="cr-side-pill"
-							onclick={() => {
-								openExportDialog();
-								if (isMobile && drawerActive) finalizeDrawerClose(false);
-							}}
-						>
-							Export
-						</button>
-						<button
-							type="button"
-							class="cr-side-pill"
-							onclick={() => {
-								openSyncDialog();
-								if (isMobile && drawerActive) finalizeDrawerClose(false);
-							}}
-						>
-							Cloud Backup
-						</button>
-					</div>
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-dashboard" /></svg> Progress
+							Dashboard
+							<span class="cr-trailing">{pct(roadmapStore.sidebarDone, uniqueAllQuestions.length)}%</span>
+						</a>
+					</nav>
 
 					<div class="cr-nav-label">Frontend</div>
 					<nav class="cr-nav" aria-label="Frontend interview categories">
@@ -520,6 +491,10 @@
 							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-grid" /></svg> PostgreSQL &amp; Redis
 							<span class="cr-trailing">{navCounts.database.done}/{navCounts.database.total}</span>
 						</a>
+					</nav>
+
+					<div class="cr-nav-label">AI</div>
+					<nav class="cr-nav" aria-label="AI interview categories">
 						<a
 							href="/applied-ai"
 							class="cr-nav-item"
@@ -604,18 +579,37 @@
 						</a>
 					</nav>
 
-					<div class="cr-side-foot">
-						<a
-							class="cr-nav-item cr-side-back"
-							href="https://os.pawel.in/"
-							target="_blank"
-							rel="noopener noreferrer"
-						>
-							<svg class="cr-ico cr-ico--sm" aria-hidden="true" viewBox="0 0 24 24"
-								><path d="M19 12H5m6 6-6-6 6-6" /></svg
-							>
-							OS Trackers
+					<div class="cr-side-mini">
+						<div class="cr-side-mini-title">
+							<strong>Overall progress</strong>
+							<span>{pct(roadmapStore.sidebarDone, uniqueAllQuestions.length)}%</span>
+						</div>
+						<div class="cr-progress">
+							<span style="width:{pct(roadmapStore.sidebarDone, uniqueAllQuestions.length)}%"></span>
+						</div>
+						<div class="cr-side-caption">
+							{roadmapStore.sidebarDone} of {uniqueAllQuestions.length} unique exercises completed · {studyStore.noteCount}
+							notes
+						</div>
+						<a href="/dashboard" class="cr-side-link" onclick={handleNavClick}>
+							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-dashboard" /></svg>
+							Open Progress Dashboard →
 						</a>
+						<button type="button" class="cr-side-link" onclick={resetAllProgress}>
+							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-reset" /></svg> Reset completed
+							items
+						</button>
+					</div>
+
+					<div class="cr-side-foot">
+						<button
+							type="button"
+							class="cr-nav-item cr-side-export"
+							onclick={handleExportClick}
+						>
+							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-export" /></svg>
+							<span>Export &amp; Restore</span>
+						</button>
 					</div>
 				</div>
 			</div>
@@ -654,42 +648,19 @@
 					aria-label={`Daily Review (${studyStore.dueCount} due)`}
 					title="Open Daily Review flashcards"
 				>
-					<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-cards" /></svg>
+					<svg class="cr-ico cr-ico--sm cr-ico--review" aria-hidden="true"><use href="#cr-i-cards" /></svg>
 					<span class="cr-btn-label">Daily Review</span>
-					<span class="cr-btn-count">({studyStore.dueCount})</span>
+					<span class="cr-btn-count">{studyStore.dueCount}</span>
 				</button>
-				<button
-					type="button"
-					class="cr-btn cr-btn--sm cr-btn--export"
-					onclick={openExportDialog}
-					aria-label="Export and Restore"
-					title="Export & Restore"
+				<a
+					href="/dashboard"
+					class="cr-btn cr-btn--sm cr-btn--dashboard"
+					aria-current={activePath === '/dashboard' ? 'page' : undefined}
+					onclick={handleNavClick}
 				>
-					<svg
-						class="cr-ico cr-ico--sm cr-ico--export"
-						viewBox="0 0 24 24"
-						fill="none"
-						aria-hidden="true"
-					>
-						<path
-							d="M4 14.5v3.75A2.75 2.75 0 0 0 6.75 21h10.5A2.75 2.75 0 0 0 20 18.25V14.5"
-							fill="currentColor"
-							fill-opacity="0.16"
-							stroke="currentColor"
-							stroke-width="1.9"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-						/>
-						<path
-							d="M12 15V3.5m0 0-4.25 4.25M12 3.5l4.25 4.25"
-							stroke="currentColor"
-							stroke-width="1.9"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-						/>
-					</svg>
-					<span class="cr-btn-label">Export</span>
-				</button>
+					<svg class="cr-ico cr-ico--sm cr-ico--dashboard" aria-hidden="true"><use href="#cr-i-dashboard" /></svg>
+					<span class="cr-btn-label">Dashboard</span>
+				</a>
 				<button
 					type="button"
 					class="cr-btn cr-btn--sm cr-btn--cloud"
@@ -710,7 +681,7 @@
 						<path
 							d="M17.5 19H8.75a6.25 6.25 0 1 1 5.95-8.17A4.25 4.25 0 1 1 17.5 19Z"
 							fill="currentColor"
-							fill-opacity="0.22"
+							fill-opacity="0.2"
 							stroke="currentColor"
 							stroke-width="1.85"
 							stroke-linecap="round"
@@ -733,7 +704,7 @@
 						></span>
 					{/if}
 				</button>
-				<div class="cr-toolbar-divider"></div>
+				<div class="cr-toolbar-divider" aria-hidden="true"></div>
 				<div class="cr-theme-toggle" role="group" aria-label="Theme">
 					<button
 						type="button"
@@ -798,6 +769,7 @@
 						devices.</span
 					>
 					<nav class="cr-bottom-links" aria-label="Footer">
+						<a href="/dashboard">Dashboard</a>
 						<a href="/questions">All Questions</a>
 						<a href="/patterns">DSA Patterns</a>
 						<a href="/data-structures">Data Structures</a>
