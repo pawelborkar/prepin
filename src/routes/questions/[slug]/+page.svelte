@@ -356,11 +356,11 @@
 							<a class="cr-hub-card cr-glass" href={rel.path}>
 								<div class="cr-hub-card-top">
 									<span class="cr-hub-card-title">{rel.item.title}</span>
+								</div>
+								<div class="cr-hub-card-meta">
 									<span class={`cr-tag ${diffClass(rel.item.difficulty)}`}>
 										{rel.item.difficulty}
 									</span>
-								</div>
-								<div class="cr-hub-card-meta">
 									<span>{rel.primaryCategory.navLabel}</span>
 									{#if rel.item.stars}
 										<span>·</span>
