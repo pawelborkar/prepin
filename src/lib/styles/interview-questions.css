@@ -640,6 +640,17 @@
       color: var(--cr-good);
       background: rgba(52, 211, 153, 0.1);
     }
+    .cr-note-btn--focus {
+      border-color: rgba(244, 63, 94, 0.52);
+      color: #fda4af;
+      background: rgba(244, 63, 94, 0.14);
+    }
+    .cr-tag--focus {
+      border-color: rgba(244, 63, 94, 0.32);
+      background: rgba(244, 63, 94, 0.11);
+      color: #fda4af;
+      font-variant-numeric: tabular-nums;
+    }
     .cr-note-prompt-bar {
       display: flex;
       flex-wrap: wrap;
@@ -692,6 +703,32 @@
       border-color: rgba(59, 130, 246, 0.28);
       background: rgba(59, 130, 246, 0.1);
       color: var(--cr-text);
+    }
+    .cr-btn--focus {
+      border-color: rgba(244, 63, 94, 0.28);
+      background: rgba(244, 63, 94, 0.08);
+      color: var(--cr-text);
+    }
+    .cr-btn--focus .cr-ico--focus {
+      color: #fb7185;
+    }
+    .cr-btn--focus.is-running {
+      border-color: rgba(244, 63, 94, 0.55);
+      background: rgba(244, 63, 94, 0.18);
+    }
+    .cr-focus-time {
+      font-family: var(--os-font-mono, ui-monospace, monospace);
+      font-size: 12px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: #fda4af;
+    }
+    .cr-app[data-theme="light"] .cr-btn--focus {
+      border-color: rgba(225, 29, 72, 0.28);
+      background: rgba(225, 29, 72, 0.06);
+    }
+    .cr-app[data-theme="light"] .cr-focus-time {
+      color: #be123c;
     }
     .cr-btn--review .cr-ico--review {
       color: var(--cr-accent);

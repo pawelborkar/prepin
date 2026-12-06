@@ -4,6 +4,8 @@
 	import { updated } from '$app/state';
 	import 'highlight.js/styles/base16/dracula.css';
 	import '$lib/styles/shared-tools.css';
+	import FocusTimerDock from '$lib/components/FocusTimerDock.svelte';
+	import { focusStore } from '$lib/stores/focus.svelte';
 	import { syncStore } from '$lib/stores/sync.svelte';
 
 	let { children }: { children: Snippet } = $props();
@@ -15,6 +17,7 @@
 	});
 
 	onMount(() => {
+		focusStore.init();
 		void syncStore.init();
 
 		const onVisibility = () => {
@@ -47,6 +50,7 @@
 		window.addEventListener('pagehide', onPageHide);
 
 		return () => {
+			focusStore.destroy();
 			window.clearInterval(pollTimer);
 			document.removeEventListener('visibilitychange', onVisibility);
 			window.removeEventListener('focus', onFocus);
@@ -57,6 +61,8 @@
 </script>
 
 {@render children()}
+
+<FocusTimerDock />
 
 {#if syncStore.toastMessage}
 	<div

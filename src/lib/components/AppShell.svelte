@@ -12,6 +12,7 @@
 	import type { Track } from '$lib/data/types';
 	import { DATA_STRUCTURE_ENTRIES, PATTERN_ENTRIES } from '$lib/seo/catalog';
 	import { gamificationStore } from '$lib/stores/gamification.svelte';
+	import { focusStore } from '$lib/stores/focus.svelte';
 	import { roadmapStore, uniqueAllQuestions } from '$lib/stores/roadmap.svelte';
 	import { studyStore } from '$lib/stores/study.svelte';
 	import { syncStore } from '$lib/stores/sync.svelte';
@@ -420,6 +421,9 @@
 			<symbol id="cr-i-dashboard" viewBox="0 0 24 24"
 				><path d="M4 19V9m6 10V5m6 14v-7m6 7V8" /></symbol
 			>
+			<symbol id="cr-i-timer" viewBox="0 0 24 24"
+				><circle cx="12" cy="13" r="8" /><path d="M12 9v4l2.5 2.5M9 2h6" /></symbol
+			>
 		</defs></svg
 	>
 
@@ -695,6 +699,26 @@
 				{/if}
 			</div>
 			<div class="cr-toolbar-right">
+				<button
+					type="button"
+					class="cr-btn cr-btn--sm cr-btn--focus"
+					class:is-running={focusStore.isActive}
+					class:has-session={focusStore.hasActiveOrPausedWork}
+					onclick={() => focusStore.toggleDockExpanded()}
+					aria-label={focusStore.hasActiveOrPausedWork
+						? `Focus Timer — ${focusStore.formattedRemaining} on ${focusStore.activeContext?.taskLabel ?? 'session'}`
+						: 'Open Pomodoro.in Focus Timer'}
+					title={focusStore.hasActiveOrPausedWork
+						? `${focusStore.activeContext?.topicLabel ?? 'Focus'}: ${focusStore.activeContext?.taskLabel ?? ''}`
+						: 'Open Pomodoro.in Focus Timer'}
+				>
+					<svg class="cr-ico cr-ico--sm cr-ico--focus" aria-hidden="true"><use href="#cr-i-timer" /></svg>
+					{#if focusStore.hasActiveOrPausedWork}
+						<span class="cr-focus-time">{focusStore.formattedRemaining}</span>
+					{:else}
+						<span class="cr-btn-label">Focus</span>
+					{/if}
+				</button>
 				<button
 					type="button"
 					class="cr-btn cr-btn--sm cr-btn--review"
