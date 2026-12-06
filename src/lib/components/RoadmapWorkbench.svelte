@@ -4,6 +4,7 @@
 	import AppShell from '$lib/components/AppShell.svelte';
 	import EnrollButton from '$lib/components/EnrollButton.svelte';
 	import NoteEditor from '$lib/components/NoteEditor.svelte';
+	import SectionInfoTip from '$lib/components/SectionInfoTip.svelte';
 	import SeoHead from '$lib/components/SeoHead.svelte';
 	import { computeHeatmapTooltipCoords } from '$lib/utils/heatmapTooltip';
 	import {
@@ -705,14 +706,16 @@
 	{#snippet children({ openReviewDialog, openAccountabilityDialog, openNotesDrawer, activeNoteKey })}
 		<div class="cr-intro">
 			<div class="cr-heading-row">
-				<h1 class="cr-h1" id="cr-title" tabindex="-1">{routeMeta.h1}</h1>
+				<div class="cr-title-group">
+					<h1 class="cr-h1" id="cr-title" tabindex="-1">{routeMeta.h1}</h1>
+					<SectionInfoTip text={routeMeta.intro} label={`About ${routeMeta.navLabel}`} />
+				</div>
 				{#if !inQueue}
 					<button type="button" class="cr-btn cr-btn--primary" onclick={practiceNext}>
 						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-arrow" /></svg> Practice next
 					</button>
 				{/if}
 			</div>
-			<p class="cr-intro-copy">{routeMeta.intro}</p>
 		</div>
 
 		{#if studyStore.dueCount > 0 && !dueBannerDismissed}

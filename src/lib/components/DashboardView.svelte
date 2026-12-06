@@ -4,6 +4,7 @@
 	import DonutChart from '$lib/components/DonutChart.svelte';
 	import ForecastAndDistributionCharts from '$lib/components/ForecastAndDistributionCharts.svelte';
 	import ProgressRing from '$lib/components/ProgressRing.svelte';
+	import SectionInfoTip from '$lib/components/SectionInfoTip.svelte';
 	import SeoHead from '$lib/components/SeoHead.svelte';
 	import TimelineChart from '$lib/components/TimelineChart.svelte';
 	import { computeHeatmapTooltipCoords } from '$lib/utils/heatmapTooltip';
@@ -277,12 +278,12 @@
 			<!-- 1. HERO & GOALS -->
 			<section class="cr-dash-section" aria-labelledby="cr-title">
 				<div class="cr-heading-row">
-					<div>
+					<div class="cr-title-group">
 						<h1 class="cr-h1" id="cr-title" tabindex="-1">Progress Dashboard</h1>
-						<p class="cr-intro-copy">
-							Unified command center across {snapshot.overall.total} unique questions, DSA
-							patterns, Concept Queue, FSRS spaced repetition, and personal notes.
-						</p>
+						<SectionInfoTip
+							text={`Unified command center across ${snapshot.overall.total} unique questions, DSA patterns, Concept Queue, FSRS spaced repetition, and personal notes.`}
+							label="About Progress Dashboard"
+						/>
 					</div>
 					<div class="cr-dash-actions">
 						<button

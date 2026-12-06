@@ -1,5 +1,6 @@
 <script lang="ts">
 	import AppShell from '$lib/components/AppShell.svelte';
+	import SectionInfoTip from '$lib/components/SectionInfoTip.svelte';
 	import SeoHead from '$lib/components/SeoHead.svelte';
 	import { PATTERN_ENTRIES } from '$lib/seo/catalog';
 	import { buildTaxonomyIndexJsonLd } from '$lib/seo/head';
@@ -50,13 +51,15 @@
 	{#snippet children()}
 		<div class="cr-intro">
 			<div class="cr-heading-row">
-				<h1 class="cr-h1" id="cr-title" tabindex="-1">DSA Patterns &amp; Algorithms</h1>
+				<div class="cr-title-group">
+					<h1 class="cr-h1" id="cr-title" tabindex="-1">DSA Patterns &amp; Algorithms</h1>
+					<SectionInfoTip
+						text="Master coding interviews by pattern. Each hub groups unique problems from Blind 75, NeetCode 150, and MeetAPro FG 300 ranked by real company frequency."
+						label="About DSA Patterns & Algorithms"
+					/>
+				</div>
 				<a class="cr-btn cr-btn--primary" href="/data-structures">Browse Data Structures</a>
 			</div>
-			<p class="cr-intro-copy">
-				Master coding interviews by pattern. Each hub groups unique problems from Blind 75,
-				NeetCode 150, and MeetAPro FG 300 ranked by real company frequency.
-			</p>
 		</div>
 
 		<div class="cr-hub-grid">

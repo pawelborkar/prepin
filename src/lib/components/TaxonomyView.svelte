@@ -2,6 +2,7 @@
 	import { untrack } from 'svelte';
 	import AppShell from '$lib/components/AppShell.svelte';
 	import EnrollButton from '$lib/components/EnrollButton.svelte';
+	import SectionInfoTip from '$lib/components/SectionInfoTip.svelte';
 	import SeoHead from '$lib/components/SeoHead.svelte';
 	import { questionToCardSeed } from '$lib/data/interviewQuestions';
 	import {
@@ -130,14 +131,15 @@
 	{#snippet children({ openReviewDialog })}
 		<div class="cr-intro">
 			<div class="cr-heading-row">
-				<h1 class="cr-h1" id="cr-title" tabindex="-1">{entry.name} Interview Problems</h1>
+				<div class="cr-title-group">
+					<h1 class="cr-h1" id="cr-title" tabindex="-1">{entry.name} Interview Problems</h1>
+					<SectionInfoTip
+						text={`${entry.problems.length} curated ${entry.name} coding interview problems across Blind 75, NeetCode 150, and MeetAPro FG 300. Filter by difficulty, track your completion, and add high-frequency problems to Daily Review.`}
+						label={`About ${entry.name}`}
+					/>
+				</div>
 				<a class="cr-btn cr-btn--primary" href="/dsa">Browse all FG 300</a>
 			</div>
-			<p class="cr-intro-copy">
-				{entry.problems.length} curated {entry.name} coding interview problems across Blind 75, NeetCode
-				150, and MeetAPro FG 300. Filter by difficulty, track your completion, and add high-frequency
-				problems to Daily Review.
-			</p>
 		</div>
 
 		<div class="cr-stats" aria-label={`${entry.name} problem summary`}>

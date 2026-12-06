@@ -1,5 +1,6 @@
 <script lang="ts">
 	import AppShell from '$lib/components/AppShell.svelte';
+	import SectionInfoTip from '$lib/components/SectionInfoTip.svelte';
 	import SeoHead from '$lib/components/SeoHead.svelte';
 	import {
 		CATEGORY_ROUTES,
@@ -126,15 +127,17 @@
 	{#snippet children()}
 		<div class="cr-intro">
 			<div class="cr-heading-row">
-				<h1 class="cr-h1" id="cr-title" tabindex="-1">
-					All Interview Questions &amp; DSA Problems
-				</h1>
+				<div class="cr-title-group">
+					<h1 class="cr-h1" id="cr-title" tabindex="-1">
+						All Interview Questions &amp; DSA Problems
+					</h1>
+					<SectionInfoTip
+						text={`Browse all ${QUESTION_ENTRIES.length} unique interview questions, coding challenges, and algorithmic problems across frontend, backend, DSA, AI, and system design.`}
+						label="About All Interview Questions"
+					/>
+				</div>
 				<a class="cr-btn cr-btn--primary" href="/">Open Workbench</a>
 			</div>
-			<p class="cr-intro-copy">
-				Browse all {QUESTION_ENTRIES.length} unique interview questions, coding challenges, and
-				algorithmic problems across frontend, backend, DSA, AI, and system design.
-			</p>
 		</div>
 
 		<search class="cr-filters">

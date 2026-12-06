@@ -889,7 +889,7 @@
     .cr-app[data-layout="embedded"] .cr-content { max-width: 100%; padding: 0; }
     
     @media (pointer: coarse) {
-      .cr-app :where(button:not(.cr-hm-cell, .os-chip), select, input[type="search"], .cr-nav-item, .cr-btn, .cr-icon-btn) {
+      .cr-app :where(button:not(.cr-hm-cell, .os-chip, .cr-info-tip-btn), select, input[type="search"], .cr-nav-item, .cr-btn, .cr-icon-btn) {
         min-height: 44px;
       }
       .cr-app .cr-toolbar-right .cr-btn,
@@ -1159,6 +1159,14 @@
       overflow: hidden;
       text-overflow: ellipsis;
       color: var(--cr-secondary);
+    }
+    .cr-title-group {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      min-width: 0;
     }
     .cr-intro-copy {
       margin: 10px 0 0;
