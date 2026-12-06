@@ -843,8 +843,11 @@ progress.cr-bar-progress::-moz-progress-bar {
 
 .cr-diff-mini {
   display: inline-flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  align-items: center;
   gap: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
@@ -936,13 +939,14 @@ progress.cr-bar-progress::-moz-progress-bar {
 
 .cr-tax-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(265px, 100%), 1fr));
   gap: 12px;
 }
 
 .cr-tax-card {
   display: grid;
   gap: 8px;
+  min-inline-size: 0;
   padding: 13px 15px;
   border-radius: 13px;
   color: var(--cr-text) !important;
@@ -975,9 +979,10 @@ progress.cr-bar-progress::-moz-progress-bar {
 
 .cr-tax-foot {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  gap: 6px 8px;
   font-size: 11px;
   color: var(--cr-secondary);
   font-variant-numeric: tabular-nums;

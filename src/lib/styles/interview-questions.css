@@ -728,7 +728,7 @@
     .cr-tag.cr-diff--easy,
     .cr-tag.cr-diff--medium,
     .cr-tag.cr-diff--hard { border-radius: 999px; min-inline-size: 64px; padding: 3px 10px; box-shadow: none; }
-    .cr-tag.cr-tag--xs { padding: 2px 7px; font-size: 10.5px; line-height: 1.25; }
+    .cr-tag.cr-tag--xs { min-inline-size: 0; padding: 2px 7px; font-size: 10.5px; line-height: 1.25; }
     .cr-diff-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
     .cr-stat-note.cr-diff-pills { white-space: normal; overflow: visible; text-overflow: clip; margin-top: 6px; }
     .cr-tag.cr-diff--easy { color: #3fb950; background: rgba(63, 185, 80, 0.12); border-color: rgba(63, 185, 80, 0.3); }
