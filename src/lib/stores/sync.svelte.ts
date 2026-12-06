@@ -46,11 +46,18 @@ class SyncStore {
 		counts: { notes: number; cards: number; revlogs: number };
 	} | null> | null = null;
 
+	private signOutListeners = new Set<() => void>();
+
+	onSignOut(listener: () => void): () => void {
+		this.signOutListeners.add(listener);
+		return () => this.signOutListeners.delete(listener);
+	}
+
 	get hasAnyOAuthProvider(): boolean {
 		return this.providers.google || this.providers.github;
 	}
 
-	private showToast(message: string, isError = false): void {
+	showToast(message: string, isError = false): void {
 		this.toastMessage = message;
 		this.toastError = isError;
 		if (this.toastTimer) clearTimeout(this.toastTimer);
@@ -383,6 +390,13 @@ class SyncStore {
 		this.serverSeq = 0;
 		this.lastSyncedAt = null;
 		this.statusMessage = message;
+		for (const listener of this.signOutListeners) {
+			try {
+				listener();
+			} catch {
+				// Ignore listener errors
+			}
+		}
 	}
 }
 
