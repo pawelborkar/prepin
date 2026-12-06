@@ -41,7 +41,11 @@ import {
 	highlightMarkdownSource,
 	highlightNoteSource
 } from '$lib/markdown/highlight';
-import { renderNotePreview } from '$lib/markdown/render';
+import {
+	computeMarkdownFormatEdit,
+	estimateNoteReadMinutes,
+	renderNotePreview
+} from '$lib/markdown/render';
 
 describe('FSRS Spaced Repetition Engine', () => {
 	const baseInput = {
@@ -320,6 +324,23 @@ describe('Backup, Markdown & Anki TSV Exports', () => {
 		expect(detectCodeLanguage('query GetUser($id: ID!) {\n  user(id: $id) {\n    id\n  }\n}')).toBe(
 			'graphql'
 		);
+	});
+
+	it('applies markdown formatting edits and estimates reading time cleanly', () => {
+		expect(computeMarkdownFormatEdit('Hello', 0, 5, 'bold').next).toBe('**Hello**');
+		expect(computeMarkdownFormatEdit('Hello', 0, 5, 'italic').next).toBe('*Hello*');
+		expect(computeMarkdownFormatEdit('Hello', 0, 5, 'strike').next).toBe('~~Hello~~');
+		expect(computeMarkdownFormatEdit('Title', 0, 5, 'heading').next).toBe('## Title');
+		expect(computeMarkdownFormatEdit('## Title', 0, 8, 'heading').next).toBe('Title');
+		expect(computeMarkdownFormatEdit('Note', 0, 4, 'quote').next).toBe('> Note');
+		expect(computeMarkdownFormatEdit('one\ntwo', 0, 7, 'ordered-list').next).toBe('1. one\n2. two');
+		expect(computeMarkdownFormatEdit('1. one\n2. two', 0, 13, 'ordered-list').next).toBe('one\ntwo');
+		expect(computeMarkdownFormatEdit('', 0, 0, 'table').next).toContain('| Column 1 | Column 2 |');
+		expect(computeMarkdownFormatEdit('Intro', 5, 5, 'hr').next).toBe('Intro\n\n---\n\n');
+
+		expect(estimateNoteReadMinutes(0)).toBe(1);
+		expect(estimateNoteReadMinutes(180)).toBe(1);
+		expect(estimateNoteReadMinutes(401)).toBe(3);
 	});
 });
 

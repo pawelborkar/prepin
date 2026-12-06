@@ -563,7 +563,7 @@ function formatShortInterval(due: Date, now: Date): string {
 	return `${months}mo`;
 }
 
-function resolveNotePath(note: NoteRecord): string {
+export function resolveNotePath(note: NoteRecord): string {
 	if (note.key.startsWith('item:')) {
 		const pKey = note.key.slice(5);
 		const entry = entryByPKey.get(pKey);
@@ -577,7 +577,7 @@ function resolveNotePath(note: NoteRecord): string {
 	return '/';
 }
 
-function resolveNoteTitle(note: NoteRecord): string {
+export function resolveNoteTitle(note: NoteRecord): string {
 	if (note.title?.trim()) return note.title.trim();
 	if (note.key.startsWith('item:')) {
 		const entry = entryByPKey.get(note.key.slice(5));

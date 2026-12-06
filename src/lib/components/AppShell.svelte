@@ -12,6 +12,7 @@
 	import type { Track } from '$lib/data/types';
 	import { DATA_STRUCTURE_ENTRIES, PATTERN_ENTRIES } from '$lib/seo/catalog';
 	import { gamificationStore } from '$lib/stores/gamification.svelte';
+	import { focusStore } from '$lib/stores/focus.svelte';
 	import { roadmapStore, uniqueAllQuestions } from '$lib/stores/roadmap.svelte';
 	import { studyStore } from '$lib/stores/study.svelte';
 	import { syncStore } from '$lib/stores/sync.svelte';
@@ -76,6 +77,17 @@
 	let notesDrawerMounted = $state(false);
 	let notesDrawerTarget = $state<NoteDrawerTarget | null>(null);
 
+	let avatarFailed = $state(false);
+	$effect(() => {
+		void syncStore.user?.avatar_url;
+		avatarFailed = false;
+	});
+
+	function avatarInitial(login: string, name?: string): string {
+		const ch = (name || login || '?').trim().charAt(0);
+		return ch ? ch.toUpperCase() : '?';
+	}
+
 	let lastActivePath = untrack(() => activePath);
 	$effect(() => {
 		if (activePath !== lastActivePath) {
@@ -138,6 +150,7 @@
 	}
 
 	const pct = (done: number, total: number) => (total ? Math.round((done / total) * 100) : 0);
+	const overviewPct = $derived(pct(roadmapStore.sidebarDone, uniqueAllQuestions.length));
 
 	const shortFrontendCount = allQuestions.filter(
 		(i) => i.track === 'short' && !isDsaCategory(i.category)
@@ -306,13 +319,6 @@
 			finalizeDrawerClose(false);
 		}
 	}
-
-	function resetAllProgress() {
-		if (!window.confirm('Reset all completed exercises in both tracks? This cannot be undone.'))
-			return;
-		roadmapStore.resetAllProgress();
-		if (isMobile && drawerActive) finalizeDrawerClose(false);
-	}
 </script>
 
 <div
@@ -403,9 +409,6 @@
 					r="1"
 				/></symbol
 			>
-			<symbol id="cr-i-reset" viewBox="0 0 24 24"
-				><path d="M3 11a9 9 0 1 1 2.6 6.4M3 4v7h7" /></symbol
-			>
 			<symbol id="cr-i-cards" viewBox="0 0 24 24"
 				><rect x="4" y="6" width="14" height="14" rx="2.5" /><path
 					d="M8 6V4.5A2.5 2.5 0 0 1 10.5 2H19a2 2 0 0 1 2 2v11.5a2.5 2.5 0 0 1-2.5 2.5H18"
@@ -417,11 +420,10 @@
 			<symbol id="cr-i-user" viewBox="0 0 24 24"
 				><circle cx="12" cy="8" r="4" /><path d="M4 20a8 8 0 0 1 16 0" /></symbol
 			>
-			<symbol id="cr-i-dashboard" viewBox="0 0 24 24"
-				><path d="M4 19V9m6 10V5m6 14v-7m6 7V8" /></symbol
+			<symbol id="cr-i-timer" viewBox="0 0 24 24"
+				><circle cx="12" cy="13" r="8" /><path d="M12 9v4l2.5 2.5M9 2h6" /></symbol
 			>
-		</defs></svg
-	>
+		</defs></svg>
 
 	<div class="cr-drawer-backdrop" aria-hidden="true"></div>
 
@@ -466,13 +468,27 @@
 					<nav class="cr-nav" aria-label="Progress overview">
 						<a
 							href="/dashboard"
-							class="cr-nav-item"
+							class="cr-nav-item cr-nav-progress"
 							aria-current={activePath === '/dashboard' ? 'page' : undefined}
+							aria-label={`Progress Dashboard (${overviewPct}%)`}
+							title="Progress Dashboard"
 							onclick={handleNavClick}
 						>
-							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-dashboard" /></svg> Progress
-							Dashboard
-							<span class="cr-trailing">{pct(roadmapStore.sidebarDone, uniqueAllQuestions.length)}%</span>
+							<span class="cr-progress" aria-hidden="true">
+								<span style="width:{overviewPct}%"></span>
+							</span>
+							<span class="cr-nav-progress-pct">{overviewPct}%</span>
+						</a>
+						<a
+							href="/notes"
+							class="cr-nav-item"
+							aria-current={activePath === '/notes' ? 'page' : undefined}
+							onclick={handleNavClick}
+						>
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-note" /></svg> Notes Hub
+							{#if studyStore.noteCount > 0}
+								<span class="cr-trailing">{studyStore.noteCount}</span>
+							{/if}
 						</a>
 					</nav>
 
@@ -621,28 +637,6 @@
 						</a>
 					</nav>
 
-					<div class="cr-side-mini">
-						<div class="cr-side-mini-title">
-							<strong>Overall progress</strong>
-							<span>{pct(roadmapStore.sidebarDone, uniqueAllQuestions.length)}%</span>
-						</div>
-						<div class="cr-progress">
-							<span style="width:{pct(roadmapStore.sidebarDone, uniqueAllQuestions.length)}%"></span>
-						</div>
-						<div class="cr-side-caption">
-							{roadmapStore.sidebarDone} of {uniqueAllQuestions.length} unique exercises completed · {studyStore.noteCount}
-							notes
-						</div>
-						<a href="/dashboard" class="cr-side-link" onclick={handleNavClick}>
-							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-dashboard" /></svg>
-							Open Progress Dashboard →
-						</a>
-						<button type="button" class="cr-side-link" onclick={resetAllProgress}>
-							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-reset" /></svg> Reset completed
-							items
-						</button>
-					</div>
-
 					<div class="cr-side-foot">
 						<button
 							type="button"
@@ -670,95 +664,120 @@
 		</div>
 	</aside>
 
+	<div class="cr-sidebar-toggle-rail">
+		<button
+			class="cr-icon-btn cr-menu cr-menu--rail"
+			type="button"
+			aria-label={roadmapStore.desktopSidebarCollapsed ? 'Show sidebar' : 'Hide sidebar'}
+			aria-expanded={!roadmapStore.desktopSidebarCollapsed}
+			aria-controls="cr-sidebar"
+			title={roadmapStore.desktopSidebarCollapsed ? 'Show sidebar' : 'Hide sidebar'}
+			onclick={toggleSidebar}
+		>
+			<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-sidebar" /></svg>
+		</button>
+	</div>
+
 	<main class="cr-main" bind:this={mainEl}>
 		<header class="cr-toolbar">
 			<div class="cr-toolbar-left">
 				<button
 					bind:this={menuBtnEl}
-					class="cr-icon-btn cr-menu"
+					class="cr-icon-btn cr-menu cr-menu--toolbar"
 					type="button"
-					aria-label={isMobile
-						? drawerActive
-							? 'Hide sidebar'
-							: 'Show sidebar'
-						: roadmapStore.desktopSidebarCollapsed
-							? 'Show sidebar'
-							: 'Hide sidebar'}
-					aria-expanded={isMobile ? drawerActive : !roadmapStore.desktopSidebarCollapsed}
+					aria-label={drawerActive ? 'Hide sidebar' : 'Show sidebar'}
+					aria-expanded={drawerActive}
 					aria-controls="cr-sidebar"
 					onclick={toggleSidebar}
 				>
 					<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-sidebar" /></svg>
 				</button>
+				{#if roadmapStore.desktopSidebarCollapsed && !isMobile}
+					<a href="/" class="cr-toolbar-brand" onclick={handleNavClick}>
+						<img src="/favicon.svg" alt="" width="22" height="22" aria-hidden="true" />
+						<span>Prepin</span>
+					</a>
+				{/if}
 				{#if breadcrumb}
 					{@render breadcrumb()}
 				{/if}
 			</div>
-			<div class="cr-toolbar-right">
+
+			<nav class="cr-toolbar-nav" aria-label="Primary sections">
 				<button
 					type="button"
-					class="cr-btn cr-btn--sm cr-btn--review"
+					class="cr-nav-pill cr-nav-pill--focus"
+					class:is-running={focusStore.isActive}
+					class:has-session={focusStore.hasActiveOrPausedWork}
+					onclick={() => focusStore.toggleDockExpanded()}
+					aria-label={focusStore.hasActiveOrPausedWork
+						? `Focus Timer — ${focusStore.formattedRemaining} on ${focusStore.activeContext?.taskLabel ?? 'session'}`
+						: 'Open Pomodoro.in Focus Timer'}
+					title={focusStore.hasActiveOrPausedWork
+						? `${focusStore.activeContext?.topicLabel ?? 'Focus'}: ${focusStore.activeContext?.taskLabel ?? ''}`
+						: 'Open Pomodoro.in Focus Timer'}
+				>
+					<svg class="cr-ico cr-ico--sm cr-ico--focus" aria-hidden="true"><use href="#cr-i-timer" /></svg>
+					{#if focusStore.hasActiveOrPausedWork}
+						<span class="cr-focus-time">{focusStore.formattedRemaining}</span>
+					{:else}
+						<span>Focus</span>
+					{/if}
+				</button>
+				<button
+					type="button"
+					class="cr-nav-pill"
 					onclick={() => openReviewDialog('review')}
 					aria-label={`Daily Review (${studyStore.dueCount} due)`}
 					title="Open Daily Review flashcards"
 				>
-					<svg class="cr-ico cr-ico--sm cr-ico--review" aria-hidden="true"><use href="#cr-i-cards" /></svg>
-					<span class="cr-btn-label">Daily Review</span>
-					<span class="cr-btn-count">{studyStore.dueCount}</span>
+					<svg class="cr-ico cr-ico--sm cr-nav-pill-ico" aria-hidden="true"><use href="#cr-i-cards" /></svg>
+					<span>Daily Review</span>
+					{#if studyStore.dueCount > 0}
+						<span class="cr-nav-pill-count">{studyStore.dueCount}</span>
+					{/if}
 				</button>
 				<a
+					href="/notes"
+					class="cr-nav-pill"
+					aria-current={activePath === '/notes' ? 'page' : undefined}
+					onclick={handleNavClick}
+					aria-label={`Notes Hub (${studyStore.noteCount} saved)`}
+					title="Open Notes Hub — view and edit all notes"
+				>
+					<svg class="cr-ico cr-ico--sm cr-nav-pill-ico" aria-hidden="true"><use href="#cr-i-note" /></svg>
+					<span>Notes</span>
+					{#if studyStore.noteCount > 0}
+						<span class="cr-nav-pill-count">{studyStore.noteCount}</span>
+					{/if}
+				</a>
+				<a
 					href="/dashboard"
-					class="cr-btn cr-btn--sm cr-btn--dashboard"
+					class="cr-nav-pill"
 					aria-current={activePath === '/dashboard' ? 'page' : undefined}
 					onclick={handleNavClick}
 				>
-					<svg class="cr-ico cr-ico--sm cr-ico--dashboard" aria-hidden="true"><use href="#cr-i-dashboard" /></svg>
-					<span class="cr-btn-label">Dashboard</span>
+					<span>Dashboard</span>
 				</a>
-				<button
-					type="button"
-					class="cr-btn cr-btn--sm cr-btn--cloud"
-					onclick={openSyncDialog}
-					aria-label={syncStore.user
-						? `Cloud Backup — signed in as ${syncStore.user.name || syncStore.user.login}`
-						: 'Cloud Backup'}
-					title={syncStore.user
-						? `Cloud Backup · Signed in as ${syncStore.user.name || syncStore.user.login}`
-						: 'Cloud Backup'}
+				<a
+					href="/questions"
+					class="cr-nav-pill cr-nav-pill--secondary"
+					aria-current={activePath === '/questions' ? 'page' : undefined}
+					onclick={handleNavClick}
 				>
-					<svg
-						class="cr-ico cr-ico--sm cr-ico--cloud"
-						viewBox="0 0 24 24"
-						fill="none"
-						aria-hidden="true"
-					>
-						<path
-							d="M17.5 19H8.75a6.25 6.25 0 1 1 5.95-8.17A4.25 4.25 0 1 1 17.5 19Z"
-							fill="currentColor"
-							fill-opacity="0.2"
-							stroke="currentColor"
-							stroke-width="1.85"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-						/>
-						<path
-							d="M12 15.25v-4.5m0 0-1.9 1.9M12 10.75l1.9 1.9"
-							stroke="currentColor"
-							stroke-width="1.8"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-						/>
-					</svg>
-					<span class="cr-btn-label">Cloud Backup</span>
-					{#if syncStore.user}
-						<span
-							class="cr-cloud-dot"
-							class:is-syncing={syncStore.syncing}
-							aria-hidden="true"
-						></span>
-					{/if}
-				</button>
-				<div class="cr-toolbar-divider" aria-hidden="true"></div>
+					<span>Questions</span>
+				</a>
+				<a
+					href="/patterns"
+					class="cr-nav-pill cr-nav-pill--secondary"
+					aria-current={activePath.startsWith('/patterns') ? 'page' : undefined}
+					onclick={handleNavClick}
+				>
+					<span>Patterns</span>
+				</a>
+			</nav>
+
+			<div class="cr-toolbar-right">
 				<div class="cr-theme-toggle" role="group" aria-label="Theme">
 					<button
 						type="button"
@@ -785,6 +804,69 @@
 						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-monitor" /></svg>
 					</button>
 				</div>
+				<button
+					type="button"
+					class={syncStore.user
+						? 'cr-btn cr-btn--sm cr-btn--cloud-avatar'
+						: 'cr-btn cr-btn--sm cr-btn--cloud'}
+					onclick={openSyncDialog}
+					aria-label={syncStore.user
+						? `Cloud Sync — signed in as ${syncStore.user.name || syncStore.user.login}${syncStore.syncing ? ' (syncing)' : ' (synced)'}`
+						: 'Cloud Backup'}
+					title={syncStore.user
+						? `Cloud Sync · Signed in as ${syncStore.user.name || syncStore.user.login}`
+						: 'Cloud Backup'}
+				>
+					{#if syncStore.user}
+						<span class="cr-avatar-wrap">
+							{#if syncStore.user.avatar_url && !avatarFailed}
+								<img
+									src={syncStore.user.avatar_url}
+									alt=""
+									width="26"
+									height="26"
+									class="cr-toolbar-avatar"
+									referrerpolicy="no-referrer"
+									onerror={() => (avatarFailed = true)}
+								/>
+							{:else}
+								<span class="cr-toolbar-avatar cr-toolbar-avatar--initial" aria-hidden="true">
+									{avatarInitial(syncStore.user.login, syncStore.user.name)}
+								</span>
+							{/if}
+							<span
+								class="cr-cloud-dot cr-cloud-dot--avatar"
+								class:is-syncing={syncStore.syncing}
+								aria-hidden="true"
+							></span>
+						</span>
+					{:else}
+						<svg
+							class="cr-ico cr-ico--sm cr-ico--cloud"
+							viewBox="0 0 24 24"
+							fill="none"
+							aria-hidden="true"
+						>
+							<path
+								d="M17.5 19H8.75a6.25 6.25 0 1 1 5.95-8.17A4.25 4.25 0 1 1 17.5 19Z"
+								fill="currentColor"
+								fill-opacity="0.2"
+								stroke="currentColor"
+								stroke-width="1.85"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+							/>
+							<path
+								d="M12 15.25v-4.5m0 0-1.9 1.9M12 10.75l1.9 1.9"
+								stroke="currentColor"
+								stroke-width="1.8"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+							/>
+						</svg>
+						<span class="cr-btn-label">Cloud Backup</span>
+					{/if}
+				</button>
 			</div>
 		</header>
 
@@ -832,6 +914,7 @@
 					>
 					<nav class="cr-bottom-links" aria-label="Footer">
 						<a href="/dashboard">Dashboard</a>
+						<a href="/notes">Notes Hub</a>
 						<a href="/questions">All Questions</a>
 						<a href="/patterns">DSA Patterns</a>
 						<a href="/data-structures">Data Structures</a>
@@ -855,15 +938,6 @@
 
 	{@render overlay?.()}
 
-	{#if notesDrawerMounted}
-		<NotesDrawer
-			open={notesDrawerOpen}
-			target={notesDrawerTarget}
-			{activePath}
-			onClose={() => (notesDrawerOpen = false)}
-		/>
-	{/if}
-
 	<div class="cr-toast" data-visible={roadmapStore.toastVisible} role="status" aria-live="polite">
 		{roadmapStore.toastMsg}
 	</div>
@@ -876,7 +950,19 @@
 		{starterCandidates}
 		initialTab={reviewTab}
 		focusCardKey={reviewFocusKey}
+		notesOpen={notesDrawerOpen}
+		onOpenNotes={openNotesDrawer}
 		onReviewed={(key) => roadmapStore.recordActivity(key, true)}
+	/>
+{/if}
+
+{#if notesDrawerMounted}
+	<NotesDrawer
+		open={notesDrawerOpen}
+		target={notesDrawerTarget}
+		{activePath}
+		onClose={() => (notesDrawerOpen = false)}
+		onSelectTarget={(next) => (notesDrawerTarget = next)}
 	/>
 {/if}
 

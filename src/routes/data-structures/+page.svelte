@@ -1,6 +1,8 @@
 <script lang="ts">
 	import AppShell from '$lib/components/AppShell.svelte';
+	import SectionInfoTip from '$lib/components/SectionInfoTip.svelte';
 	import SeoHead from '$lib/components/SeoHead.svelte';
+	import StarRating from '$lib/components/StarRating.svelte';
 	import { DATA_STRUCTURE_ENTRIES } from '$lib/seo/catalog';
 	import { buildTaxonomyIndexJsonLd } from '$lib/seo/head';
 
@@ -47,13 +49,15 @@
 	{#snippet children()}
 		<div class="cr-intro">
 			<div class="cr-heading-row">
-				<h1 class="cr-h1" id="cr-title" tabindex="-1">DSA Data Structures</h1>
+				<div class="cr-title-group">
+					<h1 class="cr-h1" id="cr-title" tabindex="-1">DSA Data Structures</h1>
+					<SectionInfoTip
+						text="Drill problems organized by underlying data structure—from Arrays and Hash Tables to Trees, Heaps, Graphs, Tries, and Segment Trees."
+						label="About DSA Data Structures"
+					/>
+				</div>
 				<a class="cr-btn cr-btn--primary" href="/patterns">Browse Algorithm Patterns</a>
 			</div>
-			<p class="cr-intro-copy">
-				Drill problems organized by underlying data structure—from Arrays and Hash Tables to
-				Trees, Heaps, Graphs, Tries, and Segment Trees.
-			</p>
 		</div>
 
 		<div class="cr-hub-grid">
@@ -68,7 +72,7 @@
 						<span class="cr-tag cr-tag--xs cr-diff--medium">Med {ds.mediumCount}</span>
 						<span class="cr-tag cr-tag--xs cr-diff--hard">Hard {ds.hardCount}</span>
 						<span>·</span>
-						<span>Avg {ds.avgStars}★</span>
+						<StarRating rating={ds.avgStars} prefix="Avg" />
 					</div>
 				</a>
 			{/each}

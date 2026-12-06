@@ -4,7 +4,9 @@
 	import DonutChart from '$lib/components/DonutChart.svelte';
 	import ForecastAndDistributionCharts from '$lib/components/ForecastAndDistributionCharts.svelte';
 	import ProgressRing from '$lib/components/ProgressRing.svelte';
+	import SectionInfoTip from '$lib/components/SectionInfoTip.svelte';
 	import SeoHead from '$lib/components/SeoHead.svelte';
+	import StarRating from '$lib/components/StarRating.svelte';
 	import TimelineChart from '$lib/components/TimelineChart.svelte';
 	import { computeHeatmapTooltipCoords } from '$lib/utils/heatmapTooltip';
 	import {
@@ -18,7 +20,9 @@
 	} from '$lib/analytics/dashboard';
 	import { itemByProgressKey } from '$lib/data/interviewQuestions';
 	import { CURATED_PACKS, type StudyPack } from '$lib/srs/packs';
+	import { formatFocusDuration, POMODORO_DASHBOARD_URL } from '$lib/focus/protocol';
 	import { dashboardGoalsStore } from '$lib/stores/dashboardGoals.svelte';
+	import { focusStore } from '$lib/stores/focus.svelte';
 	import { roadmapStore } from '$lib/stores/roadmap.svelte';
 	import { studyStore } from '$lib/stores/study.svelte';
 	import '$lib/styles/dashboard.css';
@@ -146,6 +150,14 @@
 		draftExercises = dashboardGoalsStore.goals.dailyExercises;
 		draftReviews = dashboardGoalsStore.goals.dailyReviews;
 		draftTargetDate = dashboardGoalsStore.goals.targetDate;
+		try {
+			const tab = new URLSearchParams(window.location.search).get('tab');
+			if (tab === 'notes' || tab === 'weak' || tab === 'next') {
+				focusTab = tab;
+			}
+		} catch {
+			// Ignore URL parsing issues
+		}
 
 		if (hmScrollEl) hmScrollEl.scrollLeft = hmScrollEl.scrollWidth;
 
@@ -272,17 +284,17 @@
 		</nav>
 	{/snippet}
 
-	{#snippet children({ openReviewDialog })}
+	{#snippet children({ openReviewDialog, openNotesDrawer })}
 		<div class="cr-dash">
 			<!-- 1. HERO & GOALS -->
 			<section class="cr-dash-section" aria-labelledby="cr-title">
 				<div class="cr-heading-row">
-					<div>
+					<div class="cr-title-group">
 						<h1 class="cr-h1" id="cr-title" tabindex="-1">Progress Dashboard</h1>
-						<p class="cr-intro-copy">
-							Unified command center across {snapshot.overall.total} unique questions, DSA
-							patterns, Concept Queue, FSRS spaced repetition, and personal notes.
-						</p>
+						<SectionInfoTip
+							text={`Unified command center across ${snapshot.overall.total} unique questions, DSA patterns, Concept Queue, FSRS spaced repetition, and personal notes.`}
+							label="About Progress Dashboard"
+						/>
 					</div>
 					<div class="cr-dash-actions">
 						<button
@@ -302,6 +314,20 @@
 							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-target" /></svg>
 							{goalsOpen ? 'Close Goals' : 'Edit Goals'}
 						</button>
+						<a
+							href={POMODORO_DASHBOARD_URL}
+							target="_blank"
+							rel="noopener noreferrer"
+							class="cr-btn"
+							title="Open Pomodoro.in for deep focus analytics, peak hours, and coach insights"
+						>
+							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-timer" /></svg>
+							{#if focusStore.totalFocusMs > 0}
+								Focus ({formatFocusDuration(focusStore.totalFocusMs)}) ↗
+							{:else}
+								Pomodoro.in Analytics ↗
+							{/if}
+						</a>
 					</div>
 				</div>
 
@@ -956,7 +982,7 @@
 									<span class="cr-tag cr-tag--xs cr-diff--medium">M {tax.mediumDone}/{tax.mediumTotal}</span>
 									<span class="cr-tag cr-tag--xs cr-diff--hard">H {tax.hardDone}/{tax.hardTotal}</span>
 								</span>
-								<span>{tax.avgStars}★</span>
+								<StarRating rating={tax.avgStars} />
 							</div>
 						</a>
 					{/each}
@@ -1236,7 +1262,26 @@
 											</div>
 										</div>
 									</div>
-									<a class="cr-note-btn cr-detail-link" href={note.path}>Open →</a>
+									<div style="display:inline-flex;align-items:center;gap:6px;flex-shrink:0;">
+										<button
+											type="button"
+											class="cr-note-btn cr-note-btn--filled"
+											onclick={() =>
+												openNotesDrawer({
+													noteKey: note.key,
+													scope: note.scope,
+													page: note.scope === 'module' ? 'interview-questions' : note.key.startsWith('page:') ? 'custom-notes' : 'interview-questions',
+													title: note.title,
+													href: note.path !== '/' ? note.path : undefined,
+													subtitle: note.scope === 'module' ? 'Cheat Sheet' : undefined
+												})}
+										>
+											Edit
+										</button>
+										{#if note.path !== '/'}
+											<a class="cr-note-btn cr-detail-link" href={note.path}>Open →</a>
+										{/if}
+									</div>
 								</div>
 							{/each}
 						</div>

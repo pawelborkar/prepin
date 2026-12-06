@@ -79,7 +79,7 @@
 						const area = c.chartArea;
 						if (!area) return theme.accentSoft;
 						const grad = c.ctx.createLinearGradient(0, area.top, 0, area.bottom);
-						grad.addColorStop(0, theme.isDark ? 'rgba(59, 130, 246, 0.34)' : 'rgba(37, 99, 235, 0.22)');
+						grad.addColorStop(0, theme.isDark ? 'rgba(47, 129, 247, 0.34)' : 'rgba(37, 99, 235, 0.22)');
 						grad.addColorStop(1, 'rgba(59, 130, 246, 0.01)');
 						return grad;
 					},

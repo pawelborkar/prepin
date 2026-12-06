@@ -4,6 +4,7 @@
 	import AppShell from '$lib/components/AppShell.svelte';
 	import EnrollButton from '$lib/components/EnrollButton.svelte';
 	import NoteEditor from '$lib/components/NoteEditor.svelte';
+	import SectionInfoTip from '$lib/components/SectionInfoTip.svelte';
 	import SeoHead from '$lib/components/SeoHead.svelte';
 	import { computeHeatmapTooltipCoords } from '$lib/utils/heatmapTooltip';
 	import {
@@ -26,6 +27,8 @@
 	} from '$lib/seo/catalog';
 	import { buildCategoryJsonLd } from '$lib/seo/head';
 	import { getNoteSnippet } from '$lib/markdown/render';
+	import { formatFocusDuration, trackGroupForCategory } from '$lib/focus/protocol';
+	import { focusStore } from '$lib/stores/focus.svelte';
 	import { QUEUE_KEY, localDateKey, roadmapStore, storage } from '$lib/stores/roadmap.svelte';
 	import { gamificationStore } from '$lib/stores/gamification.svelte';
 	import { studyStore } from '$lib/stores/study.svelte';
@@ -705,14 +708,16 @@
 	{#snippet children({ openReviewDialog, openAccountabilityDialog, openNotesDrawer, activeNoteKey })}
 		<div class="cr-intro">
 			<div class="cr-heading-row">
-				<h1 class="cr-h1" id="cr-title" tabindex="-1">{routeMeta.h1}</h1>
+				<div class="cr-title-group">
+					<h1 class="cr-h1" id="cr-title" tabindex="-1">{routeMeta.h1}</h1>
+					<SectionInfoTip text={routeMeta.intro} label={`About ${routeMeta.navLabel}`} />
+				</div>
 				{#if !inQueue}
 					<button type="button" class="cr-btn cr-btn--primary" onclick={practiceNext}>
 						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-arrow" /></svg> Practice next
 					</button>
 				{/if}
 			</div>
-			<p class="cr-intro-copy">{routeMeta.intro}</p>
 		</div>
 
 		{#if studyStore.dueCount > 0 && !dueBannerDismissed}
@@ -1224,6 +1229,9 @@
 											? getNoteSnippet(studyStore.getNote(itemNoteKey)?.markdown ?? '')
 											: ''}
 										{@const qHref = `/questions/${questionSlug(item)}`}
+										{@const qFocusMs = focusStore.getQuestionFocusMs(item.pKey)}
+										{@const qTaskId = `${item.pKey}:solve`}
+										{@const qFocusing = focusStore.isContextActive(qTaskId)}
 
 										<div class="cr-question" id={`cr-q-${item.id}`} data-open={isOpen}>
 											<div class="cr-question-row">
@@ -1254,11 +1262,27 @@
 												{/if}
 
 												{#if isDsa}
-													<a class="cr-question-main cr-question-link" href={qHref}>
+													<div class="cr-question-main cr-question-link">
 														<span class="cr-q-head">
-															<span class="cr-q-title" class:cr-completed={completed}
-																>{item.title}</span
-															>
+															<span class="cr-q-title-row">
+																<a class="cr-q-title" class:cr-completed={completed} href={qHref}
+																	>{item.title}</a
+																>
+																{#if item.ref}
+																	<a
+																		class="cr-q-ext-link"
+																		href={item.ref}
+																		target="_blank"
+																		rel="noopener noreferrer"
+																		title={`Solve ${item.title} on LeetCode`}
+																		aria-label={`Solve ${item.title} on LeetCode`}
+																	>
+																		<svg class="cr-ico cr-ico--xs" aria-hidden="true"
+																			><use href="#cr-i-external" /></svg
+																		>
+																	</a>
+																{/if}
+															</span>
 															{#if (item.tech?.length || 0) + (item.ds?.length || 0) > 0}
 																<span class="cr-q-sub">
 																	{[...(item.tech || []), ...(item.ds || [])].join(' · ')}
@@ -1274,6 +1298,11 @@
 															<span class={`cr-tag ${diffClass(item.difficulty)}`}
 																>{item.difficulty}</span
 															>
+															{#if qFocusMs > 0}
+																<span class="cr-tag cr-tag--focus" title="Focus time spent on this question">
+																	⏱ {formatFocusDuration(qFocusMs)}
+																</span>
+															{/if}
 															{#if item.stars}
 																<span
 																	class="cr-stars"
@@ -1284,34 +1313,44 @@
 																</span>
 															{/if}
 														</span>
-													</a>
+													</div>
 													<div class="cr-row-actions">
-														{#if item.ref}
-															<a
-																class="cr-note-btn cr-detail-link"
-																href={item.ref}
-																target="_blank"
-																rel="noopener noreferrer"
-																title={`Solve ${item.title} on LeetCode`}
-															>
-																LC ↗
-															</a>
-														{/if}
-														<EnrollButton
-															seed={questionToCardSeed(item)}
-															onOpenReview={(k) => openReviewDialog('review', k)}
-															onToggled={(added) =>
-																roadmapStore.showToast(
-																	added ? 'Added to Daily Review' : 'Removed from Daily Review'
-																)}
-														/>
 														<button
 															type="button"
 															class="cr-note-btn"
+															class:cr-note-btn--focus={qFocusing}
+															aria-pressed={qFocusing}
+															title={qFocusing
+																? `Focusing on ${item.title}`
+																: `Start Pomodoro focus timer on ${item.title}`}
+															onclick={() =>
+																focusStore.requestFocus({
+																	source: 'prepin',
+																	trackGroup: trackGroupForCategory(item.category),
+																	topicId: item.category,
+																	topicLabel: routeMeta.navLabel,
+																	questionKey: item.pKey,
+																	questionTitle: item.title,
+																	taskId: qTaskId,
+																	taskKind: 'solve',
+																	taskLabel: item.title
+																})}
+														>
+															<svg class="cr-ico cr-ico--xs" aria-hidden="true"
+																><use href="#cr-i-timer" /></svg
+															>
+															<span>{qFocusing ? focusStore.formattedRemaining : 'Focus'}</span>
+														</button>
+														<button
+															type="button"
+															class="cr-note-btn cr-note-btn--icon"
 															class:cr-note-btn--filled={hasNote}
 															aria-pressed={activeNoteKey === itemNoteKey}
 															title={noteSnippet
 																? `Note: ${noteSnippet}`
+																: `Add personal note for ${item.title}`}
+															aria-label={hasNote
+																? `Edit personal note for ${item.title}`
 																: `Add personal note for ${item.title}`}
 															onclick={() =>
 																openNotesDrawer({
@@ -1326,8 +1365,15 @@
 															<svg class="cr-ico cr-ico--xs" aria-hidden="true"
 																><use href="#cr-i-note" /></svg
 															>
-															<span>{hasNote ? 'Note •' : 'Note'}</span>
 														</button>
+														<EnrollButton
+															seed={questionToCardSeed(item)}
+															onOpenReview={(k) => openReviewDialog('review', k)}
+															onToggled={(added) =>
+																roadmapStore.showToast(
+																	added ? 'Added to Daily Review' : 'Removed from Daily Review'
+																)}
+														/>
 														<button
 															type="button"
 															class="cr-note-btn"
@@ -1355,6 +1401,11 @@
 															<span class={`cr-tag ${diffClass(item.difficulty)}`}
 																>{item.difficulty}</span
 															>
+															{#if qFocusMs > 0}
+																<span class="cr-tag cr-tag--focus" title="Focus time spent on this question">
+																	⏱ {formatFocusDuration(qFocusMs)}
+																</span>
+															{/if}
 														</span>
 														<span class="cr-q-chevron">
 															<svg class="cr-ico cr-ico--sm" aria-hidden="true"
@@ -1378,6 +1429,32 @@
 																	added ? 'Added to Daily Review' : 'Removed from Daily Review'
 																)}
 														/>
+														<button
+															type="button"
+															class="cr-note-btn"
+															class:cr-note-btn--focus={qFocusing}
+															aria-pressed={qFocusing}
+															title={qFocusing
+																? `Focusing on ${item.title}`
+																: `Start Pomodoro focus timer on ${item.title}`}
+															onclick={() =>
+																focusStore.requestFocus({
+																	source: 'prepin',
+																	trackGroup: trackGroupForCategory(item.category),
+																	topicId: item.category,
+																	topicLabel: routeMeta.navLabel,
+																	questionKey: item.pKey,
+																	questionTitle: item.title,
+																	taskId: qTaskId,
+																	taskKind: 'solve',
+																	taskLabel: item.title
+																})}
+														>
+															<svg class="cr-ico cr-ico--xs" aria-hidden="true"
+																><use href="#cr-i-timer" /></svg
+															>
+															<span>{qFocusing ? focusStore.formattedRemaining : 'Focus'}</span>
+														</button>
 														<button
 															type="button"
 															class="cr-note-btn"
@@ -1607,7 +1684,7 @@
 																			subtitle: mod.name
 																		})}
 																>
-																	Side panel →
+																	Open drawer
 																</button>
 															</div>
 														</div>

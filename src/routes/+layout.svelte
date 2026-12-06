@@ -2,8 +2,10 @@
 	import { onMount, type Snippet } from 'svelte';
 	import { beforeNavigate } from '$app/navigation';
 	import { updated } from '$app/state';
-	import 'highlight.js/styles/base16/dracula.css';
+	import 'highlight.js/styles/github-dark.css';
 	import '$lib/styles/shared-tools.css';
+	import FocusTimerDock from '$lib/components/FocusTimerDock.svelte';
+	import { focusStore } from '$lib/stores/focus.svelte';
 	import { syncStore } from '$lib/stores/sync.svelte';
 
 	let { children }: { children: Snippet } = $props();
@@ -15,6 +17,7 @@
 	});
 
 	onMount(() => {
+		focusStore.init();
 		void syncStore.init();
 
 		const onVisibility = () => {
@@ -47,6 +50,7 @@
 		window.addEventListener('pagehide', onPageHide);
 
 		return () => {
+			focusStore.destroy();
 			window.clearInterval(pollTimer);
 			document.removeEventListener('visibilitychange', onVisibility);
 			window.removeEventListener('focus', onFocus);
@@ -57,6 +61,8 @@
 </script>
 
 {@render children()}
+
+<FocusTimerDock />
 
 {#if syncStore.toastMessage}
 	<div
@@ -84,11 +90,11 @@
 		max-width: min(26rem, calc(100vw - 2rem));
 		padding: 0.65rem 0.9rem;
 		border-radius: 12px;
-		border: 1px solid rgba(147, 197, 253, 0.45);
-		background: #12151f;
-		color: #e2e8f0;
+		border: 1px solid rgba(88, 166, 255, 0.45);
+		background: #161b22;
+		color: #e6edf3;
 		font-size: 0.84rem;
-		box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+		box-shadow: 0 14px 36px rgba(1, 4, 9, 0.6);
 	}
 
 	.os-sync-toast--error {

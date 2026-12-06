@@ -87,7 +87,20 @@ export function renderNotePreview(source: string, language: string = 'markdown')
 /**
  * Toggle or insert indentation / markdown formatting inside a <textarea>.
  */
-export type MarkdownFormatAction = 'bold' | 'code' | 'codeblock' | 'list' | 'checklist' | 'link';
+export type MarkdownFormatAction =
+	| 'heading'
+	| 'bold'
+	| 'italic'
+	| 'strike'
+	| 'code'
+	| 'codeblock'
+	| 'list'
+	| 'ordered-list'
+	| 'checklist'
+	| 'quote'
+	| 'link'
+	| 'table'
+	| 'hr';
 
 export interface NoteTemplate {
 	id: string;
@@ -153,6 +166,10 @@ export function countNoteWords(markdown: string): number {
 	return trimmed.split(/\s+/).length;
 }
 
+export function estimateNoteReadMinutes(wordCount: number): number {
+	return Math.max(1, Math.ceil(wordCount / 200));
+}
+
 export function formatRelativeNoteTime(updatedAt: number, now = Date.now()): string {
 	const diffSec = Math.max(0, Math.floor((now - updatedAt) / 1000));
 	if (diffSec < 45) return 'just now';
@@ -165,6 +182,13 @@ export function formatRelativeNoteTime(updatedAt: number, now = Date.now()): str
 	return new Date(updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
+const INLINE_WRAPPERS: Partial<Record<MarkdownFormatAction, { delim: string; placeholder: string }>> = {
+	bold: { delim: '**', placeholder: 'text' },
+	italic: { delim: '*', placeholder: 'text' },
+	strike: { delim: '~~', placeholder: 'text' },
+	code: { delim: '`', placeholder: 'code' }
+};
+
 export function computeMarkdownFormatEdit(
 	val: string,
 	start: number,
@@ -173,16 +197,12 @@ export function computeMarkdownFormatEdit(
 ): { next: string; selectionStart: number; selectionEnd: number } {
 	const selected = val.slice(start, end);
 
-	if (action === 'bold') {
-		const inner = selected || 'text';
-		const next = `${val.slice(0, start)}**${inner}**${val.slice(end)}`;
-		return { next, selectionStart: start + 2, selectionEnd: start + 2 + inner.length };
-	}
-
-	if (action === 'code') {
-		const inner = selected || 'code';
-		const next = `${val.slice(0, start)}\`${inner}\`${val.slice(end)}`;
-		return { next, selectionStart: start + 1, selectionEnd: start + 1 + inner.length };
+	const inline = INLINE_WRAPPERS[action];
+	if (inline) {
+		const inner = selected || inline.placeholder;
+		const next = `${val.slice(0, start)}${inline.delim}${inner}${inline.delim}${val.slice(end)}`;
+		const offset = inline.delim.length;
+		return { next, selectionStart: start + offset, selectionEnd: start + offset + inner.length };
 	}
 
 	if (action === 'link') {
@@ -207,34 +227,82 @@ export function computeMarkdownFormatEdit(
 		return { next, selectionStart: bodyStart, selectionEnd: bodyStart + body.length };
 	}
 
-	// Line-prefix actions: 'list' | 'checklist'
+	if (action === 'table') {
+		const needsLeadingNl = start > 0 && val[start - 1] !== '\n';
+		const needsTrailingNl = end < val.length && val[end] !== '\n';
+		const lead = needsLeadingNl ? '\n\n' : start > 0 && val[start - 2] !== '\n' ? '\n' : '';
+		const trail = needsTrailingNl ? '\n' : '';
+		const tpl = '| Column 1 | Column 2 |\n| --- | --- |\n|  |  |';
+		const next = `${val.slice(0, start)}${lead}${tpl}${trail}${val.slice(end)}`;
+		const firstCellStart = start + lead.length + 2;
+		return { next, selectionStart: firstCellStart, selectionEnd: firstCellStart + 'Column 1'.length };
+	}
+
+	if (action === 'hr') {
+		const needsLeadingNl = start > 0 && val[start - 1] !== '\n';
+		const lead = needsLeadingNl ? '\n\n' : start > 0 ? '\n' : '';
+		const insert = `${lead}---\n\n`;
+		const next = `${val.slice(0, start)}${insert}${val.slice(end)}`;
+		const caret = start + insert.length;
+		return { next, selectionStart: caret, selectionEnd: caret };
+	}
+
+	// Line-prefix actions: 'heading' | 'quote' | 'list' | 'ordered-list' | 'checklist'
 	const lineStart = val.lastIndexOf('\n', Math.max(0, start - 1)) + 1;
 	const rawLineEnd = val.indexOf('\n', end);
 	const lineEnd = rawLineEnd === -1 ? val.length : rawLineEnd;
 	const block = val.slice(lineStart, lineEnd);
 	const lines = block.split('\n');
-	const prefix = action === 'checklist' ? '- [ ] ' : '- ';
+
 	const checkRe = /^(\s*)- \[[ xX]\] /;
 	const listRe = /^(\s*)[-*+] /;
+	const orderedRe = /^(\s*)\d+\. /;
+	const headingRe = /^(\s*)#{1,6} /;
+	const quoteRe = /^(\s*)> /;
 
-	const allHaveTarget =
-		action === 'checklist'
-			? lines.every((l) => checkRe.test(l))
-			: lines.every((l) => listRe.test(l) && !checkRe.test(l));
+	let transformed: string[];
 
-	const transformed = lines.map((line) => {
-		if (allHaveTarget) {
-			return action === 'checklist' ? line.replace(checkRe, '$1') : line.replace(listRe, '$1');
-		}
-		if (action === 'checklist') {
-			if (checkRe.test(line)) return line;
-			if (listRe.test(line)) return line.replace(listRe, '$1- [ ] ');
+	if (action === 'heading') {
+		const allHeadings = lines.every((l) => headingRe.test(l));
+		transformed = lines.map((line) =>
+			allHeadings ? line.replace(headingRe, '$1') : `## ${line.replace(headingRe, '$1')}`
+		);
+	} else if (action === 'quote') {
+		const allQuotes = lines.every((l) => quoteRe.test(l));
+		transformed = lines.map((line) =>
+			allQuotes ? line.replace(quoteRe, '$1') : `> ${line}`
+		);
+	} else if (action === 'ordered-list') {
+		const allOrdered = lines.every((l) => orderedRe.test(l));
+		transformed = lines.map((line, idx) => {
+			if (allOrdered) return line.replace(orderedRe, '$1');
+			if (checkRe.test(line)) return line.replace(checkRe, `$1${idx + 1}. `);
+			if (listRe.test(line)) return line.replace(listRe, `$1${idx + 1}. `);
+			return `${idx + 1}. ${line}`;
+		});
+	} else {
+		const prefix = action === 'checklist' ? '- [ ] ' : '- ';
+		const allHaveTarget =
+			action === 'checklist'
+				? lines.every((l) => checkRe.test(l))
+				: lines.every((l) => listRe.test(l) && !checkRe.test(l));
+
+		transformed = lines.map((line) => {
+			if (allHaveTarget) {
+				return action === 'checklist' ? line.replace(checkRe, '$1') : line.replace(listRe, '$1');
+			}
+			if (action === 'checklist') {
+				if (checkRe.test(line)) return line;
+				if (orderedRe.test(line)) return line.replace(orderedRe, '$1- [ ] ');
+				if (listRe.test(line)) return line.replace(listRe, '$1- [ ] ');
+				return `${prefix}${line}`;
+			}
+			if (checkRe.test(line)) return line.replace(checkRe, '$1- ');
+			if (orderedRe.test(line)) return line.replace(orderedRe, '$1- ');
+			if (listRe.test(line)) return line;
 			return `${prefix}${line}`;
-		}
-		if (checkRe.test(line)) return line.replace(checkRe, '$1- ');
-		if (listRe.test(line)) return line;
-		return `${prefix}${line}`;
-	});
+		});
+	}
 
 	const replaced = transformed.join('\n');
 	const next = `${val.slice(0, lineStart)}${replaced}${val.slice(lineEnd)}`;
@@ -303,6 +371,9 @@ export function handleMarkdownTextareaKeydown(
 	if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'b') {
 		event.preventDefault();
 		applyMarkdownFormat(target, 'bold', getValue, setValue);
+	} else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'i') {
+		event.preventDefault();
+		applyMarkdownFormat(target, 'italic', getValue, setValue);
 	} else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'e') {
 		event.preventDefault();
 		applyMarkdownFormat(target, 'code', getValue, setValue);
