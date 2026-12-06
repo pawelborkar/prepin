@@ -701,31 +701,84 @@
 				>
 					<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-sidebar" /></svg>
 				</button>
+				{#if roadmapStore.desktopSidebarCollapsed && !isMobile}
+					<a href="/" class="cr-toolbar-brand" onclick={handleNavClick}>
+						<img src="/favicon.svg" alt="" width="22" height="22" aria-hidden="true" />
+						<span>Prepin</span>
+					</a>
+				{/if}
 				{#if breadcrumb}
 					{@render breadcrumb()}
 				{/if}
 			</div>
-			<div class="cr-toolbar-right">
+
+			<nav class="cr-toolbar-nav" aria-label="Primary sections">
 				<button
 					type="button"
-					class="cr-btn cr-btn--sm cr-btn--review"
+					class="cr-nav-pill"
 					onclick={() => openReviewDialog('review')}
 					aria-label={`Daily Review (${studyStore.dueCount} due)`}
 					title="Open Daily Review flashcards"
 				>
-					<svg class="cr-ico cr-ico--sm cr-ico--review" aria-hidden="true"><use href="#cr-i-cards" /></svg>
-					<span class="cr-btn-label">Daily Review</span>
-					<span class="cr-btn-count">{studyStore.dueCount}</span>
+					<svg class="cr-ico cr-ico--sm cr-nav-pill-ico" aria-hidden="true"><use href="#cr-i-cards" /></svg>
+					<span>Daily Review</span>
+					{#if studyStore.dueCount > 0}
+						<span class="cr-nav-pill-count">{studyStore.dueCount}</span>
+					{/if}
 				</button>
 				<a
 					href="/dashboard"
-					class="cr-btn cr-btn--sm cr-btn--dashboard"
+					class="cr-nav-pill"
 					aria-current={activePath === '/dashboard' ? 'page' : undefined}
 					onclick={handleNavClick}
 				>
-					<svg class="cr-ico cr-ico--sm cr-ico--dashboard" aria-hidden="true"><use href="#cr-i-dashboard" /></svg>
-					<span class="cr-btn-label">Dashboard</span>
+					<span>Dashboard</span>
 				</a>
+				<a
+					href="/questions"
+					class="cr-nav-pill cr-nav-pill--secondary"
+					aria-current={activePath === '/questions' ? 'page' : undefined}
+					onclick={handleNavClick}
+				>
+					<span>Questions</span>
+				</a>
+				<a
+					href="/patterns"
+					class="cr-nav-pill cr-nav-pill--secondary"
+					aria-current={activePath.startsWith('/patterns') ? 'page' : undefined}
+					onclick={handleNavClick}
+				>
+					<span>Patterns</span>
+				</a>
+			</nav>
+
+			<div class="cr-toolbar-right">
+				<div class="cr-theme-toggle" role="group" aria-label="Theme">
+					<button
+						type="button"
+						aria-label="Light theme"
+						aria-pressed={roadmapStore.themePreference === 'light'}
+						onclick={() => roadmapStore.setTheme('light')}
+					>
+						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-sun" /></svg>
+					</button>
+					<button
+						type="button"
+						aria-label="Dark theme"
+						aria-pressed={roadmapStore.themePreference === 'dark'}
+						onclick={() => roadmapStore.setTheme('dark')}
+					>
+						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-moon" /></svg>
+					</button>
+					<button
+						type="button"
+						aria-label="System theme"
+						aria-pressed={roadmapStore.themePreference === 'system'}
+						onclick={() => roadmapStore.setTheme('system')}
+					>
+						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-monitor" /></svg>
+					</button>
+				</div>
 				<button
 					type="button"
 					class={syncStore.user
@@ -789,33 +842,6 @@
 						<span class="cr-btn-label">Cloud Backup</span>
 					{/if}
 				</button>
-				<div class="cr-toolbar-divider" aria-hidden="true"></div>
-				<div class="cr-theme-toggle" role="group" aria-label="Theme">
-					<button
-						type="button"
-						aria-label="Light theme"
-						aria-pressed={roadmapStore.themePreference === 'light'}
-						onclick={() => roadmapStore.setTheme('light')}
-					>
-						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-sun" /></svg>
-					</button>
-					<button
-						type="button"
-						aria-label="Dark theme"
-						aria-pressed={roadmapStore.themePreference === 'dark'}
-						onclick={() => roadmapStore.setTheme('dark')}
-					>
-						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-moon" /></svg>
-					</button>
-					<button
-						type="button"
-						aria-label="System theme"
-						aria-pressed={roadmapStore.themePreference === 'system'}
-						onclick={() => roadmapStore.setTheme('system')}
-					>
-						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-monitor" /></svg>
-					</button>
-				</div>
 			</div>
 		</header>
 
