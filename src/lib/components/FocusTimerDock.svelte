@@ -123,6 +123,24 @@
 					</div>
 				</div>
 				<div class="pf-panel-head-btns">
+					{#if focusStore.hasActiveOrPausedWork}
+						<button
+							type="button"
+							class="pf-btn pf-btn--good pf-btn--xs"
+							onclick={() => void focusStore.saveAndFinishCurrent()}
+							title="Save elapsed focus time and reset"
+						>
+							Save
+						</button>
+						<button
+							type="button"
+							class="pf-btn pf-btn--danger pf-btn--xs"
+							onclick={() => focusStore.discardCurrentSession({ notifyEmbed: true })}
+							title="Discard current session without saving"
+						>
+							Discard
+						</button>
+					{/if}
 					<button
 						type="button"
 						class="pf-icon-btn"
@@ -144,76 +162,60 @@
 				</div>
 			</header>
 
-			<div class="pf-controls-bar">
-				<div class="pf-countdown-group">
-					<span class="pf-countdown">{focusStore.formattedRemaining}</span>
-					<div class="pf-mode-pills" role="group" aria-label="Timer duration presets">
-						{#each [15, 25, 50] as mins}
-							<button
-								type="button"
-								class="pf-preset-btn"
-								class:is-selected={focusStore.focusMinutes === mins && focusStore.mode === 'focus'}
-								disabled={focusStore.isActive}
-								onclick={() => {
-									focusStore.switchMode('focus');
-									focusStore.setDurationMinutes('focus', mins);
-								}}
-							>
-								{mins}m
-							</button>
-						{/each}
+			{#if focusStore.embedLoadFailed}
+				<div class="pf-controls-bar">
+					<div class="pf-countdown-group">
+						<span class="pf-countdown">{focusStore.formattedRemaining}</span>
+						<div class="pf-mode-pills" role="group" aria-label="Timer duration presets">
+							{#each [15, 25, 50] as mins}
+								<button
+									type="button"
+									class="pf-preset-btn"
+									class:is-selected={focusStore.focusMinutes === mins && focusStore.mode === 'focus'}
+									disabled={focusStore.isActive}
+									onclick={() => {
+										focusStore.switchMode('focus');
+										focusStore.setDurationMinutes('focus', mins);
+									}}
+								>
+									{mins}m
+								</button>
+							{/each}
+						</div>
+					</div>
+
+					<div class="pf-control-actions">
+						<button
+							type="button"
+							class="pf-btn pf-btn--primary"
+							onclick={() => focusStore.togglePlayPause()}
+						>
+							{focusStore.isActive ? 'Pause' : 'Start'}
+						</button>
+						<button
+							type="button"
+							class="pf-btn"
+							onclick={() => focusStore.logDistraction()}
+							title="Log a distraction for session quality score"
+						>
+							+1 Distraction ({focusStore.distractions})
+						</button>
 					</div>
 				</div>
-
-				<div class="pf-control-actions">
-					<button
-						type="button"
-						class="pf-btn pf-btn--primary"
-						onclick={() => focusStore.togglePlayPause()}
-					>
-						{focusStore.isActive ? 'Pause' : 'Start'}
-					</button>
-					<button
-						type="button"
-						class="pf-btn"
-						onclick={() => focusStore.logDistraction()}
-						title="Log a distraction for session quality score"
-					>
-						+1 Distraction ({focusStore.distractions})
-					</button>
-					{#if focusStore.hasActiveOrPausedWork}
-						<button
-							type="button"
-							class="pf-btn pf-btn--good"
-							onclick={() => void focusStore.saveAndFinishCurrent()}
-							title="Save elapsed focus time and reset"
-						>
-							Save
-						</button>
-						<button
-							type="button"
-							class="pf-btn pf-btn--danger"
-							onclick={() => focusStore.discardCurrentSession({ notifyEmbed: true })}
-							title="Discard current session without saving"
-						>
-							Discard
-						</button>
-					{/if}
+			{:else}
+				<div class="pf-embed-frame-wrap">
+					<iframe
+						bind:this={iframeEl}
+						src={focusStore.initialEmbedUrl}
+						title="Pomodoro.in Embedded Timer"
+						class="pf-embed-iframe"
+						allow="autoplay"
+						loading="lazy"
+						onload={() => focusStore.markEmbedLoaded()}
+						onerror={() => focusStore.markEmbedFailed()}
+					></iframe>
 				</div>
-			</div>
-
-			<div class="pf-embed-frame-wrap">
-				<iframe
-					bind:this={iframeEl}
-					src={focusStore.initialEmbedUrl}
-					title="Pomodoro.in Embedded Timer"
-					class="pf-embed-iframe"
-					allow="autoplay"
-					loading="lazy"
-					onload={() => focusStore.markEmbedLoaded()}
-					onerror={() => focusStore.markEmbedFailed()}
-				></iframe>
-			</div>
+			{/if}
 
 			<footer class="pf-panel-foot">
 				<span class="pf-foot-note">
@@ -544,9 +546,14 @@
 		color: #f8fafc;
 	}
 
+	.pf-btn--xs {
+		padding: 0.22rem 0.5rem;
+		font-size: 0.7rem;
+	}
+
 	.pf-embed-frame-wrap {
-		background: #0b0d14;
-		height: 360px;
+		background: #0a0a0d;
+		height: 430px;
 	}
 
 	.pf-embed-iframe {
