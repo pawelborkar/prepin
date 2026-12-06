@@ -1,13 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	buildPomodoroEmbedUrl,
+	buildPomodoroSetConfigMessage,
 	clampBreakMinutes,
 	clampFocusMinutes,
+	clampLongBreakMinutes,
 	computeSessionQuality,
 	formatCountdown,
 	formatFocusDuration,
 	isTrustedPomodoroOrigin,
 	parsePomodoroEmbedMessage,
+	POMODORO_EMBED_ORIGIN,
 	type PrepinFocusContext
 } from '$lib/focus/protocol';
 import { focusStore } from '$lib/stores/focus.svelte';
@@ -47,13 +50,27 @@ describe('pomodoro.in embed protocol', () => {
 		expect(isTrustedPomodoroOrigin('')).toBe(false);
 	});
 
-	it('clamps focus and break durations and builds embed URL', () => {
+	it('clamps focus and break durations and builds embed URL with customization params', () => {
 		expect(clampFocusMinutes(2)).toBe(5);
 		expect(clampFocusMinutes(180)).toBe(90);
 		expect(clampBreakMinutes(0)).toBe(1);
 		expect(clampBreakMinutes(60)).toBe(30);
+		expect(clampLongBreakMinutes(0)).toBe(1);
+		expect(clampLongBreakMinutes(99)).toBe(30);
 
-		const url = new URL(buildPomodoroEmbedUrl(ctxA, { focusMinutes: 120, theme: 'dark' }));
+		const url = new URL(
+			buildPomodoroEmbedUrl(ctxA, {
+				focusMinutes: 120,
+				shortBreakMinutes: 10,
+				longBreakMinutes: 20,
+				theme: 'dark',
+				accent: 'blue',
+				surface: 'glass',
+				showTasks: true,
+				enableSounds: false,
+				hideEmbedButton: true
+			})
+		);
 		expect(url.origin).toBe('https://pomodoro.in');
 		expect(url.pathname).toBe('/embed');
 		expect(url.searchParams.get('source')).toBe('prepin');
@@ -61,7 +78,24 @@ describe('pomodoro.in embed protocol', () => {
 		expect(url.searchParams.get('task')).toBe('Two Sum');
 		expect(url.searchParams.get('externalId')).toBe('lc:two-sum:solve');
 		expect(url.searchParams.get('focus')).toBe('90');
+		expect(url.searchParams.get('shortBreak')).toBe('10');
+		expect(url.searchParams.get('longBreak')).toBe('20');
 		expect(url.searchParams.get('theme')).toBe('dark');
+		expect(url.searchParams.get('accent')).toBe('blue');
+		expect(url.searchParams.get('bg')).toBe('glass');
+		expect(url.searchParams.get('tasks')).toBe('1');
+		expect(url.searchParams.get('sounds')).toBe('0');
+		expect(url.searchParams.get('hideEmbed')).toBe('1');
+
+		const msg = buildPomodoroSetConfigMessage({
+			theme: 'light',
+			accent: 'emerald',
+			focusMinutes: 300
+		});
+		expect(msg.type).toBe('POMODORO_SET_CONFIG');
+		expect(msg.payload.focusMinutes).toBe(90);
+		expect(msg.payload.theme).toBe('light');
+		expect(msg.payload.accent).toBe('emerald');
 	});
 
 	it('parses valid POMODORO_SESSION_COMPLETED and rejects untrusted origins', () => {
@@ -154,5 +188,41 @@ describe('focusStore single-timer conflict flow', () => {
 		expect(focusStore.sessions).toHaveLength(1);
 		expect(focusStore.sessions[0].questionKey).toBe('rc-effect');
 		expect(focusStore.sessions[0].durationMs).toBe(120_000);
+	});
+
+	it('pushes live POMODORO_SET_CONFIG via postMessage without resetting bootEmbedUrl', () => {
+		const posted: Array<{ message: unknown; origin: string }> = [];
+		const fakeIframe = {
+			contentWindow: {
+				postMessage(message: unknown, origin: string) {
+					posted.push({ message, origin });
+				}
+			}
+		} as unknown as HTMLIFrameElement;
+
+		const bootUrl = focusStore.getOrInitBootEmbedUrl('dark');
+		focusStore.registerIframe(fakeIframe);
+		focusStore.embedReady = true;
+
+		focusStore.setAccent('emerald');
+		focusStore.setSurface('glass');
+		focusStore.setEnableSounds(false);
+
+		expect(focusStore.getOrInitBootEmbedUrl('dark')).toBe(bootUrl);
+		expect(posted.length).toBe(3);
+		expect(posted[0].origin).toBe(POMODORO_EMBED_ORIGIN);
+		expect(posted[2].message).toMatchObject({
+			type: 'POMODORO_SET_CONFIG',
+			version: 1,
+			payload: {
+				accent: 'emerald',
+				surface: 'glass',
+				enableSounds: false,
+				hideEmbedButton: true
+			}
+		});
+
+		focusStore.embedReady = false;
+		focusStore.registerIframe(null);
 	});
 });

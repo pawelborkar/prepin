@@ -1,21 +1,41 @@
 import { getStudyDB, type FocusSessionRecord } from '$lib/db/dexie';
 import {
 	buildPomodoroEmbedUrl,
+	buildPomodoroSetConfigMessage,
 	clampBreakMinutes,
 	clampFocusMinutes,
+	clampLongBreakMinutes,
 	computeSessionQuality,
 	formatCountdown,
+	isPomodoroAccent,
+	isPomodoroSurface,
+	normalizeEmbedConfig,
 	parsePomodoroEmbedMessage,
 	POMODORO_EMBED_ORIGIN,
+	type PomodoroAccent,
 	type PomodoroCommand,
+	type PomodoroEmbedConfig,
+	type PomodoroSurface,
+	type PomodoroTheme,
 	type PrepinFocusContext,
 	type TimerMode
 } from '$lib/focus/protocol';
 import { roadmapStore } from '$lib/stores/roadmap.svelte';
 
 const ACTIVE_STATE_STORAGE_KEY = 'prepin-active-focus-v1';
+const CONFIG_STORAGE_KEY = 'prepin-focus-config-v1';
 
 export type ConflictResolution = 'save-and-switch' | 'discard-and-switch' | 'keep';
+
+interface PersistedFocusConfig {
+	accent: PomodoroAccent;
+	surface: PomodoroSurface;
+	focusMinutes: number;
+	shortBreakMinutes: number;
+	longBreakMinutes: number;
+	showTasks: boolean;
+	enableSounds: boolean;
+}
 
 interface PersistedActiveState {
 	context: PrepinFocusContext | null;
@@ -54,6 +74,11 @@ class FocusStore {
 	focusMinutes = $state(25);
 	shortBreakMinutes = $state(5);
 	longBreakMinutes = $state(15);
+	accent = $state<PomodoroAccent>('rose');
+	surface = $state<PomodoroSurface>('transparent');
+	showTasks = $state(true);
+	enableSounds = $state(true);
+	bootEmbedUrl = $state<string | null>(null);
 
 	mode = $state<TimerMode>('focus');
 	isActive = $state(false);
@@ -82,10 +107,34 @@ class FocusStore {
 			: 0
 	);
 
-	readonly initialEmbedUrl = buildPomodoroEmbedUrl(null, {
-		focusMinutes: 25,
-		theme: 'dark'
-	});
+	getEmbedConfig(themeOverride?: PomodoroTheme): PomodoroEmbedConfig {
+		return normalizeEmbedConfig({
+			theme: themeOverride ?? roadmapStore.resolvedTheme,
+			accent: this.accent,
+			surface: this.surface,
+			focusMinutes: this.focusMinutes,
+			shortBreakMinutes: this.shortBreakMinutes,
+			longBreakMinutes: this.longBreakMinutes,
+			showTasks: this.showTasks,
+			enableSounds: this.enableSounds,
+			hideEmbedButton: true
+		});
+	}
+
+	getOrInitBootEmbedUrl(themeOverride?: PomodoroTheme): string {
+		if (!this.bootEmbedUrl) {
+			this.bootEmbedUrl = buildPomodoroEmbedUrl(
+				this.activeContext,
+				this.getEmbedConfig(themeOverride)
+			);
+		}
+		return this.bootEmbedUrl;
+	}
+
+	syncConfigToEmbed(themeOverride?: PomodoroTheme): void {
+		if (!this.embedReady) return;
+		this.postToEmbed(buildPomodoroSetConfigMessage(this.getEmbedConfig(themeOverride)));
+	}
 
 	readonly focusSessionsOnly = $derived(
 		this.sessions.filter((s) => s.mode === 'focus' && s.durationMs > 0)
@@ -146,6 +195,7 @@ class FocusStore {
 		if (typeof window === 'undefined' || this.initialized) return;
 		this.initialized = true;
 		void this.ensureLoaded();
+		this.restoreConfig();
 		this.restoreActiveState();
 
 		this.messageHandler = (event: MessageEvent) => {
@@ -155,6 +205,7 @@ class FocusStore {
 			if (parsed.type === 'POMODORO_READY') {
 				this.embedReady = true;
 				this.embedLoadFailed = false;
+				this.syncConfigToEmbed();
 				if (this.activeContext) {
 					this.postToEmbed({
 						type: 'POMODORO_SET_CONTEXT',
@@ -310,7 +361,11 @@ class FocusStore {
 
 	setDurationMinutes(mode: TimerMode, minutes: number): void {
 		const clamped =
-			mode === 'focus' ? clampFocusMinutes(minutes) : clampBreakMinutes(minutes);
+			mode === 'focus'
+				? clampFocusMinutes(minutes)
+				: mode === 'shortBreak'
+					? clampBreakMinutes(minutes)
+					: clampLongBreakMinutes(minutes);
 		if (mode === 'focus') this.focusMinutes = clamped;
 		else if (mode === 'shortBreak') this.shortBreakMinutes = clamped;
 		else this.longBreakMinutes = clamped;
@@ -320,6 +375,46 @@ class FocusStore {
 			this.remainingMs = this.durationMs;
 			this.persistActiveState();
 		}
+		this.persistConfig();
+		this.syncConfigToEmbed();
+	}
+
+	setAccent(next: PomodoroAccent): void {
+		if (!isPomodoroAccent(next) || this.accent === next) return;
+		this.accent = next;
+		this.persistConfig();
+		this.syncConfigToEmbed();
+	}
+
+	setSurface(next: PomodoroSurface): void {
+		if (!isPomodoroSurface(next) || this.surface === next) return;
+		this.surface = next;
+		this.persistConfig();
+		this.syncConfigToEmbed();
+	}
+
+	setShowTasks(enabled: boolean): void {
+		if (this.showTasks === enabled) return;
+		this.showTasks = enabled;
+		this.persistConfig();
+		this.syncConfigToEmbed();
+	}
+
+	setEnableSounds(enabled: boolean): void {
+		if (this.enableSounds === enabled) return;
+		this.enableSounds = enabled;
+		this.persistConfig();
+		this.syncConfigToEmbed();
+	}
+
+	resetConfigDefaults(): void {
+		this.accent = 'rose';
+		this.surface = 'transparent';
+		this.showTasks = true;
+		this.enableSounds = true;
+		this.setDurationMinutes('focus', 25);
+		this.setDurationMinutes('shortBreak', 5);
+		this.setDurationMinutes('longBreak', 15);
 	}
 
 	switchMode(nextMode: TimerMode): void {
@@ -588,6 +683,59 @@ class FocusStore {
 			);
 		} else {
 			roadmapStore.showToast('Break complete — ready for next focus block');
+		}
+	}
+
+	private persistConfig(): void {
+		if (typeof window === 'undefined') return;
+		try {
+			const cfg: PersistedFocusConfig = {
+				accent: this.accent,
+				surface: this.surface,
+				focusMinutes: this.focusMinutes,
+				shortBreakMinutes: this.shortBreakMinutes,
+				longBreakMinutes: this.longBreakMinutes,
+				showTasks: this.showTasks,
+				enableSounds: this.enableSounds
+			};
+			window.localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(cfg));
+		} catch {
+			// Ignore storage quota errors
+		}
+	}
+
+	private restoreConfig(): void {
+		if (typeof window === 'undefined') return;
+		try {
+			const raw = window.localStorage.getItem(CONFIG_STORAGE_KEY);
+			if (!raw) return;
+			const parsed = JSON.parse(raw) as Partial<PersistedFocusConfig>;
+			if (isPomodoroAccent(parsed.accent)) this.accent = parsed.accent;
+			if (isPomodoroSurface(parsed.surface)) this.surface = parsed.surface;
+			if (typeof parsed.focusMinutes === 'number') {
+				this.focusMinutes = clampFocusMinutes(parsed.focusMinutes);
+			}
+			if (typeof parsed.shortBreakMinutes === 'number') {
+				this.shortBreakMinutes = clampBreakMinutes(parsed.shortBreakMinutes);
+			}
+			if (typeof parsed.longBreakMinutes === 'number') {
+				this.longBreakMinutes = clampLongBreakMinutes(parsed.longBreakMinutes);
+			}
+			if (typeof parsed.showTasks === 'boolean') this.showTasks = parsed.showTasks;
+			if (typeof parsed.enableSounds === 'boolean') this.enableSounds = parsed.enableSounds;
+
+			if (!this.isActive && this.startedAt === null) {
+				const mins =
+					this.mode === 'focus'
+						? this.focusMinutes
+						: this.mode === 'shortBreak'
+							? this.shortBreakMinutes
+							: this.longBreakMinutes;
+				this.durationMs = mins * 60_000;
+				this.remainingMs = this.durationMs;
+			}
+		} catch {
+			// Ignore malformed config
 		}
 	}
 

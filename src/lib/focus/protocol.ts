@@ -11,6 +11,34 @@ export const MAX_BREAK_MINUTES = 30;
 
 export type TrackGroup = 'frontend' | 'dsa' | 'backend' | 'ai-systems';
 export type TimerMode = 'focus' | 'shortBreak' | 'longBreak';
+export type PomodoroAccent = 'rose' | 'blue' | 'emerald' | 'amber';
+export type PomodoroSurface = 'transparent' | 'glass' | 'solid';
+export type PomodoroTheme = 'dark' | 'light';
+
+export interface PomodoroEmbedConfig {
+	theme: PomodoroTheme;
+	accent: PomodoroAccent;
+	surface: PomodoroSurface;
+	focusMinutes: number;
+	shortBreakMinutes: number;
+	longBreakMinutes: number;
+	showTasks: boolean;
+	enableSounds: boolean;
+	hideEmbedButton: boolean;
+}
+
+export interface PomodoroSetConfigMessage {
+	type: 'POMODORO_SET_CONFIG';
+	version: 1;
+	payload: PomodoroEmbedConfig;
+}
+
+export const POMODORO_ACCENT_HEX: Record<PomodoroAccent, string> = {
+	rose: '#fb7185',
+	blue: '#60a5fa',
+	emerald: '#34d399',
+	amber: '#fbbf24'
+};
 
 export interface PrepinFocusContext {
 	source: 'prepin';
@@ -123,17 +151,62 @@ export function clampBreakMinutes(minutes: number): number {
 	return Math.max(MIN_BREAK_MINUTES, Math.min(MAX_BREAK_MINUTES, Math.round(minutes)));
 }
 
+export function clampLongBreakMinutes(minutes: number): number {
+	if (!Number.isFinite(minutes)) return 15;
+	return Math.max(MIN_BREAK_MINUTES, Math.min(MAX_BREAK_MINUTES, Math.round(minutes)));
+}
+
+export function isPomodoroAccent(value: unknown): value is PomodoroAccent {
+	return value === 'rose' || value === 'blue' || value === 'emerald' || value === 'amber';
+}
+
+export function isPomodoroSurface(value: unknown): value is PomodoroSurface {
+	return value === 'transparent' || value === 'glass' || value === 'solid';
+}
+
+export function normalizeEmbedConfig(
+	partial?: Partial<PomodoroEmbedConfig>
+): PomodoroEmbedConfig {
+	return {
+		theme: partial?.theme === 'light' ? 'light' : 'dark',
+		accent: isPomodoroAccent(partial?.accent) ? partial.accent : 'rose',
+		surface: isPomodoroSurface(partial?.surface) ? partial.surface : 'transparent',
+		focusMinutes: clampFocusMinutes(partial?.focusMinutes ?? 25),
+		shortBreakMinutes: clampBreakMinutes(partial?.shortBreakMinutes ?? 5),
+		longBreakMinutes: clampLongBreakMinutes(partial?.longBreakMinutes ?? 15),
+		showTasks: partial?.showTasks ?? true,
+		enableSounds: partial?.enableSounds ?? true,
+		hideEmbedButton: partial?.hideEmbedButton ?? true
+	};
+}
+
+export function buildPomodoroSetConfigMessage(
+	partial?: Partial<PomodoroEmbedConfig>
+): PomodoroSetConfigMessage {
+	return {
+		type: 'POMODORO_SET_CONFIG',
+		version: 1,
+		payload: normalizeEmbedConfig(partial)
+	};
+}
+
 export function buildPomodoroEmbedUrl(
 	context?: PrepinFocusContext | null,
-	opts?: { focusMinutes?: number; theme?: 'dark' | 'light' }
+	opts?: Partial<PomodoroEmbedConfig> & { focusMinutes?: number }
 ): string {
+	const cfg = normalizeEmbedConfig(opts);
 	const url = new URL(POMODORO_EMBED_URL);
 	url.searchParams.set('source', 'prepin');
-	if (opts?.focusMinutes !== undefined) {
-		url.searchParams.set('focus', String(clampFocusMinutes(opts.focusMinutes)));
-	}
-	if (opts?.theme) {
-		url.searchParams.set('theme', opts.theme);
+	url.searchParams.set('theme', cfg.theme);
+	url.searchParams.set('bg', cfg.surface);
+	url.searchParams.set('accent', cfg.accent);
+	url.searchParams.set('focus', String(cfg.focusMinutes));
+	url.searchParams.set('shortBreak', String(cfg.shortBreakMinutes));
+	url.searchParams.set('longBreak', String(cfg.longBreakMinutes));
+	url.searchParams.set('tasks', cfg.showTasks ? '1' : '0');
+	url.searchParams.set('sounds', cfg.enableSounds ? '1' : '0');
+	if (cfg.hideEmbedButton) {
+		url.searchParams.set('hideEmbed', '1');
 	}
 	if (context) {
 		url.searchParams.set('category', context.topicLabel);
