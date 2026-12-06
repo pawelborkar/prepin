@@ -2,17 +2,41 @@
 	import { onMount } from 'svelte';
 	import {
 		formatFocusDuration,
-		POMODORO_DASHBOARD_URL
+		MAX_BREAK_MINUTES,
+		MAX_FOCUS_MINUTES,
+		MIN_BREAK_MINUTES,
+		MIN_FOCUS_MINUTES,
+		POMODORO_ACCENT_HEX,
+		POMODORO_DASHBOARD_URL,
+		type PomodoroAccent,
+		type PomodoroSurface
 	} from '$lib/focus/protocol';
 	import { focusStore } from '$lib/stores/focus.svelte';
+	import { roadmapStore } from '$lib/stores/roadmap.svelte';
+
+	const ACCENT_OPTIONS: Array<{ id: PomodoroAccent; label: string; hex: string }> = [
+		{ id: 'rose', label: 'Rose', hex: POMODORO_ACCENT_HEX.rose },
+		{ id: 'blue', label: 'Blue', hex: POMODORO_ACCENT_HEX.blue },
+		{ id: 'emerald', label: 'Emerald', hex: POMODORO_ACCENT_HEX.emerald },
+		{ id: 'amber', label: 'Amber', hex: POMODORO_ACCENT_HEX.amber }
+	];
+
+	const SURFACE_OPTIONS: Array<{ id: PomodoroSurface; label: string }> = [
+		{ id: 'transparent', label: 'Transparent' },
+		{ id: 'glass', label: 'Glass' },
+		{ id: 'solid', label: 'Solid' }
+	];
 
 	let iframeEl = $state<HTMLIFrameElement | undefined>(undefined);
 	let conflictDialogEl = $state<HTMLDialogElement | undefined>(undefined);
 	let keepBtnEl = $state<HTMLButtonElement | undefined>(undefined);
+	let customizerOpen = $state(false);
 
 	const active = $derived(focusStore.activeContext);
 	const pending = $derived(focusStore.pendingContext);
 	const elapsedLabel = $derived(formatFocusDuration(focusStore.elapsedMs));
+	const theme = $derived(roadmapStore.resolvedTheme);
+	const accentHex = $derived(POMODORO_ACCENT_HEX[focusStore.accent]);
 
 	onMount(() => {
 		focusStore.registerIframe(iframeEl ?? null);
@@ -21,6 +45,14 @@
 
 	$effect(() => {
 		focusStore.registerIframe(iframeEl ?? null);
+	});
+
+	$effect(() => {
+		// Push theme changes live over postMessage without reloading the iframe.
+		const currentTheme = theme;
+		if (focusStore.embedReady) {
+			focusStore.syncConfigToEmbed(currentTheme);
+		}
 	});
 
 	$effect(() => {
@@ -57,6 +89,9 @@
 	<aside
 		class="pf-dock"
 		class:pf-dock--expanded={focusStore.dockExpanded}
+		data-theme={theme}
+		data-surface={focusStore.surface}
+		style={`--pf-accent:${accentHex};`}
 		aria-label="Universal Focus Timer"
 	>
 		{#if !focusStore.dockExpanded}
@@ -115,7 +150,7 @@
 						></span>
 						<span>{active ? active.topicLabel : 'Pomodoro.in Focus'}</span>
 						{#if focusStore.embedReady}
-							<span class="pf-bridge-tag" title="Synced with pomodoro.in/embed">Synced</span>
+							<span class="pf-bridge-tag" title="Live-synced with pomodoro.in/embed">Synced</span>
 						{/if}
 					</div>
 					<div class="pf-panel-title" title={active?.taskLabel ?? 'Select a question or task'}>
@@ -144,6 +179,17 @@
 					<button
 						type="button"
 						class="pf-icon-btn"
+						class:is-active={customizerOpen}
+						aria-expanded={customizerOpen}
+						onclick={() => (customizerOpen = !customizerOpen)}
+						aria-label="Customize focus timer"
+						title="Customize timer & appearance"
+					>
+						⚙
+					</button>
+					<button
+						type="button"
+						class="pf-icon-btn"
 						onclick={() => focusStore.toggleDockExpanded()}
 						aria-label="Minimize focus timer"
 						title="Minimize"
@@ -161,6 +207,126 @@
 					</button>
 				</div>
 			</header>
+
+			{#if customizerOpen}
+				<section class="pf-customizer" aria-label="Embed timer customization">
+					<div class="pf-custom-row">
+						<span class="pf-custom-label">Focus</span>
+						<div class="pf-custom-controls">
+							{#each [15, 25, 50] as mins}
+								<button
+									type="button"
+									class="pf-preset-btn"
+									class:is-selected={focusStore.focusMinutes === mins}
+									onclick={() => focusStore.setDurationMinutes('focus', mins)}
+								>
+									{mins}m
+								</button>
+							{/each}
+							<input
+								type="number"
+								class="pf-num-input"
+								min={MIN_FOCUS_MINUTES}
+								max={MAX_FOCUS_MINUTES}
+								aria-label="Focus minutes"
+								value={focusStore.focusMinutes}
+								onchange={(e) =>
+									focusStore.setDurationMinutes('focus', Number(e.currentTarget.value))}
+							/>
+						</div>
+					</div>
+
+					<div class="pf-custom-row">
+						<span class="pf-custom-label">Breaks</span>
+						<div class="pf-custom-controls">
+							<label class="pf-inline-field">
+								<span>Short</span>
+								<input
+									type="number"
+									class="pf-num-input"
+									min={MIN_BREAK_MINUTES}
+									max={MAX_BREAK_MINUTES}
+									value={focusStore.shortBreakMinutes}
+									onchange={(e) =>
+										focusStore.setDurationMinutes('shortBreak', Number(e.currentTarget.value))}
+								/>
+							</label>
+							<label class="pf-inline-field">
+								<span>Long</span>
+								<input
+									type="number"
+									class="pf-num-input"
+									min={MIN_BREAK_MINUTES}
+									max={MAX_BREAK_MINUTES}
+									value={focusStore.longBreakMinutes}
+									onchange={(e) =>
+										focusStore.setDurationMinutes('longBreak', Number(e.currentTarget.value))}
+								/>
+							</label>
+						</div>
+					</div>
+
+					<div class="pf-custom-row">
+						<span class="pf-custom-label">Accent</span>
+						<div class="pf-custom-controls">
+							{#each ACCENT_OPTIONS as opt}
+								<button
+									type="button"
+									class="pf-swatch"
+									class:is-selected={focusStore.accent === opt.id}
+									style={`--swatch:${opt.hex};`}
+									aria-label={`Accent ${opt.label}`}
+									aria-pressed={focusStore.accent === opt.id}
+									title={opt.label}
+									onclick={() => focusStore.setAccent(opt.id)}
+								></button>
+							{/each}
+						</div>
+					</div>
+
+					<div class="pf-custom-row">
+						<span class="pf-custom-label">Surface</span>
+						<div class="pf-custom-controls">
+							{#each SURFACE_OPTIONS as sOpt}
+								<button
+									type="button"
+									class="pf-preset-btn"
+									class:is-selected={focusStore.surface === sOpt.id}
+									onclick={() => focusStore.setSurface(sOpt.id)}
+								>
+									{sOpt.label}
+								</button>
+							{/each}
+						</div>
+					</div>
+
+					<div class="pf-custom-row pf-custom-row--toggles">
+						<label class="pf-toggle-check">
+							<input
+								type="checkbox"
+								checked={focusStore.showTasks}
+								onchange={(e) => focusStore.setShowTasks(e.currentTarget.checked)}
+							/>
+							<span>Tasks</span>
+						</label>
+						<label class="pf-toggle-check">
+							<input
+								type="checkbox"
+								checked={focusStore.enableSounds}
+								onchange={(e) => focusStore.setEnableSounds(e.currentTarget.checked)}
+							/>
+							<span>Sounds</span>
+						</label>
+						<button
+							type="button"
+							class="pf-reset-link"
+							onclick={() => focusStore.resetConfigDefaults()}
+						>
+							Reset defaults
+						</button>
+					</div>
+				</section>
+			{/if}
 
 			{#if focusStore.embedLoadFailed}
 				<div class="pf-controls-bar">
@@ -206,7 +372,7 @@
 				<div class="pf-embed-frame-wrap">
 					<iframe
 						bind:this={iframeEl}
-						src={focusStore.initialEmbedUrl}
+						src={focusStore.getOrInitBootEmbedUrl(theme)}
 						title="Pomodoro.in Embedded Timer"
 						class="pf-embed-iframe"
 						allow="autoplay"
@@ -237,6 +403,8 @@
 <dialog
 	bind:this={conflictDialogEl}
 	class="pf-conflict-dialog"
+	data-theme={theme}
+	style={`--pf-accent:${accentHex};`}
 	aria-labelledby="pf-conflict-title"
 	onclose={handleConflictClose}
 	oncancel={handleConflictCancel}
@@ -278,11 +446,24 @@
 
 <style>
 	.pf-dock {
+		--pf-bg: #12151f;
+		--pf-text: #f4f5f7;
+		--pf-muted: #94a3b8;
+		--pf-border: rgba(255, 255, 255, 0.14);
+		--pf-subtle: rgba(255, 255, 255, 0.05);
 		position: fixed;
 		right: 1rem;
 		bottom: 1rem;
 		z-index: 9990;
 		font-family: var(--os-font-sans, system-ui, sans-serif);
+	}
+
+	.pf-dock[data-theme='light'] {
+		--pf-bg: #ffffff;
+		--pf-text: #0f172a;
+		--pf-muted: #475569;
+		--pf-border: rgba(15, 23, 42, 0.14);
+		--pf-subtle: rgba(15, 23, 42, 0.05);
 	}
 
 	.pf-pill {
@@ -291,10 +472,10 @@
 		gap: 0.25rem;
 		padding: 0.32rem 0.4rem 0.32rem 0.65rem;
 		border-radius: 999px;
-		border: 1px solid rgba(244, 63, 94, 0.42);
-		background: rgba(15, 18, 28, 0.94);
-		color: #f8fafc;
-		box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
+		border: 1px solid color-mix(in srgb, var(--pf-accent, #fb7185) 55%, transparent);
+		background: var(--pf-bg);
+		color: var(--pf-text);
+		box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
 		backdrop-filter: blur(14px);
 		max-width: min(22rem, calc(100vw - 2rem));
 	}
@@ -321,7 +502,7 @@
 
 	.pf-pill-label {
 		font-size: 0.78rem;
-		color: #cbd5e1;
+		color: var(--pf-muted);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -335,15 +516,15 @@
 		width: 1.85rem;
 		height: 1.85rem;
 		border-radius: 999px;
-		border: 1px solid rgba(255, 255, 255, 0.14);
-		background: rgba(255, 255, 255, 0.06);
-		color: #f8fafc;
+		border: 1px solid var(--pf-border);
+		background: var(--pf-subtle);
+		color: var(--pf-text);
 		font-size: 0.72rem;
 		cursor: pointer;
 	}
 
 	.pf-pill-action:hover {
-		background: rgba(255, 255, 255, 0.14);
+		filter: brightness(1.15);
 	}
 
 	.pf-status-dot {
@@ -355,8 +536,8 @@
 	}
 
 	.pf-status-dot.is-running {
-		background: #fb7185;
-		box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.24);
+		background: var(--pf-accent, #fb7185);
+		box-shadow: 0 0 0 3px color-mix(in srgb, var(--pf-accent, #fb7185) 26%, transparent);
 	}
 
 	.pf-status-dot.is-running.is-break {
@@ -367,13 +548,18 @@
 	.pf-panel {
 		width: min(24.5rem, calc(100vw - 1.5rem));
 		border-radius: 18px;
-		border: 1px solid rgba(255, 255, 255, 0.14);
-		background: #12151f;
-		color: #f4f5f7;
-		box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+		border: 1px solid var(--pf-border);
+		background: var(--pf-bg);
+		color: var(--pf-text);
+		box-shadow: 0 24px 64px rgba(0, 0, 0, 0.52);
 		overflow: hidden;
 		display: flex;
 		flex-direction: column;
+	}
+
+	.pf-dock[data-surface='glass'] .pf-panel {
+		background: color-mix(in srgb, var(--pf-bg) 82%, transparent);
+		backdrop-filter: blur(20px);
 	}
 
 	.pf-panel--hidden {
@@ -386,7 +572,7 @@
 		justify-content: space-between;
 		gap: 0.6rem;
 		padding: 0.75rem 0.9rem;
-		border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+		border-bottom: 1px solid var(--pf-border);
 	}
 
 	.pf-panel-context {
@@ -399,7 +585,7 @@
 		gap: 0.4rem;
 		font-size: 0.72rem;
 		font-weight: 600;
-		color: #94a3b8;
+		color: var(--pf-muted);
 		text-transform: uppercase;
 		letter-spacing: 0.04em;
 	}
@@ -408,7 +594,7 @@
 		padding: 0.05rem 0.35rem;
 		border-radius: 999px;
 		background: rgba(52, 211, 153, 0.15);
-		color: #6ee7b7;
+		color: #34d399;
 		font-size: 0.65rem;
 		text-transform: none;
 		letter-spacing: 0;
@@ -418,7 +604,7 @@
 		margin-top: 0.2rem;
 		font-size: 0.88rem;
 		font-weight: 600;
-		color: #f8fafc;
+		color: var(--pf-text);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -426,6 +612,7 @@
 
 	.pf-panel-head-btns {
 		display: flex;
+		align-items: center;
 		gap: 0.3rem;
 		flex-shrink: 0;
 	}
@@ -434,17 +621,109 @@
 		width: 1.75rem;
 		height: 1.75rem;
 		border-radius: 8px;
-		border: 1px solid rgba(255, 255, 255, 0.12);
-		background: rgba(255, 255, 255, 0.05);
-		color: #cbd5e1;
+		border: 1px solid var(--pf-border);
+		background: var(--pf-subtle);
+		color: var(--pf-muted);
 		cursor: pointer;
-		font-size: 0.95rem;
+		font-size: 0.9rem;
 		line-height: 1;
 	}
 
-	.pf-icon-btn:hover {
-		background: rgba(255, 255, 255, 0.12);
-		color: #fff;
+	.pf-icon-btn:hover,
+	.pf-icon-btn.is-active {
+		border-color: var(--pf-accent, #fb7185);
+		color: var(--pf-text);
+	}
+
+	.pf-customizer {
+		padding: 0.7rem 0.9rem;
+		border-bottom: 1px solid var(--pf-border);
+		background: var(--pf-subtle);
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+	}
+
+	.pf-custom-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		font-size: 0.75rem;
+	}
+
+	.pf-custom-row--toggles {
+		padding-top: 0.15rem;
+		border-top: 1px solid var(--pf-border);
+	}
+
+	.pf-custom-label {
+		color: var(--pf-muted);
+		font-weight: 600;
+	}
+
+	.pf-custom-controls {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+		flex-wrap: wrap;
+	}
+
+	.pf-inline-field {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25rem;
+		color: var(--pf-muted);
+		font-size: 0.72rem;
+	}
+
+	.pf-num-input {
+		width: 3.1rem;
+		padding: 0.18rem 0.35rem;
+		border-radius: 6px;
+		border: 1px solid var(--pf-border);
+		background: var(--pf-bg);
+		color: var(--pf-text);
+		font-size: 0.74rem;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.pf-swatch {
+		width: 1.15rem;
+		height: 1.15rem;
+		border-radius: 999px;
+		border: 2px solid transparent;
+		background: var(--swatch);
+		cursor: pointer;
+		padding: 0;
+	}
+
+	.pf-swatch.is-selected {
+		border-color: var(--pf-text);
+		transform: scale(1.1);
+	}
+
+	.pf-toggle-check {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+		color: var(--pf-text);
+		font-size: 0.74rem;
+		cursor: pointer;
+	}
+
+	.pf-reset-link {
+		margin-left: auto;
+		border: 0;
+		background: transparent;
+		color: var(--pf-muted);
+		font-size: 0.72rem;
+		cursor: pointer;
+		text-decoration: underline;
+	}
+
+	.pf-reset-link:hover {
+		color: var(--pf-text);
 	}
 
 	.pf-controls-bar {
@@ -452,8 +731,8 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.55rem;
-		border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-		background: rgba(255, 255, 255, 0.02);
+		border-bottom: 1px solid var(--pf-border);
+		background: var(--pf-subtle);
 	}
 
 	.pf-countdown-group {
@@ -478,18 +757,18 @@
 	.pf-preset-btn {
 		padding: 0.2rem 0.5rem;
 		border-radius: 7px;
-		border: 1px solid rgba(255, 255, 255, 0.12);
-		background: rgba(255, 255, 255, 0.04);
-		color: #cbd5e1;
+		border: 1px solid var(--pf-border);
+		background: var(--pf-subtle);
+		color: var(--pf-muted);
 		font-size: 0.72rem;
 		font-weight: 600;
 		cursor: pointer;
 	}
 
 	.pf-preset-btn.is-selected {
-		border-color: rgba(244, 63, 94, 0.55);
-		background: rgba(244, 63, 94, 0.16);
-		color: #fda4af;
+		border-color: var(--pf-accent, #fb7185);
+		background: color-mix(in srgb, var(--pf-accent, #fb7185) 18%, transparent);
+		color: var(--pf-text);
 	}
 
 	.pf-preset-btn:disabled {
@@ -506,44 +785,40 @@
 	.pf-btn {
 		padding: 0.36rem 0.7rem;
 		border-radius: 8px;
-		border: 1px solid rgba(255, 255, 255, 0.14);
-		background: rgba(255, 255, 255, 0.06);
-		color: #e2e8f0;
+		border: 1px solid var(--pf-border);
+		background: var(--pf-subtle);
+		color: var(--pf-text);
 		font-size: 0.76rem;
 		font-weight: 600;
 		cursor: pointer;
 	}
 
 	.pf-btn:hover {
-		background: rgba(255, 255, 255, 0.12);
+		filter: brightness(1.1);
 	}
 
 	.pf-btn--primary {
-		border-color: rgba(244, 63, 94, 0.5);
-		background: #e11d48;
-		color: #fff;
-	}
-
-	.pf-btn--primary:hover {
-		background: #be123c;
+		border-color: var(--pf-accent, #e11d48);
+		background: var(--pf-accent, #e11d48);
+		color: #0b0d14;
 	}
 
 	.pf-btn--good {
 		border-color: rgba(52, 211, 153, 0.45);
 		background: rgba(52, 211, 153, 0.14);
-		color: #6ee7b7;
+		color: #10b981;
 	}
 
 	.pf-btn--danger {
 		border-color: rgba(248, 113, 113, 0.45);
 		background: rgba(248, 113, 113, 0.12);
-		color: #fca5a5;
+		color: #ef4444;
 	}
 
 	.pf-btn--keep {
-		border-color: rgba(148, 163, 184, 0.35);
-		background: rgba(148, 163, 184, 0.12);
-		color: #f8fafc;
+		border-color: var(--pf-border);
+		background: var(--pf-subtle);
+		color: var(--pf-text);
 	}
 
 	.pf-btn--xs {
@@ -554,6 +829,10 @@
 	.pf-embed-frame-wrap {
 		background: #0a0a0d;
 		height: 430px;
+	}
+
+	.pf-dock[data-theme='light'] .pf-embed-frame-wrap {
+		background: #f8fafc;
 	}
 
 	.pf-embed-iframe {
@@ -569,16 +848,16 @@
 		justify-content: space-between;
 		gap: 0.5rem;
 		padding: 0.55rem 0.9rem;
-		border-top: 1px solid rgba(255, 255, 255, 0.08);
+		border-top: 1px solid var(--pf-border);
 		font-size: 0.74rem;
 	}
 
 	.pf-foot-note {
-		color: #94a3b8;
+		color: var(--pf-muted);
 	}
 
 	.pf-analytics-link {
-		color: #fda4af;
+		color: var(--pf-accent, #fda4af);
 		font-weight: 600;
 		text-decoration: none;
 	}
@@ -589,15 +868,29 @@
 
 	/* Native modal <dialog> per Modern Web Guidance */
 	dialog.pf-conflict-dialog {
+		--pf-bg: #12151f;
+		--pf-text: #f4f5f7;
+		--pf-muted: #cbd5e1;
+		--pf-border: rgba(255, 255, 255, 0.16);
+		--pf-subtle: rgba(255, 255, 255, 0.08);
 		margin: auto;
 		width: min(29rem, calc(100dvw - 1.5rem));
 		padding: 0;
-		border: 1px solid rgba(255, 255, 255, 0.16);
+		border: 1px solid var(--pf-border);
 		border-radius: 16px;
-		background: #12151f;
-		color: #f4f5f7;
+		background: var(--pf-bg);
+		color: var(--pf-text);
 		box-shadow: 0 28px 80px rgba(0, 0, 0, 0.7);
 		color-scheme: dark;
+	}
+
+	dialog.pf-conflict-dialog[data-theme='light'] {
+		--pf-bg: #ffffff;
+		--pf-text: #0f172a;
+		--pf-muted: #475569;
+		--pf-border: rgba(15, 23, 42, 0.16);
+		--pf-subtle: rgba(15, 23, 42, 0.06);
+		color-scheme: light;
 	}
 
 	dialog.pf-conflict-dialog:modal {
@@ -618,14 +911,14 @@
 		margin: 0;
 		font-size: 1.05rem;
 		font-weight: 700;
-		color: #f8fafc;
+		color: var(--pf-text);
 	}
 
 	.pf-conflict-desc {
 		margin: 0.6rem 0 1.1rem;
 		font-size: 0.88rem;
 		line-height: 1.5;
-		color: #cbd5e1;
+		color: var(--pf-muted);
 	}
 
 	.pf-conflict-actions {
