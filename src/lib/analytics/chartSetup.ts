@@ -58,19 +58,19 @@ export function readChartTheme(el?: HTMLElement | null, resolvedTheme?: 'light' 
 
 	return {
 		isDark,
-		text: cssVar('--cr-text', isDark ? '#f8fafc' : '#0f172a'),
-		secondary: cssVar('--cr-secondary', isDark ? '#a1a1aa' : '#64748b'),
-		accent: cssVar('--cr-accent', isDark ? '#3b82f6' : '#2563eb'),
-		accentSoft: isDark ? 'rgba(59, 130, 246, 0.24)' : 'rgba(37, 99, 235, 0.16)',
-		good: cssVar('--cr-good', isDark ? '#34d399' : '#059669'),
-		goodSoft: isDark ? 'rgba(52, 211, 153, 0.24)' : 'rgba(5, 150, 105, 0.16)',
-		warn: isDark ? '#f59e0b' : '#d97706',
-		border: cssVar('--cr-border', isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)'),
-		track: cssVar('--cr-track', isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.08)'),
-		surface: cssVar('--cr-surface', isDark ? '#181a20' : '#ffffff'),
-		tooltipBg: isDark ? 'rgba(15, 17, 23, 0.96)' : 'rgba(255, 255, 255, 0.98)',
-		tooltipText: isDark ? '#f8fafc' : '#0f172a',
-		tooltipBorder: isDark ? 'rgba(255,255,255,0.14)' : 'rgba(15,23,42,0.15)'
+		text: cssVar('--cr-text', isDark ? '#e6edf3' : '#0f172a'),
+		secondary: cssVar('--cr-secondary', isDark ? '#8b949e' : '#64748b'),
+		accent: cssVar('--cr-accent', isDark ? '#2f81f7' : '#2563eb'),
+		accentSoft: isDark ? 'rgba(47, 129, 247, 0.24)' : 'rgba(37, 99, 235, 0.16)',
+		good: cssVar('--cr-good', isDark ? '#3fb950' : '#059669'),
+		goodSoft: isDark ? 'rgba(63, 185, 80, 0.24)' : 'rgba(5, 150, 105, 0.16)',
+		warn: isDark ? '#d29922' : '#d97706',
+		border: cssVar('--cr-border', isDark ? '#30363d' : 'rgba(15,23,42,0.08)'),
+		track: cssVar('--cr-track', isDark ? 'rgba(110, 118, 129, 0.22)' : 'rgba(15,23,42,0.08)'),
+		surface: cssVar('--cr-surface', isDark ? '#161b22' : '#ffffff'),
+		tooltipBg: isDark ? 'rgba(22, 27, 34, 0.96)' : 'rgba(255, 255, 255, 0.98)',
+		tooltipText: isDark ? '#e6edf3' : '#0f172a',
+		tooltipBorder: isDark ? '#30363d' : 'rgba(15,23,42,0.15)'
 	};
 }
 

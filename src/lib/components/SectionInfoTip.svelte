@@ -177,8 +177,8 @@
 		padding: 12px 14px;
 		border-radius: 12px;
 		border: 1px solid var(--cr-border-strong, var(--cr-border));
-		background: var(--cr-surface, #161923);
-		box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
+		background: var(--cr-surface, #161b22);
+		box-shadow: 0 18px 42px rgba(1, 4, 9, 0.5);
 		opacity: 0;
 		visibility: hidden;
 		pointer-events: none;

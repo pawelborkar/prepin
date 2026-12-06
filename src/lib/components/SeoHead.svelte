@@ -50,7 +50,7 @@
 	{/if}
 	<meta name="author" content="Pawel" />
 	<meta name="robots" content={robotsContent} />
-	<meta name="theme-color" content="#09090b" />
+	<meta name="theme-color" content="#0d1117" />
 	<link rel="canonical" href={canonical} />
 	<meta property="og:type" content={ogType} />
 	<meta property="og:locale" content="en_US" />

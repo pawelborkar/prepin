@@ -4,8 +4,8 @@
   "description": "Interactive interview prep for JavaScript, React, Machine Coding, Blind 75, NeetCode 150, Python, PostgreSQL, Applied AI & System Design with FSRS flashcards.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#09090b",
-  "theme_color": "#09090b",
+  "background_color": "#0d1117",
+  "theme_color": "#0d1117",
   "icons": [
     {
       "src": "/assets/favicon-96.png",
