@@ -2,6 +2,7 @@
 	import AppShell from '$lib/components/AppShell.svelte';
 	import SectionInfoTip from '$lib/components/SectionInfoTip.svelte';
 	import SeoHead from '$lib/components/SeoHead.svelte';
+	import StarRating from '$lib/components/StarRating.svelte';
 	import { PATTERN_ENTRIES } from '$lib/seo/catalog';
 	import { buildTaxonomyIndexJsonLd } from '$lib/seo/head';
 
@@ -74,7 +75,7 @@
 						<span class="cr-tag cr-tag--xs cr-diff--medium">Med {pat.mediumCount}</span>
 						<span class="cr-tag cr-tag--xs cr-diff--hard">Hard {pat.hardCount}</span>
 						<span>·</span>
-						<span>Avg {pat.avgStars}★</span>
+						<StarRating rating={pat.avgStars} prefix="Avg" />
 					</div>
 				</a>
 			{/each}

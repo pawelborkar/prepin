@@ -477,6 +477,18 @@ export function questionEntryBySlug(slug: string): QuestionSeoEntry | undefined 
 	return questionEntryBySlugMap.get(slug);
 }
 
+export function computeAverageStars(items: ReadonlyArray<{ stars?: number }>): number {
+	let starSum = 0;
+	let ratedCount = 0;
+	for (const item of items) {
+		if (typeof item.stars === 'number' && Number.isFinite(item.stars) && item.stars > 0) {
+			starSum += item.stars;
+			ratedCount++;
+		}
+	}
+	return ratedCount ? Math.round((starSum / ratedCount + Number.EPSILON) * 10) / 10 : 0;
+}
+
 function buildTaxonomyEntries(kind: 'pattern' | 'data-structure'): TaxonomyEntry[] {
 	const groups = new Map<string, QuestionSeoEntry[]>();
 	for (const entry of QUESTION_ENTRIES) {
@@ -503,12 +515,10 @@ function buildTaxonomyEntries(kind: 'pattern' | 'data-structure'): TaxonomyEntry
 		let easyCount = 0;
 		let mediumCount = 0;
 		let hardCount = 0;
-		let starSum = 0;
 		for (const p of sorted) {
 			if (p.item.difficulty === 'Easy') easyCount++;
 			else if (p.item.difficulty === 'Medium') mediumCount++;
 			else hardCount++;
-			starSum += p.item.stars ?? 0;
 		}
 		results.push({
 			slug,
@@ -519,7 +529,7 @@ function buildTaxonomyEntries(kind: 'pattern' | 'data-structure'): TaxonomyEntry
 			easyCount,
 			mediumCount,
 			hardCount,
-			avgStars: sorted.length ? Math.round((starSum / sorted.length) * 10) / 10 : 0,
+			avgStars: computeAverageStars(sorted.map((p) => p.item)),
 			indexable: sorted.length >= 3
 		});
 	}

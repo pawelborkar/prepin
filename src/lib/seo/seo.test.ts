@@ -5,6 +5,7 @@ import {
 	PATTERN_ENTRIES,
 	QUESTION_ENTRIES,
 	SITE_URL,
+	computeAverageStars,
 	getCategoryItems,
 	getCategoryModules,
 	questionEntryBySlug
@@ -58,6 +59,15 @@ describe('SEO Catalog & pSEO Route Generation', () => {
 
 		expect(DATA_STRUCTURE_ENTRIES.length).toBe(14);
 		expect(DATA_STRUCTURE_ENTRIES.every((d) => d.indexable && d.problems.length >= 3)).toBe(true);
+	});
+
+	it('computes 1-decimal average star ratings ignoring unrated items', () => {
+		expect(computeAverageStars([])).toBe(0);
+		expect(computeAverageStars([{ stars: undefined }, { stars: 0 }])).toBe(0);
+		expect(computeAverageStars([{ stars: 5 }, { stars: 4 }, { stars: undefined }])).toBe(4.5);
+		expect(computeAverageStars([{ stars: 3 }, { stars: 3 }, { stars: 2 }])).toBe(2.7);
+		const dp = PATTERN_ENTRIES.find((p) => p.slug === 'dynamic-programming')!;
+		expect(dp.avgStars).toBe(2.8);
 	});
 });
 

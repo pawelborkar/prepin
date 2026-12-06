@@ -4,6 +4,7 @@
 	import EnrollButton from '$lib/components/EnrollButton.svelte';
 	import SectionInfoTip from '$lib/components/SectionInfoTip.svelte';
 	import SeoHead from '$lib/components/SeoHead.svelte';
+	import StarRating from '$lib/components/StarRating.svelte';
 	import { questionToCardSeed } from '$lib/data/interviewQuestions';
 	import {
 		DATA_STRUCTURE_ENTRIES,
@@ -161,8 +162,10 @@
 			</div>
 			<div class="cr-stat cr-glass">
 				<div class="cr-stat-label">Avg frequency</div>
-				<div class="cr-stat-number">{entry.avgStars}<small>★</small></div>
-				<div class="cr-stat-note">Out of 5 interview stars</div>
+				<div class="cr-stat-number">{entry.avgStars.toFixed(1)}</div>
+				<div class="cr-stat-note">
+					<StarRating rating={entry.avgStars} showValue={false} size="md" />
+				</div>
 			</div>
 			<div class="cr-stat cr-glass">
 				<div class="cr-stat-label">Lists covered</div>

@@ -6,6 +6,7 @@
 	import ProgressRing from '$lib/components/ProgressRing.svelte';
 	import SectionInfoTip from '$lib/components/SectionInfoTip.svelte';
 	import SeoHead from '$lib/components/SeoHead.svelte';
+	import StarRating from '$lib/components/StarRating.svelte';
 	import TimelineChart from '$lib/components/TimelineChart.svelte';
 	import { computeHeatmapTooltipCoords } from '$lib/utils/heatmapTooltip';
 	import {
@@ -957,7 +958,7 @@
 									<span class="cr-tag cr-tag--xs cr-diff--medium">M {tax.mediumDone}/{tax.mediumTotal}</span>
 									<span class="cr-tag cr-tag--xs cr-diff--hard">H {tax.hardDone}/{tax.hardTotal}</span>
 								</span>
-								<span>{tax.avgStars}★</span>
+								<StarRating rating={tax.avgStars} />
 							</div>
 						</a>
 					{/each}
