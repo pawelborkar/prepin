@@ -13,7 +13,11 @@ const JSON_REQUIRED_PATHS = new Set([
 	'/api/accountability/opt-in',
 	'/api/accountability/pacts',
 	'/api/accountability/pacts/join',
-	'/api/accountability/pacts/leave'
+	'/api/accountability/pacts/leave',
+	'/api/notion/connect-intent',
+	'/api/notion/target',
+	'/api/notion/sync',
+	'/api/notion/disconnect'
 ]);
 
 const TAURI_WEBVIEW_ORIGINS = new Set([
