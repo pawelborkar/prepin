@@ -76,6 +76,17 @@
 	let notesDrawerMounted = $state(false);
 	let notesDrawerTarget = $state<NoteDrawerTarget | null>(null);
 
+	let avatarFailed = $state(false);
+	$effect(() => {
+		void syncStore.user?.avatar_url;
+		avatarFailed = false;
+	});
+
+	function avatarInitial(login: string, name?: string): string {
+		const ch = (name || login || '?').trim().charAt(0);
+		return ch ? ch.toUpperCase() : '?';
+	}
+
 	let lastActivePath = untrack(() => activePath);
 	$effect(() => {
 		if (activePath !== lastActivePath) {
@@ -717,45 +728,65 @@
 				</a>
 				<button
 					type="button"
-					class="cr-btn cr-btn--sm cr-btn--cloud"
+					class={syncStore.user
+						? 'cr-btn cr-btn--sm cr-btn--cloud-avatar'
+						: 'cr-btn cr-btn--sm cr-btn--cloud'}
 					onclick={openSyncDialog}
 					aria-label={syncStore.user
-						? `Cloud Backup — signed in as ${syncStore.user.name || syncStore.user.login}`
+						? `Cloud Sync — signed in as ${syncStore.user.name || syncStore.user.login}${syncStore.syncing ? ' (syncing)' : ' (synced)'}`
 						: 'Cloud Backup'}
 					title={syncStore.user
-						? `Cloud Backup · Signed in as ${syncStore.user.name || syncStore.user.login}`
+						? `Cloud Sync · Signed in as ${syncStore.user.name || syncStore.user.login}`
 						: 'Cloud Backup'}
 				>
-					<svg
-						class="cr-ico cr-ico--sm cr-ico--cloud"
-						viewBox="0 0 24 24"
-						fill="none"
-						aria-hidden="true"
-					>
-						<path
-							d="M17.5 19H8.75a6.25 6.25 0 1 1 5.95-8.17A4.25 4.25 0 1 1 17.5 19Z"
-							fill="currentColor"
-							fill-opacity="0.2"
-							stroke="currentColor"
-							stroke-width="1.85"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-						/>
-						<path
-							d="M12 15.25v-4.5m0 0-1.9 1.9M12 10.75l1.9 1.9"
-							stroke="currentColor"
-							stroke-width="1.8"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-						/>
-					</svg>
-					<span class="cr-btn-label">Cloud Backup</span>
 					{#if syncStore.user}
-						<span
-							class="cr-cloud-dot"
-							class:is-syncing={syncStore.syncing}
+						<span class="cr-avatar-wrap">
+							{#if syncStore.user.avatar_url && !avatarFailed}
+								<img
+									src={syncStore.user.avatar_url}
+									alt=""
+									width="26"
+									height="26"
+									class="cr-toolbar-avatar"
+									referrerpolicy="no-referrer"
+									onerror={() => (avatarFailed = true)}
+								/>
+							{:else}
+								<span class="cr-toolbar-avatar cr-toolbar-avatar--initial" aria-hidden="true">
+									{avatarInitial(syncStore.user.login, syncStore.user.name)}
+								</span>
+							{/if}
+							<span
+								class="cr-cloud-dot cr-cloud-dot--avatar"
+								class:is-syncing={syncStore.syncing}
+								aria-hidden="true"
+							></span>
+						</span>
+					{:else}
+						<svg
+							class="cr-ico cr-ico--sm cr-ico--cloud"
+							viewBox="0 0 24 24"
+							fill="none"
 							aria-hidden="true"
-						></span>
+						>
+							<path
+								d="M17.5 19H8.75a6.25 6.25 0 1 1 5.95-8.17A4.25 4.25 0 1 1 17.5 19Z"
+								fill="currentColor"
+								fill-opacity="0.2"
+								stroke="currentColor"
+								stroke-width="1.85"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+							/>
+							<path
+								d="M12 15.25v-4.5m0 0-1.9 1.9M12 10.75l1.9 1.9"
+								stroke="currentColor"
+								stroke-width="1.8"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+							/>
+						</svg>
+						<span class="cr-btn-label">Cloud Backup</span>
 					{/if}
 				</button>
 				<div class="cr-toolbar-divider" aria-hidden="true"></div>
