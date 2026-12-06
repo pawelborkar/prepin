@@ -63,11 +63,40 @@ export interface KvRecord {
 	value: unknown;
 }
 
+export type FocusTaskKind =
+	| 'solve'
+	| 'review-srs'
+	| 'concept-draft'
+	| 'notes'
+	| 'roadmap-task';
+
+export interface FocusSessionRecord {
+	sessionId: string;
+	source: 'pomodoro.in' | 'prepin-local';
+	mode: 'focus' | 'shortBreak' | 'longBreak';
+	durationMs: number;
+	startedAt: number;
+	completedAt: number;
+	completed: boolean;
+	distractions: number;
+	qualityScore: number;
+	trackGroup: 'frontend' | 'dsa' | 'backend' | 'ai-systems';
+	topicId: string;
+	topicLabel: string;
+	questionKey?: string;
+	questionTitle?: string;
+	taskId: string;
+	taskKind: FocusTaskKind;
+	taskLabel: string;
+	updatedAt: number;
+}
+
 class OsStudyDB extends Dexie {
 	notes!: Table<NoteRecord, string>;
 	cards!: Table<SrsCardRecord, string>;
 	revlogs!: Table<SrsRevlogRecord, number>;
 	kv!: Table<KvRecord, string>;
+	focusSessions!: Table<FocusSessionRecord, string>;
 
 	constructor() {
 		super('os_pawel_study_v1');
@@ -76,6 +105,13 @@ class OsStudyDB extends Dexie {
 			cards: '&key, page, category, updatedAt',
 			revlogs: '++id, key, reviewAt',
 			kv: '&key'
+		});
+		this.version(2).stores({
+			notes: '&key, scope, page, updatedAt',
+			cards: '&key, page, category, updatedAt',
+			revlogs: '++id, key, reviewAt',
+			kv: '&key',
+			focusSessions: '&sessionId, topicId, questionKey, taskId, taskKind, completedAt, updatedAt'
 		});
 	}
 }

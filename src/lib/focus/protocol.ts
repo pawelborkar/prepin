@@ -1,0 +1,286 @@
+import type { FocusTaskKind } from '$lib/db/dexie';
+
+export const POMODORO_EMBED_ORIGIN = 'https://pomodoro.in';
+export const POMODORO_EMBED_URL = 'https://pomodoro.in/embed';
+export const POMODORO_DASHBOARD_URL = 'https://pomodoro.in';
+
+export const MIN_FOCUS_MINUTES = 5;
+export const MAX_FOCUS_MINUTES = 90;
+export const MIN_BREAK_MINUTES = 1;
+export const MAX_BREAK_MINUTES = 30;
+
+export type TrackGroup = 'frontend' | 'dsa' | 'backend' | 'ai-systems';
+export type TimerMode = 'focus' | 'shortBreak' | 'longBreak';
+
+export interface PrepinFocusContext {
+	source: 'prepin';
+	trackGroup: TrackGroup;
+	topicId: string;
+	topicLabel: string;
+	questionKey?: string;
+	questionTitle?: string;
+	taskId: string;
+	taskKind: FocusTaskKind;
+	taskLabel: string;
+}
+
+export type PomodoroCommand =
+	| 'start'
+	| 'pause'
+	| 'reset'
+	| 'save-and-reset'
+	| 'discard'
+	| 'skip'
+	| 'log-distraction';
+
+export interface PomodoroStatePayload {
+	isActive: boolean;
+	mode: TimerMode;
+	remainingMs: number;
+	durationMs: number;
+	startedAt: number | null;
+	distractions: number;
+	activeExternalId?: string | null;
+}
+
+export interface PomodoroSessionCompletedPayload {
+	sessionId: string;
+	mode: TimerMode;
+	durationMs: number;
+	startedAt: number;
+	completedAt: number;
+	completed: boolean;
+	distractions: number;
+	qualityScore?: number;
+	category: string;
+	externalId?: string | null;
+	meta?: Partial<PrepinFocusContext> | null;
+}
+
+export type ParsedPomodoroMessage =
+	| { type: 'POMODORO_READY'; payload: Partial<PomodoroStatePayload> }
+	| { type: 'POMODORO_STATE_CHANGE'; payload: PomodoroStatePayload }
+	| { type: 'POMODORO_SESSION_COMPLETED'; payload: PomodoroSessionCompletedPayload };
+
+interface OriginLike {
+	isSameOrigin(other: OriginLike): boolean;
+}
+
+interface OriginConstructorLike {
+	from(value: unknown): OriginLike;
+}
+
+function getOriginApi(): OriginConstructorLike | null {
+	const g = globalThis as unknown as { Origin?: OriginConstructorLike };
+	return typeof g.Origin?.from === 'function' ? g.Origin : null;
+}
+
+function extractOriginCandidate(candidate: unknown): OriginLike {
+	const OriginApi = getOriginApi();
+	if (!OriginApi) throw new Error('Origin API unavailable');
+	try {
+		return OriginApi.from(candidate);
+	} catch (err) {
+		if (typeof MessageEvent !== 'undefined' && candidate instanceof MessageEvent) {
+			return OriginApi.from(candidate.origin);
+		}
+		throw err;
+	}
+}
+
+/**
+ * Validates that a message or URL matches `https://pomodoro.in` using the `Origin` API
+ * when available, falling back to strict `URL` tuple-origin comparison.
+ */
+export function isTrustedPomodoroOrigin(candidate: unknown): boolean {
+	try {
+		const OriginApi = getOriginApi();
+		if (OriginApi) {
+			return extractOriginCandidate(candidate).isSameOrigin(OriginApi.from(POMODORO_EMBED_ORIGIN));
+		}
+		const urlString =
+			typeof candidate === 'string'
+				? candidate
+				: typeof MessageEvent !== 'undefined' && candidate instanceof MessageEvent
+					? candidate.origin
+					: '';
+		if (!urlString) return false;
+		const parsed = new URL(urlString);
+		const trusted = new URL(POMODORO_EMBED_ORIGIN);
+		return parsed.origin !== 'null' && parsed.origin === trusted.origin;
+	} catch {
+		return false;
+	}
+}
+
+export function clampFocusMinutes(minutes: number): number {
+	if (!Number.isFinite(minutes)) return 25;
+	return Math.max(MIN_FOCUS_MINUTES, Math.min(MAX_FOCUS_MINUTES, Math.round(minutes)));
+}
+
+export function clampBreakMinutes(minutes: number): number {
+	if (!Number.isFinite(minutes)) return 5;
+	return Math.max(MIN_BREAK_MINUTES, Math.min(MAX_BREAK_MINUTES, Math.round(minutes)));
+}
+
+export function buildPomodoroEmbedUrl(
+	context?: PrepinFocusContext | null,
+	opts?: { focusMinutes?: number; theme?: 'dark' | 'light' }
+): string {
+	const url = new URL(POMODORO_EMBED_URL);
+	url.searchParams.set('source', 'prepin');
+	if (opts?.focusMinutes !== undefined) {
+		url.searchParams.set('focus', String(clampFocusMinutes(opts.focusMinutes)));
+	}
+	if (opts?.theme) {
+		url.searchParams.set('theme', opts.theme);
+	}
+	if (context) {
+		url.searchParams.set('category', context.topicLabel);
+		url.searchParams.set('task', context.taskLabel);
+		url.searchParams.set('externalId', context.taskId);
+	}
+	return url.toString();
+}
+
+export function computeSessionQuality(durationMs: number, distractions: number): number {
+	const mins = Math.max(0, durationMs) / 60_000;
+	if (mins <= 0) return 0;
+	const safeDistractions = Math.max(0, Number.isFinite(distractions) ? distractions : 0);
+	return Math.max(0, Math.round(100 - (safeDistractions / (mins / 60)) * 5));
+}
+
+export function formatCountdown(ms: number): string {
+	const totalSec = Math.max(0, Math.ceil(ms / 1000));
+	const mins = Math.floor(totalSec / 60);
+	const secs = totalSec % 60;
+	return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export function formatFocusDuration(ms: number): string {
+	if (ms <= 0) return '0m';
+	if (ms < 60_000) return '<1m';
+	const totalMins = Math.round(ms / 60_000);
+	if (totalMins < 60) return `${totalMins}m`;
+	const hours = Math.floor(totalMins / 60);
+	const remMins = totalMins % 60;
+	return remMins > 0 ? `${hours}h ${remMins}m` : `${hours}h`;
+}
+
+function isTimerMode(value: unknown): value is TimerMode {
+	return value === 'focus' || value === 'shortBreak' || value === 'longBreak';
+}
+
+export function parsePomodoroEmbedMessage(event: MessageEvent): ParsedPomodoroMessage | null {
+	if (!isTrustedPomodoroOrigin(event)) return null;
+	const raw = event.data;
+	if (!raw || typeof raw !== 'object') return null;
+	const msg = raw as { type?: unknown; payload?: unknown };
+
+	if (msg.type === 'POMODORO_READY') {
+		const p = (msg.payload && typeof msg.payload === 'object' ? msg.payload : {}) as Record<
+			string,
+			unknown
+		>;
+		return {
+			type: 'POMODORO_READY',
+			payload: {
+				isActive: typeof p.isActive === 'boolean' ? p.isActive : false,
+				mode: isTimerMode(p.mode) ? p.mode : 'focus',
+				remainingMs:
+					typeof p.remainingMs === 'number' && Number.isFinite(p.remainingMs)
+						? Math.max(0, p.remainingMs)
+						: undefined,
+				durationMs:
+					typeof p.durationMs === 'number' && Number.isFinite(p.durationMs)
+						? Math.max(0, p.durationMs)
+						: undefined,
+				startedAt:
+					typeof p.startedAt === 'number' && Number.isFinite(p.startedAt) ? p.startedAt : null,
+				distractions:
+					typeof p.distractions === 'number' && Number.isFinite(p.distractions)
+						? Math.max(0, Math.round(p.distractions))
+						: 0
+			}
+		};
+	}
+
+	if (msg.type === 'POMODORO_STATE_CHANGE' && msg.payload && typeof msg.payload === 'object') {
+		const p = msg.payload as Record<string, unknown>;
+		if (
+			typeof p.isActive !== 'boolean' ||
+			!isTimerMode(p.mode) ||
+			typeof p.remainingMs !== 'number' ||
+			!Number.isFinite(p.remainingMs) ||
+			typeof p.durationMs !== 'number' ||
+			!Number.isFinite(p.durationMs)
+		) {
+			return null;
+		}
+		return {
+			type: 'POMODORO_STATE_CHANGE',
+			payload: {
+				isActive: p.isActive,
+				mode: p.mode,
+				remainingMs: Math.max(0, p.remainingMs),
+				durationMs: Math.max(0, p.durationMs),
+				startedAt:
+					typeof p.startedAt === 'number' && Number.isFinite(p.startedAt) ? p.startedAt : null,
+				distractions:
+					typeof p.distractions === 'number' && Number.isFinite(p.distractions)
+						? Math.max(0, Math.round(p.distractions))
+						: 0,
+				activeExternalId: typeof p.activeExternalId === 'string' ? p.activeExternalId : null
+			}
+		};
+	}
+
+	if (msg.type === 'POMODORO_SESSION_COMPLETED' && msg.payload && typeof msg.payload === 'object') {
+		const p = msg.payload as Record<string, unknown>;
+		if (
+			typeof p.sessionId !== 'string' ||
+			!p.sessionId ||
+			!isTimerMode(p.mode) ||
+			typeof p.durationMs !== 'number' ||
+			!Number.isFinite(p.durationMs) ||
+			p.durationMs <= 0 ||
+			typeof p.startedAt !== 'number' ||
+			!Number.isFinite(p.startedAt) ||
+			typeof p.completedAt !== 'number' ||
+			!Number.isFinite(p.completedAt)
+		) {
+			return null;
+		}
+		return {
+			type: 'POMODORO_SESSION_COMPLETED',
+			payload: {
+				sessionId: p.sessionId,
+				mode: p.mode,
+				durationMs: Math.round(p.durationMs),
+				startedAt: p.startedAt,
+				completedAt: p.completedAt,
+				completed: typeof p.completed === 'boolean' ? p.completed : true,
+				distractions:
+					typeof p.distractions === 'number' && Number.isFinite(p.distractions)
+						? Math.max(0, Math.round(p.distractions))
+						: 0,
+				qualityScore:
+					typeof p.qualityScore === 'number' && Number.isFinite(p.qualityScore)
+						? Math.max(0, Math.min(100, Math.round(p.qualityScore)))
+						: undefined,
+				category: typeof p.category === 'string' ? p.category : '',
+				externalId: typeof p.externalId === 'string' ? p.externalId : null,
+				meta: p.meta && typeof p.meta === 'object' ? (p.meta as Partial<PrepinFocusContext>) : null
+			}
+		};
+	}
+
+	return null;
+}
+
+export function trackGroupForCategory(cat: string): TrackGroup {
+	if (cat === 'python' || cat === 'database') return 'backend';
+	if (cat === 'ai' || cat === 'system-design') return 'ai-systems';
+	if (cat === 'dsa' || cat === 'blind75' || cat === 'neetcode150') return 'dsa';
+	return 'frontend';
+}
