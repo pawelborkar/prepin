@@ -25,8 +25,11 @@
 	import { trackGroupForCategory } from '$lib/focus/protocol';
 	import { focusStore } from '$lib/stores/focus.svelte';
 	import { gamificationStore } from '$lib/stores/gamification.svelte';
+	import { roadmapStore } from '$lib/stores/roadmap.svelte';
 	import { studyStore, type ReviewUndoEntry } from '$lib/stores/study.svelte';
-	import NoteEditor from './NoteEditor.svelte';
+	import { createSheetDialogController } from '$lib/utils/dialogSheet';
+	import type { NoteDrawerTarget } from '$lib/components/NotesDrawer.svelte';
+	import '$lib/styles/apple-sheet.css';
 
 	type DialogUndoEntry = ReviewUndoEntry & { calibrationReviewAt?: number };
 
@@ -38,6 +41,8 @@
 		onClose: () => void;
 		starterCandidates?: CardSeedInput[];
 		onReviewed?: (cardKey: string) => void;
+		onOpenNotes?: (target: NoteDrawerTarget) => void;
+		notesOpen?: boolean;
 		initialTab?: DialogTab;
 		focusCardKey?: string | null;
 	}
@@ -56,6 +61,8 @@
 		onClose,
 		starterCandidates = [],
 		onReviewed,
+		onOpenNotes,
+		notesOpen = false,
 		initialTab = 'review',
 		focusCardKey = null
 	}: Props = $props();
@@ -64,14 +71,11 @@
 	let revealBtnEl: HTMLButtonElement | undefined = $state();
 	let answerEl: HTMLDivElement | undefined = $state();
 	let scratchpadEl: HTMLTextAreaElement | undefined = $state();
-	let drawerEl: HTMLElement | undefined = $state();
-	let dragHandleEl: HTMLButtonElement | undefined = $state();
 	let tabEls = $state<Record<DialogTab, HTMLButtonElement | undefined>>({
 		review: undefined,
 		deck: undefined,
 		stats: undefined
 	});
-	let lastNotesTriggerEl: HTMLElement | null = null;
 
 	let activeTab = $state<DialogTab>('review');
 	let scopeFilter = $state<string>('all');
@@ -87,7 +91,6 @@
 	let flipped = $state(false);
 	let scratchpad = $state('');
 	let showScratchpad = $state(false);
-	let showNotes = $state(false);
 	let showInfo = $state(false);
 	let sessionReviewed = $state(0);
 	let sessionCounts = $state({ again: 0, hard: 0, good: 0, easy: 0 });
@@ -97,14 +100,8 @@
 	let cardShownAtMs = $state(Date.now());
 	let selectedConfidence = $state<ConfidenceProb | null>(null);
 	let statusFeedback = $state('');
-	let drawerHeightPx = $state<number | null>(null);
-	let isDraggingDrawer = $state(false);
-	let drawerAnnouncement = $state('');
-	let dragStartY = 0;
-	let dragStartHeight = 0;
-	let lastRawDragHeight = 0;
-	let dragMoved = false;
-	let pressedOutside = false;
+
+	const sheet = createSheetDialogController();
 
 	const effectiveStarterCandidates = $derived(
 		starterCandidates.length > 0 ? starterCandidates : ALL_STARTER_CANDIDATES
@@ -262,6 +259,7 @@
 	$effect(() => {
 		if (!dialogEl) return;
 		if (open && !dialogEl.open) {
+			sheet.resetOnOpen(dialogEl);
 			activeTab = initialTab;
 			scopeFilter = 'all';
 			studyAheadMode = false;
@@ -270,7 +268,6 @@
 			flipped = false;
 			scratchpad = '';
 			showScratchpad = false;
-			showNotes = false;
 			statusFeedback = '';
 			cardSeconds = 0;
 			cardShownAtMs = Date.now();
@@ -284,8 +281,8 @@
 			}
 			void studyStore.ensureLoaded();
 			dialogEl.showModal();
-		} else if (!open && dialogEl.open) {
-			dialogEl.close();
+		} else if (!open && dialogEl.open && !sheet.isClosing) {
+			void sheet.close(dialogEl);
 		}
 	});
 
@@ -298,26 +295,8 @@
 	});
 
 	function handleCloseEvent() {
-		if (dialogEl) dialogEl.returnValue = '';
+		sheet.resetOnClose(dialogEl);
 		onClose();
-	}
-
-	function isOutsideDialog(e: PointerEvent, el: HTMLDialogElement): boolean {
-		const r = el.getBoundingClientRect();
-		return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-	}
-
-	function handlePointerDown(e: PointerEvent) {
-		if (!dialogEl || 'closedBy' in HTMLDialogElement.prototype) return;
-		pressedOutside = isOutsideDialog(e, dialogEl);
-	}
-
-	function handlePointerUp(e: PointerEvent) {
-		if (!dialogEl || 'closedBy' in HTMLDialogElement.prototype) return;
-		if (pressedOutside && isOutsideDialog(e, dialogEl)) {
-			dialogEl.close();
-		}
-		pressedOutside = false;
 	}
 
 	function dismissHint() {
@@ -330,7 +309,6 @@
 	}
 
 	function switchTab(tab: DialogTab, focusTabBtn = false) {
-		if (showNotes) closeNotesDrawer();
 		activeTab = tab;
 		if (focusTabBtn) {
 			queueMicrotask(() => tabEls[tab]?.focus({ preventScroll: true }));
@@ -356,7 +334,6 @@
 		flipped = false;
 		scratchpad = '';
 		showScratchpad = false;
-		showNotes = false;
 		cardSeconds = 0;
 		cardShownAtMs = Date.now();
 		selectedConfidence = null;
@@ -540,135 +517,27 @@
 		}
 	}
 
-	function getDrawerBounds(): { min: number; max: number } {
-		const dialogH = dialogEl?.clientHeight ?? 640;
-		const max = Math.max(220, dialogH - 44);
-		const min = Math.min(180, max);
-		return { min, max };
-	}
-
-	function clampDrawerHeight(px: number): number {
-		const { min, max } = getDrawerBounds();
-		return Math.round(Math.max(min, Math.min(max, px)));
-	}
-
-	function openNotesDrawer(trigger?: HTMLElement | null) {
-		if (!currentCard) return;
-		lastNotesTriggerEl = trigger ?? (document.activeElement as HTMLElement | null);
-		if (drawerHeightPx === null) {
-			const dialogH = dialogEl?.clientHeight ?? 620;
-			drawerHeightPx = clampDrawerHeight(Math.max(dialogH * 0.62, 320));
-		} else {
-			drawerHeightPx = clampDrawerHeight(drawerHeightPx);
-		}
-		showNotes = true;
-		queueMicrotask(() => {
-			const focusTarget =
-				drawerEl?.querySelector<HTMLElement>('textarea') ??
-				drawerEl?.querySelector<HTMLElement>('.os-note-btn, .os-drawer-close');
-			focusTarget?.focus({ preventScroll: true });
+	function openNotesDrawer() {
+		if (!currentCard || !onOpenNotes) return;
+		onOpenNotes({
+			noteKey: `item:${currentCard.key}`,
+			scope: 'item',
+			page: currentCard.page,
+			title: currentCard.title,
+			subtitle: currentCard.category
 		});
-	}
-
-	function closeNotesDrawer() {
-		if (!showNotes) return;
-		showNotes = false;
-		isDraggingDrawer = false;
-		queueMicrotask(() => {
-			if (lastNotesTriggerEl && dialogEl?.contains(lastNotesTriggerEl)) {
-				lastNotesTriggerEl.focus({ preventScroll: true });
-			} else if (flipped) {
-				answerEl?.focus({ preventScroll: true });
-			} else {
-				revealBtnEl?.focus({ preventScroll: true });
-			}
-			lastNotesTriggerEl = null;
-		});
-	}
-
-	function toggleNotesDrawer(trigger?: HTMLElement | null) {
-		if (showNotes) closeNotesDrawer();
-		else openNotesDrawer(trigger);
-	}
-
-	function announceDrawerHeight(px: number) {
-		const dialogH = dialogEl?.clientHeight ?? 640;
-		const pct = Math.round((px / dialogH) * 100);
-		drawerAnnouncement = `Notes drawer height ${pct}%`;
-	}
-
-	function cycleDrawerPreset() {
-		const dialogH = dialogEl?.clientHeight ?? 640;
-		const half = clampDrawerHeight(dialogH * 0.52);
-		const tall = clampDrawerHeight(dialogH * 0.82);
-		const compact = clampDrawerHeight(dialogH * 0.34);
-		const current = drawerHeightPx ?? half;
-		const next = current < half - 20 ? half : current < tall - 20 ? tall : compact;
-		drawerHeightPx = next;
-		announceDrawerHeight(next);
-	}
-
-	function handleDrawerPointerDown(e: PointerEvent) {
-		if (e.button !== 0 || !dragHandleEl || !drawerEl) return;
-		dragStartY = e.clientY;
-		dragStartHeight = drawerEl.getBoundingClientRect().height;
-		lastRawDragHeight = dragStartHeight;
-		dragMoved = false;
-		dragHandleEl.setPointerCapture(e.pointerId);
-	}
-
-	function handleDrawerPointerMove(e: PointerEvent) {
-		if (!dragHandleEl?.hasPointerCapture(e.pointerId)) return;
-		const deltaY = dragStartY - e.clientY;
-		if (!dragMoved && Math.abs(deltaY) < 4) return;
-		dragMoved = true;
-		isDraggingDrawer = true;
-		lastRawDragHeight = dragStartHeight + deltaY;
-		drawerHeightPx = clampDrawerHeight(lastRawDragHeight);
-	}
-
-	function handleDrawerLostCapture() {
-		const shouldDismiss = dragMoved && lastRawDragHeight < 115;
-		isDraggingDrawer = false;
-		if (shouldDismiss) {
-			const dialogH = dialogEl?.clientHeight ?? 640;
-			drawerHeightPx = clampDrawerHeight(dialogH * 0.52);
-			closeNotesDrawer();
-		} else if (dragMoved && drawerHeightPx !== null) {
-			announceDrawerHeight(drawerHeightPx);
-		}
-		dragMoved = false;
-	}
-
-	function handleDrawerHandleKeydown(e: KeyboardEvent) {
-		const { min, max } = getDrawerBounds();
-		const current = drawerHeightPx ?? clampDrawerHeight((dialogEl?.clientHeight ?? 640) * 0.52);
-		let next: number | null = null;
-		if (e.key === 'ArrowUp') next = clampDrawerHeight(current + 28);
-		else if (e.key === 'ArrowDown') next = clampDrawerHeight(current - 28);
-		else if (e.key === 'Home') next = max;
-		else if (e.key === 'End') next = min;
-		else if (e.key === 'Enter' || e.key === ' ') {
-			e.preventDefault();
-			cycleDrawerPreset();
-			return;
-		}
-		if (next !== null) {
-			e.preventDefault();
-			drawerHeightPx = next;
-			announceDrawerHeight(next);
-		}
 	}
 
 	function handleDialogCancel(e: Event) {
-		if (showNotes) {
+		if (notesOpen) {
 			e.preventDefault();
-			closeNotesDrawer();
+			return;
 		}
+		sheet.onCancel(e, dialogEl);
 	}
 
 	function handleKeydown(e: KeyboardEvent) {
-		if (!open) return;
+		if (!open || notesOpen) return;
 		const target = e.target as HTMLElement | null;
 		const tag = target?.tagName;
 		if (tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT' || target?.isContentEditable) {
@@ -678,7 +547,7 @@
 		if (activeTab !== 'review') return;
 
 		if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
-			if (undoStack.length > 0 && !showNotes) {
+			if (undoStack.length > 0) {
 				e.preventDefault();
 				void undoLast();
 			}
@@ -688,13 +557,6 @@
 		if (e.metaKey || e.ctrlKey || e.altKey) return;
 
 		const key = e.key.toLowerCase();
-		if (showNotes) {
-			if (key === 'n') {
-				e.preventDefault();
-				closeNotesDrawer();
-			}
-			return;
-		}
 
 		if (key === 'z' && undoStack.length > 0) {
 			e.preventDefault();
@@ -716,7 +578,7 @@
 		}
 		if (key === 'n') {
 			e.preventDefault();
-			toggleNotesDrawer();
+			openNotesDrawer();
 			return;
 		}
 		if (key === 'b' || e.key === '-') {
@@ -772,13 +634,18 @@
 
 <dialog
 	bind:this={dialogEl}
-	class="os-dialog os-anki-dialog"
+	class="os-dialog os-apple-sheet os-anki-dialog"
+	data-theme={roadmapStore.resolvedTheme}
 	closedby="any"
 	aria-labelledby="os-srs-dialog-title"
 	oncancel={handleDialogCancel}
 	onclose={handleCloseEvent}
-	onpointerdown={handlePointerDown}
-	onpointerup={handlePointerUp}
+	onpointerdown={(e) => {
+		if (!notesOpen) sheet.onPointerDown(e, dialogEl);
+	}}
+	onpointerup={(e) => {
+		if (!notesOpen) sheet.onPointerUp(e, dialogEl);
+	}}
 >
 	<div class="os-anki-progress" aria-hidden="true">
 		<span style={`width:${progressPct}%`}></span>
@@ -881,8 +748,8 @@
 					<button
 						type="button"
 						class="os-anki-tool-btn"
-						aria-pressed={showNotes}
-						onclick={(e) => toggleNotesDrawer(e.currentTarget)}
+						aria-pressed={notesOpen}
+						onclick={openNotesDrawer}
 						title="Open notes drawer (N)"
 					>
 						Notes{existingNote?.markdown.trim() ? ' •' : ''}
@@ -914,7 +781,16 @@
 					</button>
 				{/if}
 			{/if}
-			<button type="button" class="os-dialog-close" onclick={() => dialogEl?.close()}>Close</button>
+			<button
+				type="button"
+				class="ap-close-btn"
+				aria-label="Close dialog"
+				onclick={() => sheet.close(dialogEl)}
+			>
+				<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+					<path d="M2 2l8 8M10 2L2 10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+				</svg>
+			</button>
 		</div>
 	</div>
 
@@ -1148,7 +1024,7 @@
 											<button
 												type="button"
 												class="os-note-btn"
-												onclick={(e) => openNotesDrawer(e.currentTarget)}
+												onclick={openNotesDrawer}
 											>
 												Edit (N)
 											</button>
@@ -1160,7 +1036,7 @@
 										<button
 											type="button"
 											class="os-note-btn"
-											onclick={(e) => openNotesDrawer(e.currentTarget)}
+											onclick={openNotesDrawer}
 										>
 											+ Add personal note (N)
 										</button>
@@ -1208,25 +1084,25 @@
 
 						<div class="os-anki-done-actions">
 							{#if buriedKeys.size > 0}
-								<button type="button" class="os-pill-btn os-pill-btn--accent" onclick={unburyAll}>
+								<button type="button" class="ap-btn ap-btn--primary" onclick={unburyAll}>
 									Review {buriedKeys.size} Skipped Card{buriedKeys.size === 1 ? '' : 's'}
 								</button>
 							{/if}
 							{#if studyAheadPool.length > 0}
 								<button
 									type="button"
-									class="os-pill-btn os-pill-btn--accent"
+									class="ap-btn ap-btn--primary"
 									onclick={() => startStudyAhead(10)}
 								>
 									Study Ahead ({Math.min(10, studyAheadPool.length)} cards)
 								</button>
 							{/if}
 							{#if remainingStarterCount > 0}
-								<button type="button" class="os-pill-btn" onclick={enrollMore}>
+								<button type="button" class="ap-btn ap-btn--subtle" onclick={enrollMore}>
 									+ Enroll 10 80/20 Cards
 								</button>
 							{/if}
-							<button type="button" class="os-pill-btn" onclick={() => switchTab('deck', true)}>
+							<button type="button" class="ap-btn ap-btn--subtle" onclick={() => switchTab('deck', true)}>
 								Browse Deck &amp; Packs
 							</button>
 						</div>
@@ -1648,75 +1524,5 @@
 				<span><kbd>I</kbd> Info</span>
 			</div>
 		</div>
-
-		<button
-			type="button"
-			class="os-notes-scrim"
-			data-open={showNotes}
-			tabindex="-1"
-			inert={!showNotes}
-			aria-label="Close notes drawer"
-			onclick={closeNotesDrawer}
-		></button>
-
-		<section
-			bind:this={drawerEl}
-			class="os-notes-drawer"
-			data-open={showNotes}
-			data-dragging={isDraggingDrawer}
-			inert={!showNotes}
-			aria-label="Personal notes drawer"
-			style={drawerHeightPx ? `height:${drawerHeightPx}px` : undefined}
-		>
-			<button
-				bind:this={dragHandleEl}
-				type="button"
-				class="os-drawer-handle"
-				class:is-dragging={isDraggingDrawer}
-				aria-label="Resize notes drawer. Drag or use Up and Down arrow keys to adjust height."
-				onpointerdown={handleDrawerPointerDown}
-				onpointermove={handleDrawerPointerMove}
-				onlostpointercapture={handleDrawerLostCapture}
-				onkeydown={handleDrawerHandleKeydown}
-			>
-				<span class="os-drawer-pill" aria-hidden="true"></span>
-			</button>
-
-			<div class="os-notes-drawer-head">
-				<div class="os-notes-drawer-title">
-					<strong>Notes</strong>
-					<span>{currentCard.title}</span>
-				</div>
-				<div class="os-notes-drawer-actions">
-					<button
-						type="button"
-						class="os-note-btn"
-						onclick={cycleDrawerPreset}
-						title="Cycle drawer height"
-					>
-						Resize
-					</button>
-					<button
-						type="button"
-						class="os-note-btn os-drawer-close"
-						onclick={closeNotesDrawer}
-						title="Close notes drawer (Esc or N)"
-					>
-						Done
-					</button>
-				</div>
-			</div>
-
-			<div class="os-notes-drawer-body">
-				<NoteEditor
-					noteKey={`item:${currentCard.key}`}
-					scope="item"
-					page={currentCard.page}
-					title={currentCard.title}
-					compact={false}
-				/>
-			</div>
-			<div class="os-sr-only" aria-live="polite">{drawerAnnouncement}</div>
-		</section>
 	{/if}
 </dialog>

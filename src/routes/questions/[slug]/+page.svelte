@@ -110,7 +110,7 @@
 		</nav>
 	{/snippet}
 
-	{#snippet children({ openReviewDialog })}
+	{#snippet children({ openReviewDialog, openNotesDrawer })}
 		<article class="cr-question-page">
 			<header class="cr-qp-header cr-glass">
 				<div class="cr-qp-badges">
@@ -377,6 +377,15 @@
 					title={item.title}
 					cardSeed={questionToCardSeed(item)}
 					compact={false}
+					onPopOut={() =>
+						openNotesDrawer({
+							noteKey: `item:${entry.pKey}`,
+							scope: 'item',
+							page: 'interview-questions',
+							title: item.title,
+							href: entry.path,
+							subtitle: primaryCategory.navLabel
+						})}
 				/>
 			</section>
 

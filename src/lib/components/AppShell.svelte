@@ -150,6 +150,7 @@
 	}
 
 	const pct = (done: number, total: number) => (total ? Math.round((done / total) * 100) : 0);
+	const overviewPct = $derived(pct(roadmapStore.sidebarDone, uniqueAllQuestions.length));
 
 	const shortFrontendCount = allQuestions.filter(
 		(i) => i.track === 'short' && !isDsaCategory(i.category)
@@ -318,13 +319,6 @@
 			finalizeDrawerClose(false);
 		}
 	}
-
-	function resetAllProgress() {
-		if (!window.confirm('Reset all completed exercises in both tracks? This cannot be undone.'))
-			return;
-		roadmapStore.resetAllProgress();
-		if (isMobile && drawerActive) finalizeDrawerClose(false);
-	}
 </script>
 
 <div
@@ -415,9 +409,6 @@
 					r="1"
 				/></symbol
 			>
-			<symbol id="cr-i-reset" viewBox="0 0 24 24"
-				><path d="M3 11a9 9 0 1 1 2.6 6.4M3 4v7h7" /></symbol
-			>
 			<symbol id="cr-i-cards" viewBox="0 0 24 24"
 				><rect x="4" y="6" width="14" height="14" rx="2.5" /><path
 					d="M8 6V4.5A2.5 2.5 0 0 1 10.5 2H19a2 2 0 0 1 2 2v11.5a2.5 2.5 0 0 1-2.5 2.5H18"
@@ -429,14 +420,10 @@
 			<symbol id="cr-i-user" viewBox="0 0 24 24"
 				><circle cx="12" cy="8" r="4" /><path d="M4 20a8 8 0 0 1 16 0" /></symbol
 			>
-			<symbol id="cr-i-dashboard" viewBox="0 0 24 24"
-				><path d="M4 19V9m6 10V5m6 14v-7m6 7V8" /></symbol
-			>
 			<symbol id="cr-i-timer" viewBox="0 0 24 24"
 				><circle cx="12" cy="13" r="8" /><path d="M12 9v4l2.5 2.5M9 2h6" /></symbol
 			>
-		</defs></svg
-	>
+		</defs></svg>
 
 	<div class="cr-drawer-backdrop" aria-hidden="true"></div>
 
@@ -481,13 +468,27 @@
 					<nav class="cr-nav" aria-label="Progress overview">
 						<a
 							href="/dashboard"
-							class="cr-nav-item"
+							class="cr-nav-item cr-nav-progress"
 							aria-current={activePath === '/dashboard' ? 'page' : undefined}
+							aria-label={`Progress Dashboard (${overviewPct}%)`}
+							title="Progress Dashboard"
 							onclick={handleNavClick}
 						>
-							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-dashboard" /></svg> Progress
-							Dashboard
-							<span class="cr-trailing">{pct(roadmapStore.sidebarDone, uniqueAllQuestions.length)}%</span>
+							<span class="cr-progress" aria-hidden="true">
+								<span style="width:{overviewPct}%"></span>
+							</span>
+							<span class="cr-nav-progress-pct">{overviewPct}%</span>
+						</a>
+						<a
+							href="/notes"
+							class="cr-nav-item"
+							aria-current={activePath === '/notes' ? 'page' : undefined}
+							onclick={handleNavClick}
+						>
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-note" /></svg> Notes Hub
+							{#if studyStore.noteCount > 0}
+								<span class="cr-trailing">{studyStore.noteCount}</span>
+							{/if}
 						</a>
 					</nav>
 
@@ -636,28 +637,6 @@
 						</a>
 					</nav>
 
-					<div class="cr-side-mini">
-						<div class="cr-side-mini-title">
-							<strong>Overall progress</strong>
-							<span>{pct(roadmapStore.sidebarDone, uniqueAllQuestions.length)}%</span>
-						</div>
-						<div class="cr-progress">
-							<span style="width:{pct(roadmapStore.sidebarDone, uniqueAllQuestions.length)}%"></span>
-						</div>
-						<div class="cr-side-caption">
-							{roadmapStore.sidebarDone} of {uniqueAllQuestions.length} unique exercises completed · {studyStore.noteCount}
-							notes
-						</div>
-						<a href="/dashboard" class="cr-side-link" onclick={handleNavClick}>
-							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-dashboard" /></svg>
-							Open Progress Dashboard →
-						</a>
-						<button type="button" class="cr-side-link" onclick={resetAllProgress}>
-							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-reset" /></svg> Reset completed
-							items
-						</button>
-					</div>
-
 					<div class="cr-side-foot">
 						<button
 							type="button"
@@ -685,21 +664,29 @@
 		</div>
 	</aside>
 
+	<div class="cr-sidebar-toggle-rail">
+		<button
+			class="cr-icon-btn cr-menu cr-menu--rail"
+			type="button"
+			aria-label={roadmapStore.desktopSidebarCollapsed ? 'Show sidebar' : 'Hide sidebar'}
+			aria-expanded={!roadmapStore.desktopSidebarCollapsed}
+			aria-controls="cr-sidebar"
+			title={roadmapStore.desktopSidebarCollapsed ? 'Show sidebar' : 'Hide sidebar'}
+			onclick={toggleSidebar}
+		>
+			<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-sidebar" /></svg>
+		</button>
+	</div>
+
 	<main class="cr-main" bind:this={mainEl}>
 		<header class="cr-toolbar">
 			<div class="cr-toolbar-left">
 				<button
 					bind:this={menuBtnEl}
-					class="cr-icon-btn cr-menu"
+					class="cr-icon-btn cr-menu cr-menu--toolbar"
 					type="button"
-					aria-label={isMobile
-						? drawerActive
-							? 'Hide sidebar'
-							: 'Show sidebar'
-						: roadmapStore.desktopSidebarCollapsed
-							? 'Show sidebar'
-							: 'Hide sidebar'}
-					aria-expanded={isMobile ? drawerActive : !roadmapStore.desktopSidebarCollapsed}
+					aria-label={drawerActive ? 'Hide sidebar' : 'Show sidebar'}
+					aria-expanded={drawerActive}
 					aria-controls="cr-sidebar"
 					onclick={toggleSidebar}
 				>
@@ -750,6 +737,20 @@
 						<span class="cr-nav-pill-count">{studyStore.dueCount}</span>
 					{/if}
 				</button>
+				<a
+					href="/notes"
+					class="cr-nav-pill"
+					aria-current={activePath === '/notes' ? 'page' : undefined}
+					onclick={handleNavClick}
+					aria-label={`Notes Hub (${studyStore.noteCount} saved)`}
+					title="Open Notes Hub — view and edit all notes"
+				>
+					<svg class="cr-ico cr-ico--sm cr-nav-pill-ico" aria-hidden="true"><use href="#cr-i-note" /></svg>
+					<span>Notes</span>
+					{#if studyStore.noteCount > 0}
+						<span class="cr-nav-pill-count">{studyStore.noteCount}</span>
+					{/if}
+				</a>
 				<a
 					href="/dashboard"
 					class="cr-nav-pill"
@@ -913,6 +914,7 @@
 					>
 					<nav class="cr-bottom-links" aria-label="Footer">
 						<a href="/dashboard">Dashboard</a>
+						<a href="/notes">Notes Hub</a>
 						<a href="/questions">All Questions</a>
 						<a href="/patterns">DSA Patterns</a>
 						<a href="/data-structures">Data Structures</a>
@@ -936,15 +938,6 @@
 
 	{@render overlay?.()}
 
-	{#if notesDrawerMounted}
-		<NotesDrawer
-			open={notesDrawerOpen}
-			target={notesDrawerTarget}
-			{activePath}
-			onClose={() => (notesDrawerOpen = false)}
-		/>
-	{/if}
-
 	<div class="cr-toast" data-visible={roadmapStore.toastVisible} role="status" aria-live="polite">
 		{roadmapStore.toastMsg}
 	</div>
@@ -957,7 +950,19 @@
 		{starterCandidates}
 		initialTab={reviewTab}
 		focusCardKey={reviewFocusKey}
+		notesOpen={notesDrawerOpen}
+		onOpenNotes={openNotesDrawer}
 		onReviewed={(key) => roadmapStore.recordActivity(key, true)}
+	/>
+{/if}
+
+{#if notesDrawerMounted}
+	<NotesDrawer
+		open={notesDrawerOpen}
+		target={notesDrawerTarget}
+		{activePath}
+		onClose={() => (notesDrawerOpen = false)}
+		onSelectTarget={(next) => (notesDrawerTarget = next)}
 	/>
 {/if}
 

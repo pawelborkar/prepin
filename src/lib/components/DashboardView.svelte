@@ -150,6 +150,14 @@
 		draftExercises = dashboardGoalsStore.goals.dailyExercises;
 		draftReviews = dashboardGoalsStore.goals.dailyReviews;
 		draftTargetDate = dashboardGoalsStore.goals.targetDate;
+		try {
+			const tab = new URLSearchParams(window.location.search).get('tab');
+			if (tab === 'notes' || tab === 'weak' || tab === 'next') {
+				focusTab = tab;
+			}
+		} catch {
+			// Ignore URL parsing issues
+		}
 
 		if (hmScrollEl) hmScrollEl.scrollLeft = hmScrollEl.scrollWidth;
 
@@ -276,7 +284,7 @@
 		</nav>
 	{/snippet}
 
-	{#snippet children({ openReviewDialog })}
+	{#snippet children({ openReviewDialog, openNotesDrawer })}
 		<div class="cr-dash">
 			<!-- 1. HERO & GOALS -->
 			<section class="cr-dash-section" aria-labelledby="cr-title">
@@ -1254,7 +1262,26 @@
 											</div>
 										</div>
 									</div>
-									<a class="cr-note-btn cr-detail-link" href={note.path}>Open →</a>
+									<div style="display:inline-flex;align-items:center;gap:6px;flex-shrink:0;">
+										<button
+											type="button"
+											class="cr-note-btn cr-note-btn--filled"
+											onclick={() =>
+												openNotesDrawer({
+													noteKey: note.key,
+													scope: note.scope,
+													page: note.scope === 'module' ? 'interview-questions' : note.key.startsWith('page:') ? 'custom-notes' : 'interview-questions',
+													title: note.title,
+													href: note.path !== '/' ? note.path : undefined,
+													subtitle: note.scope === 'module' ? 'Cheat Sheet' : undefined
+												})}
+										>
+											Edit
+										</button>
+										{#if note.path !== '/'}
+											<a class="cr-note-btn cr-detail-link" href={note.path}>Open →</a>
+										{/if}
+									</div>
 								</div>
 							{/each}
 						</div>

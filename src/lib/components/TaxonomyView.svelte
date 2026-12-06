@@ -6,6 +6,7 @@
 	import SeoHead from '$lib/components/SeoHead.svelte';
 	import StarRating from '$lib/components/StarRating.svelte';
 	import { questionToCardSeed } from '$lib/data/interviewQuestions';
+	import { getNoteSnippet } from '$lib/markdown/render';
 	import {
 		DATA_STRUCTURE_ENTRIES,
 		PATTERN_ENTRIES,
@@ -16,6 +17,7 @@
 	import { formatFocusDuration, trackGroupForCategory } from '$lib/focus/protocol';
 	import { focusStore } from '$lib/stores/focus.svelte';
 	import { roadmapStore } from '$lib/stores/roadmap.svelte';
+	import { studyStore } from '$lib/stores/study.svelte';
 	import {
 		matchesDifficulty,
 		sortByQuestionOrder,
@@ -131,7 +133,7 @@
 		</nav>
 	{/snippet}
 
-	{#snippet children({ openReviewDialog })}
+	{#snippet children({ openReviewDialog, openNotesDrawer, activeNoteKey })}
 		<div class="cr-intro">
 			<div class="cr-heading-row">
 				<div class="cr-title-group">
@@ -243,6 +245,11 @@
 						{@const qFocusMs = focusStore.getQuestionFocusMs(prob.item.pKey)}
 						{@const qTaskId = `${prob.item.pKey}:solve`}
 						{@const qFocusing = focusStore.isContextActive(qTaskId)}
+						{@const itemNoteKey = `item:${prob.pKey}`}
+						{@const hasNote = studyStore.hasNote(itemNoteKey)}
+						{@const noteSnippet = hasNote
+							? getNoteSnippet(studyStore.getNote(itemNoteKey)?.markdown ?? '')
+							: ''}
 						<div class="cr-question" id={`cr-q-${prob.item.id}`}>
 							<div class="cr-question-row">
 								<label class="cr-checkbox">
@@ -257,9 +264,27 @@
 									>
 								</label>
 
-								<a class="cr-question-main cr-question-link" href={prob.path}>
+								<div class="cr-question-main cr-question-link">
 									<span class="cr-q-head">
-										<span class="cr-q-title" class:cr-completed={completed}>{prob.item.title}</span>
+										<span class="cr-q-title-row">
+											<a class="cr-q-title" class:cr-completed={completed} href={prob.path}
+												>{prob.item.title}</a
+											>
+											{#if prob.item.ref}
+												<a
+													class="cr-q-ext-link"
+													href={prob.item.ref}
+													target="_blank"
+													rel="noopener noreferrer"
+													title={`Solve ${prob.item.title} on LeetCode`}
+													aria-label={`Solve ${prob.item.title} on LeetCode`}
+												>
+													<svg class="cr-ico cr-ico--xs" aria-hidden="true"
+														><use href="#cr-i-external" /></svg
+													>
+												</a>
+											{/if}
+										</span>
 										{#if prob.item.freqSummary}
 											<span class="cr-q-sub">{prob.item.freqSummary}</span>
 										{/if}
@@ -291,19 +316,32 @@
 											</span>
 										{/if}
 									</span>
-								</a>
+								</div>
 
 								<div class="cr-row-actions">
-									{#if prob.item.ref}
-										<a
-											class="cr-note-btn cr-detail-link"
-											href={prob.item.ref}
-											target="_blank"
-											rel="noopener noreferrer"
-										>
-											LC ↗
-										</a>
-									{/if}
+									<button
+										type="button"
+										class="cr-note-btn cr-note-btn--icon"
+										class:cr-note-btn--filled={hasNote}
+										aria-pressed={activeNoteKey === itemNoteKey}
+										title={noteSnippet
+											? `Note: ${noteSnippet}`
+											: `Add personal note for ${prob.item.title}`}
+										aria-label={hasNote
+											? `Edit personal note for ${prob.item.title}`
+											: `Add personal note for ${prob.item.title}`}
+										onclick={() =>
+											openNotesDrawer({
+												noteKey: itemNoteKey,
+												scope: 'item',
+												page: 'interview-questions',
+												title: prob.item.title,
+												href: prob.path,
+												subtitle: entry.name
+											})}
+									>
+										<svg class="cr-ico cr-ico--xs" aria-hidden="true"><use href="#cr-i-note" /></svg>
+									</button>
 									<EnrollButton
 										seed={questionToCardSeed(prob.item)}
 										onOpenReview={(k) => openReviewDialog('review', k)}

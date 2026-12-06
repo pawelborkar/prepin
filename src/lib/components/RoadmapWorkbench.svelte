@@ -1262,11 +1262,27 @@
 												{/if}
 
 												{#if isDsa}
-													<a class="cr-question-main cr-question-link" href={qHref}>
+													<div class="cr-question-main cr-question-link">
 														<span class="cr-q-head">
-															<span class="cr-q-title" class:cr-completed={completed}
-																>{item.title}</span
-															>
+															<span class="cr-q-title-row">
+																<a class="cr-q-title" class:cr-completed={completed} href={qHref}
+																	>{item.title}</a
+																>
+																{#if item.ref}
+																	<a
+																		class="cr-q-ext-link"
+																		href={item.ref}
+																		target="_blank"
+																		rel="noopener noreferrer"
+																		title={`Solve ${item.title} on LeetCode`}
+																		aria-label={`Solve ${item.title} on LeetCode`}
+																	>
+																		<svg class="cr-ico cr-ico--xs" aria-hidden="true"
+																			><use href="#cr-i-external" /></svg
+																		>
+																	</a>
+																{/if}
+															</span>
 															{#if (item.tech?.length || 0) + (item.ds?.length || 0) > 0}
 																<span class="cr-q-sub">
 																	{[...(item.tech || []), ...(item.ds || [])].join(' · ')}
@@ -1297,27 +1313,8 @@
 																</span>
 															{/if}
 														</span>
-													</a>
+													</div>
 													<div class="cr-row-actions">
-														{#if item.ref}
-															<a
-																class="cr-note-btn cr-detail-link"
-																href={item.ref}
-																target="_blank"
-																rel="noopener noreferrer"
-																title={`Solve ${item.title} on LeetCode`}
-															>
-																LC ↗
-															</a>
-														{/if}
-														<EnrollButton
-															seed={questionToCardSeed(item)}
-															onOpenReview={(k) => openReviewDialog('review', k)}
-															onToggled={(added) =>
-																roadmapStore.showToast(
-																	added ? 'Added to Daily Review' : 'Removed from Daily Review'
-																)}
-														/>
 														<button
 															type="button"
 															class="cr-note-btn"
@@ -1346,11 +1343,14 @@
 														</button>
 														<button
 															type="button"
-															class="cr-note-btn"
+															class="cr-note-btn cr-note-btn--icon"
 															class:cr-note-btn--filled={hasNote}
 															aria-pressed={activeNoteKey === itemNoteKey}
 															title={noteSnippet
 																? `Note: ${noteSnippet}`
+																: `Add personal note for ${item.title}`}
+															aria-label={hasNote
+																? `Edit personal note for ${item.title}`
 																: `Add personal note for ${item.title}`}
 															onclick={() =>
 																openNotesDrawer({
@@ -1365,8 +1365,15 @@
 															<svg class="cr-ico cr-ico--xs" aria-hidden="true"
 																><use href="#cr-i-note" /></svg
 															>
-															<span>{hasNote ? 'Note •' : 'Note'}</span>
 														</button>
+														<EnrollButton
+															seed={questionToCardSeed(item)}
+															onOpenReview={(k) => openReviewDialog('review', k)}
+															onToggled={(added) =>
+																roadmapStore.showToast(
+																	added ? 'Added to Daily Review' : 'Removed from Daily Review'
+																)}
+														/>
 														<button
 															type="button"
 															class="cr-note-btn"
@@ -1677,7 +1684,7 @@
 																			subtitle: mod.name
 																		})}
 																>
-																	Side panel →
+																	Open drawer
 																</button>
 															</div>
 														</div>
