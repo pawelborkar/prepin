@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { OAuthProvider } from '$lib/sync/d1Sync';
+	import { notionStore } from '$lib/stores/notion.svelte';
 	import { roadmapStore } from '$lib/stores/roadmap.svelte';
 	import { studyStore } from '$lib/stores/study.svelte';
 	import { syncStore } from '$lib/stores/sync.svelte';
@@ -18,6 +19,10 @@
 	let authMsg = $state('');
 	let authIsError = $state(false);
 	let seenRevision = syncStore.revision;
+	let notionPickerOpen = $state(false);
+	let notionTargetMode = $state<'create_in_page' | 'existing_database'>('create_in_page');
+	let notionSelectedId = $state('');
+	let notionNewDbTitle = $state('Prepin Study Notes');
 
 	const sheet = createSheetDialogController();
 
@@ -34,12 +39,45 @@
 		if (open && !dialogEl.open) {
 			sheet.resetOnOpen(dialogEl);
 			void studyStore.ensureLoaded();
-			void syncStore.ensureUserLoaded();
+			void syncStore.ensureUserLoaded().then(() => notionStore.refreshStatus());
+			if (notionStore.needsTargetSetup) {
+				notionPickerOpen = true;
+				void notionStore.loadTargets();
+			}
 			dialogEl.showModal();
 		} else if (!open && dialogEl.open && !sheet.isClosing) {
 			void sheet.close(dialogEl);
 		}
 	});
+
+	$effect(() => {
+		if (!notionPickerOpen) return;
+		const list = notionTargetMode === 'create_in_page' ? notionStore.pages : notionStore.databases;
+		if (list.length > 0 && !list.some((item) => item.id === notionSelectedId)) {
+			notionSelectedId = list[0].id;
+		} else if (list.length === 0) {
+			notionSelectedId = '';
+		}
+	});
+
+	async function openNotionTargetPicker() {
+		notionPickerOpen = !notionPickerOpen;
+		if (notionPickerOpen) {
+			await notionStore.loadTargets();
+		}
+	}
+
+	async function saveNotionDestination() {
+		if (!notionSelectedId) return;
+		const ok = await notionStore.setTarget({
+			mode: notionTargetMode,
+			id: notionSelectedId,
+			title: notionTargetMode === 'create_in_page' ? notionNewDbTitle.trim() || 'Prepin Study Notes' : undefined
+		});
+		if (ok) {
+			notionPickerOpen = false;
+		}
+	}
 
 	function handleCloseEvent() {
 		sheet.resetOnClose(dialogEl);
@@ -223,6 +261,180 @@
 					</div>
 				</div>
 			</details>
+
+			{#if notionStore.configured || notionStore.connected}
+				<div class="ap-notion-section">
+					<div class="ap-notion-head">
+						<div class="ap-notion-brand">
+							<span class="ap-notion-mark" aria-hidden="true">N</span>
+							<div>
+								<div class="ap-row-title">
+									{notionStore.connected
+										? `Notion · ${notionStore.connection?.workspaceName || 'Connected'}`
+										: 'Notion Notes Sync'}
+								</div>
+								<div class="ap-row-sub">
+									{#if notionStore.connected}
+										{#if notionStore.connection?.targetDatabaseId}
+											{notionStore.connection.targetDatabaseTitle || 'Prepin Study Notes'}
+											· {formatSyncStatus(notionStore.connection.lastSyncAt, notionStore.syncing)}
+										{:else}
+											Choose a page or database to start two-way sync
+										{/if}
+									{:else}
+										Two-way Markdown sync between Prepin Notes and Notion
+									{/if}
+								</div>
+							</div>
+						</div>
+						{#if !notionStore.connected}
+							<button
+								type="button"
+								class="ap-btn ap-btn--subtle"
+								disabled={notionStore.loadingStatus}
+								onclick={() => notionStore.connect()}
+							>
+								Connect
+							</button>
+						{/if}
+					</div>
+
+					{#if notionStore.connected}
+						<div class="ap-notion-actions">
+							{#if notionStore.connection?.targetDatabaseId}
+								<button
+									type="button"
+									class="ap-btn ap-btn--primary"
+									disabled={notionStore.syncing || syncStore.syncing}
+									onclick={() => notionStore.syncNow()}
+								>
+									{notionStore.syncing ? 'Syncing…' : 'Sync Notion'}
+								</button>
+							{/if}
+							<button
+								type="button"
+								class="ap-btn ap-btn--subtle"
+								disabled={notionStore.syncing}
+								onclick={openNotionTargetPicker}
+							>
+								{notionStore.connection?.targetDatabaseId ? 'Destination' : 'Choose Destination'}
+							</button>
+							<button
+								type="button"
+								class="ap-btn ap-btn--ghost"
+								disabled={notionStore.syncing}
+								onclick={() => notionStore.disconnect()}
+							>
+								Disconnect
+							</button>
+						</div>
+
+						{#if notionPickerOpen}
+							<div class="ap-notion-picker">
+								<div class="ap-notion-mode-tabs" role="tablist" aria-label="Notion target type">
+									<button
+										type="button"
+										role="tab"
+										aria-selected={notionTargetMode === 'create_in_page'}
+										class="ap-notion-tab"
+										class:is-active={notionTargetMode === 'create_in_page'}
+										onclick={() => (notionTargetMode = 'create_in_page')}
+									>
+										Create in Page
+									</button>
+									<button
+										type="button"
+										role="tab"
+										aria-selected={notionTargetMode === 'existing_database'}
+										class="ap-notion-tab"
+										class:is-active={notionTargetMode === 'existing_database'}
+										onclick={() => (notionTargetMode = 'existing_database')}
+									>
+										Existing Database
+									</button>
+								</div>
+
+								{#if notionStore.loadingTargets}
+									<p class="ap-row-sub">Loading shared Notion pages & databases…</p>
+								{:else}
+									{@const options =
+										notionTargetMode === 'create_in_page'
+											? notionStore.pages
+											: notionStore.databases}
+									{#if options.length === 0}
+										<p class="ap-row-sub">
+											No shared {notionTargetMode === 'create_in_page' ? 'pages' : 'databases'} found.
+											In Notion, open a page → <strong>•••</strong> → <strong>Connections</strong> → add Prepin, then refresh.
+										</p>
+									{:else}
+										<label class="ap-notion-field">
+											<span>
+												{notionTargetMode === 'create_in_page'
+													? 'Parent Notion Page'
+													: 'Notion Database'}
+											</span>
+											<select bind:value={notionSelectedId} class="ap-notion-select">
+												{#each options as item (item.id)}
+													<option value={item.id}>
+														{item.icon ? `${item.icon} ` : ''}{item.title}
+													</option>
+												{/each}
+											</select>
+										</label>
+
+										{#if notionTargetMode === 'create_in_page'}
+											<label class="ap-notion-field">
+												<span>New Database Name</span>
+												<input
+													type="text"
+													maxlength="100"
+													class="ap-notion-input"
+													bind:value={notionNewDbTitle}
+													placeholder="Prepin Study Notes"
+												/>
+											</label>
+										{/if}
+									{/if}
+
+									<div class="ap-notion-picker-foot">
+										<button
+											type="button"
+											class="ap-btn ap-btn--subtle"
+											disabled={notionStore.loadingTargets}
+											onclick={() => notionStore.loadTargets()}
+										>
+											Refresh
+										</button>
+										<button
+											type="button"
+											class="ap-btn ap-btn--primary"
+											disabled={!notionSelectedId || notionStore.savingTarget}
+											onclick={saveNotionDestination}
+										>
+											{notionStore.savingTarget
+												? 'Saving…'
+												: notionTargetMode === 'create_in_page'
+													? 'Create & Link DB'
+													: 'Use Database'}
+										</button>
+									</div>
+								{/if}
+							</div>
+						{/if}
+					{/if}
+
+					{#if notionStore.errorMessage || notionStore.statusMessage}
+						<div
+							class="ap-feedback"
+							class:ap-feedback--error={Boolean(notionStore.errorMessage)}
+							role="status"
+							aria-live="polite"
+						>
+							{notionStore.errorMessage || notionStore.statusMessage}
+						</div>
+					{/if}
+				</div>
+			{/if}
 		{:else}
 			<div class="ap-editorial-head">
 				<h1 id="os-backup-dialog-title">Cloud Backup</h1>
@@ -436,6 +648,109 @@
 
 	.ap-spin {
 		animation: ap-spin-anim 0.9s linear infinite;
+	}
+
+	.ap-notion-section {
+		border-top: 1px solid var(--ap-border-hairline);
+		padding-top: 0.75rem;
+		display: grid;
+		gap: 0.6rem;
+	}
+
+	.ap-notion-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.65rem;
+	}
+
+	.ap-notion-brand {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		min-width: 0;
+	}
+
+	.ap-notion-mark {
+		width: 1.85rem;
+		height: 1.85rem;
+		border-radius: 8px;
+		background: var(--ap-surface-nested);
+		border: 1px solid var(--ap-border);
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		font-weight: 750;
+		font-size: 0.85rem;
+		flex-shrink: 0;
+	}
+
+	.ap-notion-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.45rem;
+	}
+
+	.ap-notion-picker {
+		display: grid;
+		gap: 0.6rem;
+		padding: 0.7rem 0.75rem;
+		border-radius: 12px;
+		background: var(--ap-surface-nested);
+		border: 1px solid var(--ap-border-hairline);
+	}
+
+	.ap-notion-mode-tabs {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0.25rem;
+		padding: 0.2rem;
+		border-radius: 9px;
+		background: var(--ap-seg-track);
+	}
+
+	.ap-notion-tab {
+		border: 0;
+		background: transparent;
+		color: var(--ap-ink-secondary);
+		font: inherit;
+		font-size: 0.74rem;
+		font-weight: 550;
+		padding: 0.34rem 0.5rem;
+		border-radius: 7px;
+		cursor: pointer;
+	}
+
+	.ap-notion-tab.is-active {
+		background: var(--ap-seg-active);
+		color: var(--ap-ink);
+		box-shadow: var(--ap-seg-shadow);
+	}
+
+	.ap-notion-field {
+		display: grid;
+		gap: 0.3rem;
+		font-size: 0.73rem;
+		color: var(--ap-ink-secondary);
+	}
+
+	.ap-notion-select,
+	.ap-notion-input {
+		width: 100%;
+		padding: 0.42rem 0.58rem;
+		border-radius: 8px;
+		border: 1px solid var(--ap-border);
+		background: var(--ap-surface);
+		color: var(--ap-ink);
+		font: inherit;
+		font-size: 0.8rem;
+		box-sizing: border-box;
+	}
+
+	.ap-notion-picker-foot {
+		display: flex;
+		justify-content: flex-end;
+		gap: 0.45rem;
 	}
 
 	@keyframes ap-spin-anim {
