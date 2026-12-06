@@ -200,7 +200,7 @@ describe('focusStore single-timer conflict flow', () => {
 			}
 		} as unknown as HTMLIFrameElement;
 
-		const bootUrl = focusStore.getOrInitBootEmbedUrl('dark');
+		const bootUrl = focusStore.ensureBootEmbedUrl('dark');
 		focusStore.registerIframe(fakeIframe);
 		focusStore.embedReady = true;
 
@@ -208,6 +208,7 @@ describe('focusStore single-timer conflict flow', () => {
 		focusStore.setSurface('glass');
 		focusStore.setEnableSounds(false);
 
+		expect(focusStore.bootEmbedUrl).toBe(bootUrl);
 		expect(focusStore.getOrInitBootEmbedUrl('dark')).toBe(bootUrl);
 		expect(posted.length).toBe(3);
 		expect(posted[0].origin).toBe(POMODORO_EMBED_ORIGIN);

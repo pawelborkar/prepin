@@ -121,14 +121,19 @@ class FocusStore {
 		});
 	}
 
-	getOrInitBootEmbedUrl(themeOverride?: PomodoroTheme): string {
+	buildCurrentEmbedUrl(themeOverride?: PomodoroTheme): string {
+		return buildPomodoroEmbedUrl(this.activeContext, this.getEmbedConfig(themeOverride));
+	}
+
+	ensureBootEmbedUrl(themeOverride?: PomodoroTheme): string {
 		if (!this.bootEmbedUrl) {
-			this.bootEmbedUrl = buildPomodoroEmbedUrl(
-				this.activeContext,
-				this.getEmbedConfig(themeOverride)
-			);
+			this.bootEmbedUrl = this.buildCurrentEmbedUrl(themeOverride);
 		}
 		return this.bootEmbedUrl;
+	}
+
+	getOrInitBootEmbedUrl(themeOverride?: PomodoroTheme): string {
+		return this.bootEmbedUrl ?? this.buildCurrentEmbedUrl(themeOverride);
 	}
 
 	syncConfigToEmbed(themeOverride?: PomodoroTheme): void {
@@ -197,6 +202,9 @@ class FocusStore {
 		void this.ensureLoaded();
 		this.restoreConfig();
 		this.restoreActiveState();
+		if (this.dockVisible) {
+			this.ensureBootEmbedUrl();
+		}
 
 		this.messageHandler = (event: MessageEvent) => {
 			const parsed = parsePomodoroEmbedMessage(event);
@@ -323,7 +331,7 @@ class FocusStore {
 
 		const sameContext = this.activeContext?.taskId === context.taskId;
 		this.activateContext(context, {
-			expandDock: opts?.expandDock ?? false,
+			expandDock: opts?.expandDock ?? true,
 			autoStart: opts?.autoStart ?? !sameContext
 		});
 	}
@@ -343,11 +351,13 @@ class FocusStore {
 	}
 
 	openDock(expanded = true): void {
+		this.ensureBootEmbedUrl();
 		this.dockVisible = true;
 		this.dockExpanded = expanded;
 	}
 
 	toggleDockExpanded(): void {
+		this.ensureBootEmbedUrl();
 		this.dockVisible = true;
 		this.dockExpanded = !this.dockExpanded;
 	}
@@ -453,6 +463,7 @@ class FocusStore {
 		if (!this.sessionId) this.sessionId = makeSessionId();
 		this.isActive = true;
 		this.endAtMs = now + this.remainingMs;
+		this.ensureBootEmbedUrl();
 		this.dockVisible = true;
 		this.syncTickLoop();
 		this.persistActiveState();
@@ -503,6 +514,7 @@ class FocusStore {
 		opts: { expandDock: boolean; autoStart: boolean }
 	): void {
 		this.activeContext = context;
+		this.ensureBootEmbedUrl();
 		this.dockVisible = true;
 		if (opts.expandDock) this.dockExpanded = true;
 

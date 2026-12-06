@@ -372,7 +372,7 @@
 				<div class="pf-embed-frame-wrap">
 					<iframe
 						bind:this={iframeEl}
-						src={focusStore.getOrInitBootEmbedUrl(theme)}
+						src={focusStore.bootEmbedUrl ?? focusStore.buildCurrentEmbedUrl(theme)}
 						title="Pomodoro.in Embedded Timer"
 						class="pf-embed-iframe"
 						allow="autoplay"
