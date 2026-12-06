@@ -18,7 +18,9 @@
 	} from '$lib/analytics/dashboard';
 	import { itemByProgressKey } from '$lib/data/interviewQuestions';
 	import { CURATED_PACKS, type StudyPack } from '$lib/srs/packs';
+	import { formatFocusDuration, POMODORO_DASHBOARD_URL } from '$lib/focus/protocol';
 	import { dashboardGoalsStore } from '$lib/stores/dashboardGoals.svelte';
+	import { focusStore } from '$lib/stores/focus.svelte';
 	import { roadmapStore } from '$lib/stores/roadmap.svelte';
 	import { studyStore } from '$lib/stores/study.svelte';
 	import '$lib/styles/dashboard.css';
@@ -302,6 +304,20 @@
 							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-target" /></svg>
 							{goalsOpen ? 'Close Goals' : 'Edit Goals'}
 						</button>
+						<a
+							href={POMODORO_DASHBOARD_URL}
+							target="_blank"
+							rel="noopener noreferrer"
+							class="cr-btn"
+							title="Open Pomodoro.in for deep focus analytics, peak hours, and coach insights"
+						>
+							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-timer" /></svg>
+							{#if focusStore.totalFocusMs > 0}
+								Focus ({formatFocusDuration(focusStore.totalFocusMs)}) ↗
+							{:else}
+								Pomodoro.in Analytics ↗
+							{/if}
+						</a>
 					</div>
 				</div>
 

@@ -22,6 +22,8 @@
 		isSuspectSpeedClick
 	} from '$lib/gamification/calibration';
 	import type { ConfidenceProb } from '$lib/gamification/types';
+	import { trackGroupForCategory } from '$lib/focus/protocol';
+	import { focusStore } from '$lib/stores/focus.svelte';
 	import { gamificationStore } from '$lib/stores/gamification.svelte';
 	import { studyStore, type ReviewUndoEntry } from '$lib/stores/study.svelte';
 	import NoteEditor from './NoteEditor.svelte';
@@ -840,6 +842,31 @@
 
 		<div class="os-anki-head-actions">
 			{#if activeTab === 'review'}
+				<button
+					type="button"
+					class="os-anki-tool-btn"
+					onclick={() => {
+						const cat = currentCard?.category ?? (scopeFilter !== 'all' ? scopeFilter : 'all');
+						focusStore.requestFocus({
+							source: 'prepin',
+							trackGroup: trackGroupForCategory(cat),
+							topicId: cat,
+							topicLabel: cat === 'all' ? 'Daily Review' : cat,
+							questionKey: currentCard?.key,
+							questionTitle: currentCard?.title,
+							taskId: currentCard ? `${currentCard.key}:review-srs` : `srs:${cat}:review-srs`,
+							taskKind: 'review-srs',
+							taskLabel: currentCard ? `${currentCard.title} — FSRS Review` : 'Daily FSRS Review'
+						});
+					}}
+					title="Start Pomodoro focus timer for this FSRS review session"
+				>
+					{focusStore.isContextActive(
+						currentCard ? `${currentCard.key}:review-srs` : `srs:${scopeFilter}:review-srs`
+					)
+						? focusStore.formattedRemaining
+						: 'Focus'}
+				</button>
 				<button
 					type="button"
 					class="os-anki-tool-btn"

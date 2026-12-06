@@ -14,6 +14,8 @@
 		slugify
 	} from '$lib/seo/catalog';
 	import { buildQuestionJsonLd } from '$lib/seo/head';
+	import { formatFocusDuration, trackGroupForCategory } from '$lib/focus/protocol';
+	import { focusStore } from '$lib/stores/focus.svelte';
 	import { roadmapStore } from '$lib/stores/roadmap.svelte';
 	import type { PageData } from './$types';
 
@@ -23,6 +25,9 @@
 	const item = $derived(entry.item);
 	const primaryCategory = $derived(entry.primaryCategory);
 	const completed = $derived(roadmapStore.isChecked(item));
+	const qFocusMs = $derived(focusStore.getQuestionFocusMs(item.pKey));
+	const qTaskId = $derived(`${item.pKey}:solve`);
+	const qFocusing = $derived(focusStore.isContextActive(qTaskId));
 
 	const listSlugToCategory: Record<string, string> = {
 		'MeetAPro FG 300': 'dsa',
@@ -117,6 +122,11 @@
 						<span class="cr-tag" class:cr-tag--p0={item.priority === 'P0'}>{item.priority}</span>
 					{/if}
 					<span class={`cr-tag ${diffClass(item.difficulty)}`}>{item.difficulty}</span>
+					{#if qFocusMs > 0}
+						<span class="cr-tag cr-tag--focus" title="Focus time spent on this question">
+							⏱ {formatFocusDuration(qFocusMs)}
+						</span>
+					{/if}
 					{#if item.stars}
 						<span class="cr-stars" title={`Interview frequency ${item.stars}/5`}>
 							<span class="cr-stars-on">{'★'.repeat(item.stars)}</span>
@@ -147,6 +157,28 @@
 								added ? 'Added to Daily Review' : 'Removed from Daily Review'
 							)}
 					/>
+
+					<button
+						type="button"
+						class="cr-btn"
+						class:cr-note-btn--focus={qFocusing}
+						aria-pressed={qFocusing}
+						onclick={() =>
+							focusStore.requestFocus({
+								source: 'prepin',
+								trackGroup: trackGroupForCategory(primaryCategory.category),
+								topicId: primaryCategory.category,
+								topicLabel: primaryCategory.navLabel,
+								questionKey: item.pKey,
+								questionTitle: item.title,
+								taskId: qTaskId,
+								taskKind: 'solve',
+								taskLabel: item.title
+							})}
+					>
+						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-timer" /></svg>
+						<span>{qFocusing ? `Focusing · ${focusStore.formattedRemaining}` : 'Focus (25m)'}</span>
+					</button>
 
 					{#if item.ref}
 						<a
