@@ -27,6 +27,8 @@
 	} from '$lib/seo/catalog';
 	import { buildCategoryJsonLd } from '$lib/seo/head';
 	import { getNoteSnippet } from '$lib/markdown/render';
+	import { formatFocusDuration, trackGroupForCategory } from '$lib/focus/protocol';
+	import { focusStore } from '$lib/stores/focus.svelte';
 	import { QUEUE_KEY, localDateKey, roadmapStore, storage } from '$lib/stores/roadmap.svelte';
 	import { gamificationStore } from '$lib/stores/gamification.svelte';
 	import { studyStore } from '$lib/stores/study.svelte';
@@ -1227,6 +1229,9 @@
 											? getNoteSnippet(studyStore.getNote(itemNoteKey)?.markdown ?? '')
 											: ''}
 										{@const qHref = `/questions/${questionSlug(item)}`}
+										{@const qFocusMs = focusStore.getQuestionFocusMs(item.pKey)}
+										{@const qTaskId = `${item.pKey}:solve`}
+										{@const qFocusing = focusStore.isContextActive(qTaskId)}
 
 										<div class="cr-question" id={`cr-q-${item.id}`} data-open={isOpen}>
 											<div class="cr-question-row">
@@ -1277,6 +1282,11 @@
 															<span class={`cr-tag ${diffClass(item.difficulty)}`}
 																>{item.difficulty}</span
 															>
+															{#if qFocusMs > 0}
+																<span class="cr-tag cr-tag--focus" title="Focus time spent on this question">
+																	⏱ {formatFocusDuration(qFocusMs)}
+																</span>
+															{/if}
 															{#if item.stars}
 																<span
 																	class="cr-stars"
@@ -1308,6 +1318,32 @@
 																	added ? 'Added to Daily Review' : 'Removed from Daily Review'
 																)}
 														/>
+														<button
+															type="button"
+															class="cr-note-btn"
+															class:cr-note-btn--focus={qFocusing}
+															aria-pressed={qFocusing}
+															title={qFocusing
+																? `Focusing on ${item.title}`
+																: `Start Pomodoro focus timer on ${item.title}`}
+															onclick={() =>
+																focusStore.requestFocus({
+																	source: 'prepin',
+																	trackGroup: trackGroupForCategory(item.category),
+																	topicId: item.category,
+																	topicLabel: routeMeta.navLabel,
+																	questionKey: item.pKey,
+																	questionTitle: item.title,
+																	taskId: qTaskId,
+																	taskKind: 'solve',
+																	taskLabel: item.title
+																})}
+														>
+															<svg class="cr-ico cr-ico--xs" aria-hidden="true"
+																><use href="#cr-i-timer" /></svg
+															>
+															<span>{qFocusing ? focusStore.formattedRemaining : 'Focus'}</span>
+														</button>
 														<button
 															type="button"
 															class="cr-note-btn"
@@ -1358,6 +1394,11 @@
 															<span class={`cr-tag ${diffClass(item.difficulty)}`}
 																>{item.difficulty}</span
 															>
+															{#if qFocusMs > 0}
+																<span class="cr-tag cr-tag--focus" title="Focus time spent on this question">
+																	⏱ {formatFocusDuration(qFocusMs)}
+																</span>
+															{/if}
 														</span>
 														<span class="cr-q-chevron">
 															<svg class="cr-ico cr-ico--sm" aria-hidden="true"
@@ -1381,6 +1422,32 @@
 																	added ? 'Added to Daily Review' : 'Removed from Daily Review'
 																)}
 														/>
+														<button
+															type="button"
+															class="cr-note-btn"
+															class:cr-note-btn--focus={qFocusing}
+															aria-pressed={qFocusing}
+															title={qFocusing
+																? `Focusing on ${item.title}`
+																: `Start Pomodoro focus timer on ${item.title}`}
+															onclick={() =>
+																focusStore.requestFocus({
+																	source: 'prepin',
+																	trackGroup: trackGroupForCategory(item.category),
+																	topicId: item.category,
+																	topicLabel: routeMeta.navLabel,
+																	questionKey: item.pKey,
+																	questionTitle: item.title,
+																	taskId: qTaskId,
+																	taskKind: 'solve',
+																	taskLabel: item.title
+																})}
+														>
+															<svg class="cr-ico cr-ico--xs" aria-hidden="true"
+																><use href="#cr-i-timer" /></svg
+															>
+															<span>{qFocusing ? focusStore.formattedRemaining : 'Focus'}</span>
+														</button>
 														<button
 															type="button"
 															class="cr-note-btn"
