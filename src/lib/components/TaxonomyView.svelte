@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { trackEvent } from '$lib/analytics/posthog';
 	import AppShell from '$lib/components/AppShell.svelte';
 	import EnrollButton from '$lib/components/EnrollButton.svelte';
 	import SectionInfoTip from '$lib/components/SectionInfoTip.svelte';
@@ -34,18 +35,39 @@
 	let diffFilter = $state<DifficultyFilter>('all');
 	let sortBy = $state<QuestionSortOption>('default');
 	let search = $state('');
+	let filterTrackTimer: ReturnType<typeof setTimeout> | undefined;
 
-	function resetFilters() {
+	function scheduleFilterTracking() {
+		clearTimeout(filterTrackTimer);
+		filterTrackTimer = setTimeout(() => {
+			if (!hasActiveFilters) return;
+			trackEvent('taxonomy_filters_changed', {
+				kind: entry.kind,
+				slug: entry.slug,
+				difficulty: diffFilter,
+				sort_by: sortBy,
+				has_search: search.trim().length > 0,
+				results_count: filteredProblems.length
+			});
+		}, 700);
+	}
+
+	function resetFilters(trackReset = true) {
+		const hadFilters = hasActiveFilters;
+		clearTimeout(filterTrackTimer);
 		diffFilter = 'all';
 		sortBy = 'default';
 		search = '';
+		if (trackReset && hadFilters) {
+			trackEvent('taxonomy_filters_reset', { kind: entry.kind, slug: entry.slug });
+		}
 	}
 
 	let lastEntryPath = untrack(() => entry.path);
 	$effect(() => {
 		if (entry.path !== lastEntryPath) {
 			lastEntryPath = entry.path;
-			resetFilters();
+			resetFilters(false);
 		}
 	});
 
@@ -187,22 +209,33 @@
 					placeholder={`Filter ${entry.name} problems…`}
 					aria-label={`Filter ${entry.name} problems`}
 					autocomplete="off"
+					oninput={() => scheduleFilterTracking()}
 				/>
 			</label>
-			<select class="cr-select" bind:value={diffFilter} aria-label="Filter difficulty">
+			<select
+				class="cr-select"
+				bind:value={diffFilter}
+				aria-label="Filter difficulty"
+				onchange={() => scheduleFilterTracking()}
+			>
 				<option value="all">All difficulties ({entry.problems.length})</option>
 				<option value="Easy">Easy ({entry.easyCount})</option>
 				<option value="Medium">Medium ({entry.mediumCount})</option>
 				<option value="Hard">Hard ({entry.hardCount})</option>
 			</select>
-			<select class="cr-select" bind:value={sortBy} aria-label="Sort problems">
+			<select
+				class="cr-select"
+				bind:value={sortBy}
+				aria-label="Sort problems"
+				onchange={() => scheduleFilterTracking()}
+			>
 				<option value="default">Frequency (High → Low)</option>
 				<option value="freq-asc">Frequency (Low → High)</option>
 				<option value="diff-asc">Difficulty (Easy → Hard)</option>
 				<option value="diff-desc">Difficulty (Hard → Easy)</option>
 			</select>
 			{#if hasActiveFilters}
-				<button type="button" class="cr-btn cr-btn--sm" onclick={resetFilters}>
+				<button type="button" class="cr-btn cr-btn--sm" onclick={() => resetFilters()}>
 					Reset filters
 				</button>
 			{/if}
@@ -219,7 +252,7 @@
 					</div>
 					<h3>No problems found</h3>
 					<p>Try a different keyword or difficulty filter.</p>
-					<button type="button" class="cr-btn" onclick={resetFilters}>Clear filters</button>
+					<button type="button" class="cr-btn" onclick={() => resetFilters()}>Clear filters</button>
 				</div>
 			{:else}
 			<article class="cr-module">
@@ -257,7 +290,7 @@
 										type="checkbox"
 										checked={completed}
 										aria-label={`Mark ${prob.item.title} completed`}
-										onchange={(e) => roadmapStore.setCheck(prob.item, e.currentTarget.checked)}
+										onchange={(e) => roadmapStore.setCheck(prob.item, e.currentTarget.checked, 'taxonomy')}
 									/>
 									<span class="cr-check-ui"
 										><svg class="cr-ico" aria-hidden="true"><use href="#cr-i-check" /></svg></span

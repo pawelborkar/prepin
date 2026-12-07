@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
+	import { trackEvent } from '$lib/analytics/posthog';
 	import AccountabilityDialog from '$lib/components/AccountabilityDialog.svelte';
 	import BackupSyncDialog from '$lib/components/BackupSyncDialog.svelte';
 	import ExportRestoreDialog from '$lib/components/ExportRestoreDialog.svelte';
@@ -115,22 +116,41 @@
 		reviewTab = tab;
 		reviewFocusKey = cardKey;
 		reviewOpen = true;
+		trackEvent('review_dialog_opened', {
+			initial_tab: tab,
+			has_focus_card: Boolean(cardKey),
+			due_count: studyStore.dueCount,
+			enrolled_count: studyStore.enrolledCount
+		});
 	}
 
 	export function openSyncDialog() {
 		syncMounted = true;
 		syncOpen = true;
+		trackEvent('sync_dialog_opened', {
+			is_authenticated: Boolean(syncStore.user),
+			notion_connected: notionStore.connected
+		});
 	}
 
 	export function openExportDialog() {
 		exportMounted = true;
 		exportOpen = true;
+		trackEvent('export_dialog_opened', {
+			notes_count: studyStore.noteCount,
+			cards_count: studyStore.enrolledCount
+		});
 	}
 
 	export function openAccountabilityDialog(tab: 'contract' | 'peers' = 'contract') {
 		accountabilityMounted = true;
 		accountabilityTab = tab;
 		accountabilityOpen = true;
+		trackEvent('accountability_dialog_opened', {
+			initial_tab: tab,
+			shields: gamificationStore.ledger.shields,
+			streak_days: gamificationStore.ledger.effectiveStreakDays
+		});
 	}
 
 	export function openNotesDrawer(target: NoteDrawerTarget) {
@@ -141,6 +161,12 @@
 		notesDrawerMounted = true;
 		notesDrawerTarget = target;
 		notesDrawerOpen = true;
+		trackEvent('notes_drawer_opened', {
+			note_key: target.noteKey,
+			scope: target.scope,
+			page: target.page,
+			has_existing_content: studyStore.hasNote(target.noteKey)
+		});
 	}
 
 	function handleExportClick() {
@@ -315,8 +341,13 @@
 
 	function toggleSidebar() {
 		if (isMobile) {
-			if (drawerActive) closeMobileSidebar(true);
-			else void openMobileSidebar();
+			if (drawerActive) {
+				closeMobileSidebar(true);
+				trackEvent('sidebar_toggled', { mobile_open: false, device_type: 'mobile' });
+			} else {
+				void openMobileSidebar();
+				trackEvent('sidebar_toggled', { mobile_open: true, device_type: 'mobile' });
+			}
 		} else {
 			roadmapStore.setDesktopSidebarCollapsed(!roadmapStore.desktopSidebarCollapsed);
 		}

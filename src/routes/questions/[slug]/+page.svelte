@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { trackEvent } from '$lib/analytics/posthog';
 	import AppShell from '$lib/components/AppShell.svelte';
 	import EnrollButton from '$lib/components/EnrollButton.svelte';
 	import NoteEditor from '$lib/components/NoteEditor.svelte';
@@ -143,7 +144,7 @@
 						<input
 							type="checkbox"
 							checked={completed}
-							onchange={(e) => roadmapStore.setCheck(item, e.currentTarget.checked)}
+							onchange={(e) => roadmapStore.setCheck(item, e.currentTarget.checked, 'question_page')}
 						/>
 						<span>{completed ? 'Completed ✓' : 'Mark completed'}</span>
 					</label>
@@ -186,6 +187,14 @@
 							href={item.ref}
 							target="_blank"
 							rel="noopener noreferrer"
+							onclick={() =>
+								trackEvent('question_external_link_clicked', {
+									question_key: item.pKey,
+									question_title: item.title,
+									category: primaryCategory.category,
+									is_dsa: entry.isDsa,
+									source: 'question_page'
+								})}
 						>
 							{entry.isDsa ? 'Solve on LeetCode' : 'Official Reference'}
 							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-external" /></svg>
