@@ -1,8 +1,8 @@
 /**
- * Global Cloudflare Pages Functions middleware for /api/* routes:
+ * Global Cloudflare Workers / Pages Functions middleware for /api/* routes:
  * - CSRF / Origin & Content-Type enforcement
  * - Edge rate limiting via Wrangler RL_AUTH and RL_SYNC bindings
- * - Baseline API security headers on all responses
+ * - Structured error boundary + baseline API security headers on all responses
  */
 import {
 	applyApiSecurityHeaders,
@@ -10,6 +10,7 @@ import {
 	enforceRateLimit,
 	getClientIp
 } from './_lib/security.js';
+import { jsonResponse } from './_lib/session.js';
 
 const AUTH_RATE_LIMITED_PATHS = new Set([
 	'/api/auth/token',
@@ -22,16 +23,9 @@ const AUTH_RATE_LIMITED_PATHS = new Set([
 	'/api/notion/connect-intent',
 	'/api/notion/connect',
 	'/api/notion/callback',
-	'/api/notion/disconnect'
-]);
-
-const SYNC_RATE_LIMITED_PATHS = new Set([
-	'/api/sync',
-	'/api/auth/me',
-	'/api/notion/status',
-	'/api/notion/targets',
-	'/api/notion/target',
-	'/api/notion/sync'
+	'/api/notion/disconnect',
+	'/api/accountability/pacts',
+	'/api/accountability/pacts/join'
 ]);
 
 /**
@@ -52,11 +46,23 @@ export async function onRequest({ request, env, next }) {
 	if (AUTH_RATE_LIMITED_PATHS.has(url.pathname)) {
 		const limited = await enforceRateLimit(env, 'RL_AUTH', `auth:${clientIp}:${url.pathname}`);
 		if (limited) return applyApiSecurityHeaders(limited);
-	} else if (SYNC_RATE_LIMITED_PATHS.has(url.pathname)) {
+	} else {
 		const limited = await enforceRateLimit(env, 'RL_SYNC', `ip:${clientIp}:${url.pathname}`);
 		if (limited) return applyApiSecurityHeaders(limited);
 	}
 
-	const response = await next();
-	return applyApiSecurityHeaders(response);
+	try {
+		const response = await next();
+		return applyApiSecurityHeaders(response);
+	} catch (err) {
+		console.error(
+			JSON.stringify({
+				event: 'api_unhandled_error',
+				method: request.method,
+				path: url.pathname,
+				error: err instanceof Error ? err.message : String(err)
+			})
+		);
+		return applyApiSecurityHeaders(jsonResponse({ error: 'Internal server error.' }, 500));
+	}
 }
