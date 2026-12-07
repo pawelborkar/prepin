@@ -68,6 +68,8 @@
 		gap: 5px;
 		font-variant-numeric: tabular-nums;
 		line-height: 1;
+		white-space: nowrap;
+		flex-shrink: 0;
 	}
 
 	.cr-rating-prefix {
@@ -77,6 +79,7 @@
 	.cr-rating-val {
 		font-weight: 600;
 		color: var(--cr-text);
+		white-space: nowrap;
 	}
 
 	.cr-rating-stars {

@@ -6,6 +6,7 @@
 	import '$lib/styles/shared-tools.css';
 	import FocusTimerDock from '$lib/components/FocusTimerDock.svelte';
 	import { focusStore } from '$lib/stores/focus.svelte';
+	import { notionStore } from '$lib/stores/notion.svelte';
 	import { syncStore } from '$lib/stores/sync.svelte';
 
 	let { children }: { children: Snippet } = $props();
@@ -18,7 +19,7 @@
 
 	onMount(() => {
 		focusStore.init();
-		void syncStore.init();
+		void syncStore.init().then(() => notionStore.init());
 
 		const onVisibility = () => {
 			if (document.visibilityState === 'hidden') {

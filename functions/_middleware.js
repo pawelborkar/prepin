@@ -18,7 +18,20 @@ const AUTH_RATE_LIMITED_PATHS = new Set([
 	'/api/auth/github/callback',
 	'/api/auth/google',
 	'/api/auth/google/callback',
-	'/api/auth/logout'
+	'/api/auth/logout',
+	'/api/notion/connect-intent',
+	'/api/notion/connect',
+	'/api/notion/callback',
+	'/api/notion/disconnect'
+]);
+
+const SYNC_RATE_LIMITED_PATHS = new Set([
+	'/api/sync',
+	'/api/auth/me',
+	'/api/notion/status',
+	'/api/notion/targets',
+	'/api/notion/target',
+	'/api/notion/sync'
 ]);
 
 /**
@@ -39,7 +52,7 @@ export async function onRequest({ request, env, next }) {
 	if (AUTH_RATE_LIMITED_PATHS.has(url.pathname)) {
 		const limited = await enforceRateLimit(env, 'RL_AUTH', `auth:${clientIp}:${url.pathname}`);
 		if (limited) return applyApiSecurityHeaders(limited);
-	} else if (url.pathname === '/api/sync' || url.pathname === '/api/auth/me') {
+	} else if (SYNC_RATE_LIMITED_PATHS.has(url.pathname)) {
 		const limited = await enforceRateLimit(env, 'RL_SYNC', `ip:${clientIp}:${url.pathname}`);
 		if (limited) return applyApiSecurityHeaders(limited);
 	}

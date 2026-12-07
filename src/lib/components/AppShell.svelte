@@ -13,6 +13,7 @@
 	import { DATA_STRUCTURE_ENTRIES, PATTERN_ENTRIES } from '$lib/seo/catalog';
 	import { gamificationStore } from '$lib/stores/gamification.svelte';
 	import { focusStore } from '$lib/stores/focus.svelte';
+	import { notionStore } from '$lib/stores/notion.svelte';
 	import { roadmapStore, uniqueAllQuestions } from '$lib/stores/roadmap.svelte';
 	import { studyStore } from '$lib/stores/study.svelte';
 	import { syncStore } from '$lib/stores/sync.svelte';
@@ -81,6 +82,14 @@
 	$effect(() => {
 		void syncStore.user?.avatar_url;
 		avatarFailed = false;
+	});
+
+	let promptedNotionSetup = false;
+	$effect(() => {
+		if (notionStore.needsTargetSetup && !promptedNotionSetup) {
+			promptedNotionSetup = true;
+			openSyncDialog();
+		}
 	});
 
 	function avatarInitial(login: string, name?: string): string {

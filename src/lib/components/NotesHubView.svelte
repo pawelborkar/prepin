@@ -12,8 +12,10 @@
 		formatRelativeNoteTime,
 		getNoteSnippet
 	} from '$lib/markdown/render';
+	import { notionStore } from '$lib/stores/notion.svelte';
 	import { studyStore } from '$lib/stores/study.svelte';
 	import { roadmapStore } from '$lib/stores/roadmap.svelte';
+	import { syncStore } from '$lib/stores/sync.svelte';
 	import { buildNotesMarkdownExport } from '$lib/sync/backup';
 
 	type ScopeFilter = 'all' | 'item' | 'module' | 'page';
@@ -130,6 +132,10 @@
 		return null;
 	});
 
+	const activeNotionUrl = $derived(
+		selectedTarget ? notionStore.getNotionUrlForNote(selectedTarget.noteKey) : null
+	);
+
 	function selectNote(n: NoteRecord) {
 		selectedTarget = noteToTarget(n);
 		creatingNew = false;
@@ -184,6 +190,19 @@
 		URL.revokeObjectURL(url);
 		roadmapStore.showToast(`Exported ${allNotes.length} notes to Markdown`);
 	}
+
+	async function handleNotionAction(openSyncDialog: () => void) {
+		if (!syncStore.user || !notionStore.connected || !notionStore.connection?.targetDatabaseId) {
+			openSyncDialog();
+			return;
+		}
+		const res = await notionStore.syncNow();
+		if (res) {
+			roadmapStore.showToast(notionStore.statusMessage || 'Synced notes with Notion');
+		} else if (notionStore.errorMessage) {
+			roadmapStore.showToast(notionStore.errorMessage);
+		}
+	}
 </script>
 
 <SeoHead
@@ -202,7 +221,7 @@
 		</nav>
 	{/snippet}
 
-	{#snippet children({ openNotesDrawer })}
+	{#snippet children({ openNotesDrawer, openSyncDialog })}
 		<div class="cr-notes-hub">
 			<header class="cr-notes-hub-head">
 				<div class="cr-title-group">
@@ -216,6 +235,25 @@
 					<button type="button" class="cr-btn cr-btn--primary" onclick={startNewNote}>
 						+ New Note
 					</button>
+					{#if notionStore.configured || notionStore.connected}
+						<button
+							type="button"
+							class="cr-btn"
+							disabled={notionStore.syncing}
+							onclick={() => handleNotionAction(openSyncDialog)}
+							title={notionStore.connected && notionStore.connection?.targetDatabaseId
+								? 'Two-way sync notes with Notion'
+								: 'Connect or configure Notion sync'}
+						>
+							{#if notionStore.syncing}
+								Syncing Notion…
+							{:else if notionStore.connected && notionStore.connection?.targetDatabaseId}
+								Sync Notion
+							{:else}
+								Connect Notion
+							{/if}
+						</button>
+					{/if}
 					<button type="button" class="cr-btn" onclick={exportAllNotesMd}>
 						Export .md
 					</button>
@@ -384,6 +422,17 @@
 								<h2 class="cr-notes-pane-title">{selectedTarget.title}</h2>
 							</div>
 							<div class="cr-notes-pane-actions">
+								{#if activeNotionUrl}
+									<a
+										class="cr-note-btn cr-detail-link"
+										href={activeNotionUrl}
+										target="_blank"
+										rel="noopener noreferrer"
+										title="Open synced page in Notion"
+									>
+										Notion ↗
+									</a>
+								{/if}
 								{#if activeGuideHref}
 									<a class="cr-note-btn cr-detail-link" href={activeGuideHref}>
 										Open Guide ↗
