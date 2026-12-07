@@ -1,3 +1,4 @@
+import { trackEvent } from '$lib/analytics/posthog';
 import { getStudyDB, type FocusSessionRecord } from '$lib/db/dexie';
 import {
 	buildPomodoroEmbedUrl,
@@ -287,12 +288,17 @@ class FocusStore {
 	}
 
 	markEmbedLoaded(): void {
+		const wasFailed = this.embedLoadFailed;
 		this.embedLoadFailed = false;
+		if (wasFailed) {
+			trackEvent('focus_embed_status', { status: 'recovered' });
+		}
 	}
 
 	markEmbedFailed(): void {
 		this.embedLoadFailed = true;
 		this.embedReady = false;
+		trackEvent('focus_embed_status', { status: 'load_failed' });
 	}
 
 	getQuestionFocusMs(questionKey: string): number {
@@ -320,12 +326,25 @@ class FocusStore {
 		context: PrepinFocusContext,
 		opts?: { expandDock?: boolean; autoStart?: boolean }
 	): void {
+		trackEvent('focus_timer_requested', {
+			topic_id: context.topicId,
+			topic_label: context.topicLabel,
+			track_group: context.trackGroup,
+			task_kind: context.taskKind,
+			has_question: Boolean(context.questionKey),
+			question_key: context.questionKey ?? null
+		});
 		if (
 			this.activeContext &&
 			this.activeContext.taskId !== context.taskId &&
 			this.hasActiveOrPausedWork
 		) {
 			this.pendingContext = context;
+			trackEvent('focus_conflict_modal_shown', {
+				current_task_kind: this.activeContext.taskKind,
+				next_task_kind: context.taskKind,
+				elapsed_ms: this.elapsedMs
+			});
 			return;
 		}
 
@@ -339,7 +358,13 @@ class FocusStore {
 	async resolveConflict(choice: ConflictResolution): Promise<void> {
 		const next = this.pendingContext;
 		this.pendingContext = null;
-		if (!next || choice === 'keep') return;
+		if (!next) return;
+		trackEvent('focus_conflict_resolved', {
+			resolution: choice,
+			elapsed_ms: this.elapsedMs,
+			next_task_kind: next.taskKind
+		});
+		if (choice === 'keep') return;
 
 		if (choice === 'save-and-switch') {
 			await this.saveCurrentSession({ completed: false, notifyEmbed: true });
@@ -354,12 +379,14 @@ class FocusStore {
 		this.ensureBootEmbedUrl();
 		this.dockVisible = true;
 		this.dockExpanded = expanded;
+		trackEvent('focus_dock_opened', { expanded });
 	}
 
 	toggleDockExpanded(): void {
 		this.ensureBootEmbedUrl();
 		this.dockVisible = true;
 		this.dockExpanded = !this.dockExpanded;
+		trackEvent('focus_dock_toggled', { expanded: this.dockExpanded });
 	}
 
 	hideDock(): void {
@@ -387,6 +414,7 @@ class FocusStore {
 		}
 		this.persistConfig();
 		this.syncConfigToEmbed();
+		trackEvent('focus_customizer_changed', { setting: `${mode}_minutes`, value: clamped });
 	}
 
 	setAccent(next: PomodoroAccent): void {
@@ -394,6 +422,7 @@ class FocusStore {
 		this.accent = next;
 		this.persistConfig();
 		this.syncConfigToEmbed();
+		trackEvent('focus_customizer_changed', { setting: 'accent', value: next });
 	}
 
 	setSurface(next: PomodoroSurface): void {
@@ -401,6 +430,7 @@ class FocusStore {
 		this.surface = next;
 		this.persistConfig();
 		this.syncConfigToEmbed();
+		trackEvent('focus_customizer_changed', { setting: 'surface', value: next });
 	}
 
 	setShowTasks(enabled: boolean): void {
@@ -408,6 +438,7 @@ class FocusStore {
 		this.showTasks = enabled;
 		this.persistConfig();
 		this.syncConfigToEmbed();
+		trackEvent('focus_customizer_changed', { setting: 'show_tasks', value: enabled });
 	}
 
 	setEnableSounds(enabled: boolean): void {
@@ -415,6 +446,7 @@ class FocusStore {
 		this.enableSounds = enabled;
 		this.persistConfig();
 		this.syncConfigToEmbed();
+		trackEvent('focus_customizer_changed', { setting: 'enable_sounds', value: enabled });
 	}
 
 	resetConfigDefaults(): void {
@@ -425,6 +457,7 @@ class FocusStore {
 		this.setDurationMinutes('focus', 25);
 		this.setDurationMinutes('shortBreak', 5);
 		this.setDurationMinutes('longBreak', 15);
+		trackEvent('focus_customizer_changed', { setting: 'reset_defaults', value: true });
 	}
 
 	switchMode(nextMode: TimerMode): void {
@@ -468,6 +501,14 @@ class FocusStore {
 		this.syncTickLoop();
 		this.persistActiveState();
 		this.sendCommand('start');
+		trackEvent('focus_timer_started', {
+			mode: this.mode,
+			duration_minutes: Math.round(this.durationMs / 60_000),
+			topic_id: this.activeContext?.topicId ?? 'general',
+			track_group: this.activeContext?.trackGroup ?? null,
+			task_kind: this.activeContext?.taskKind ?? null,
+			has_question: Boolean(this.activeContext?.questionKey)
+		});
 	}
 
 	pauseTimer(): void {
@@ -478,6 +519,12 @@ class FocusStore {
 		this.syncTickLoop();
 		this.persistActiveState();
 		this.sendCommand('pause');
+		trackEvent('focus_timer_paused', {
+			mode: this.mode,
+			elapsed_ms: this.elapsedMs,
+			remaining_ms: this.remainingMs,
+			topic_id: this.activeContext?.topicId ?? 'general'
+		});
 	}
 
 	logDistraction(): void {
@@ -485,6 +532,11 @@ class FocusStore {
 		this.distractions += 1;
 		this.persistActiveState();
 		this.sendCommand('log-distraction');
+		trackEvent('focus_distraction_logged', {
+			distractions_count: this.distractions,
+			mode: this.mode,
+			topic_id: this.activeContext?.topicId ?? 'general'
+		});
 	}
 
 	async saveAndFinishCurrent(): Promise<boolean> {
@@ -496,6 +548,9 @@ class FocusStore {
 	}
 
 	discardCurrentSession(opts?: { notifyEmbed?: boolean }): void {
+		const hadElapsed = this.elapsedMs;
+		const prevMode = this.mode;
+		const prevCtx = this.activeContext;
 		this.isActive = false;
 		this.endAtMs = null;
 		this.startedAt = null;
@@ -506,6 +561,14 @@ class FocusStore {
 		this.persistActiveState();
 		if (opts?.notifyEmbed) {
 			this.sendCommand('discard');
+		}
+		if (hadElapsed >= 1000) {
+			trackEvent('focus_session_discarded', {
+				mode: prevMode,
+				elapsed_ms: hadElapsed,
+				topic_id: prevCtx?.topicId ?? 'general',
+				task_kind: prevCtx?.taskKind ?? null
+			});
 		}
 	}
 
@@ -607,6 +670,19 @@ class FocusStore {
 		if (db) {
 			await db.focusSessions.put(record);
 		}
+		trackEvent(record.completed ? 'focus_session_completed' : 'focus_session_saved_early', {
+			source: record.source,
+			mode: record.mode,
+			duration_ms: record.durationMs,
+			duration_minutes: Math.round((record.durationMs / 60_000) * 10) / 10,
+			completed: record.completed,
+			distractions: record.distractions,
+			quality_score: record.qualityScore,
+			track_group: record.trackGroup,
+			topic_id: record.topicId,
+			task_kind: record.taskKind,
+			has_question: Boolean(record.questionKey)
+		});
 	}
 
 	private resolveContextFromEmbedPayload(
