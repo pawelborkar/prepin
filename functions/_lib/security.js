@@ -47,8 +47,8 @@ export function isPlainObject(value) {
 }
 
 /**
- * Parses a JSON request body with an enforced byte limit on both Content-Length
- * and the actual streamed body (preventing chunked-transfer bypasses).
+ * Streams a Request body up to `maxBytes` and aborts early if exceeded
+ * (preventing unbounded memory buffering on chunked-transfer payloads).
  * @param {Request} request
  * @param {number} maxBytes
  * @returns {Promise<{ data: any; error?: never } | { data?: never; error: Response }>}
@@ -64,14 +64,38 @@ export async function readJsonBodyWithLimit(request, maxBytes) {
 
 	let rawText;
 	try {
-		rawText = await request.text();
+		if (request.body) {
+			const reader = request.body.getReader();
+			const chunks = [];
+			let totalBytes = 0;
+			while (true) {
+				const { done, value } = await reader.read();
+				if (done) break;
+				if (value) {
+					totalBytes += value.byteLength;
+					if (totalBytes > maxBytes) {
+						await reader.cancel().catch(() => {});
+						return { error: jsonResponse({ error: 'Payload too large.' }, 413) };
+					}
+					chunks.push(value);
+				}
+			}
+			const combined = new Uint8Array(totalBytes);
+			let offset = 0;
+			for (const chunk of chunks) {
+				combined.set(chunk, offset);
+				offset += chunk.byteLength;
+			}
+			rawText = new TextDecoder().decode(combined);
+		} else {
+			rawText = await request.text();
+			const actualBytes = new TextEncoder().encode(rawText).byteLength;
+			if (actualBytes > maxBytes) {
+				return { error: jsonResponse({ error: 'Payload too large.' }, 413) };
+			}
+		}
 	} catch {
 		return { error: jsonResponse({ error: 'Unable to read request body.' }, 400) };
-	}
-
-	const actualBytes = new TextEncoder().encode(rawText).byteLength;
-	if (actualBytes > maxBytes) {
-		return { error: jsonResponse({ error: 'Payload too large.' }, 413) };
 	}
 
 	if (!rawText.trim()) {
@@ -209,6 +233,15 @@ export function applyApiSecurityHeaders(response) {
 	}
 	if (!headers.has('Cache-Control')) {
 		headers.set('Cache-Control', 'no-store');
+	}
+	if (!headers.has('X-Robots-Tag')) {
+		headers.set('X-Robots-Tag', 'noindex, nofollow');
+	}
+	if (!headers.has('Cross-Origin-Resource-Policy')) {
+		headers.set('Cross-Origin-Resource-Policy', 'same-origin');
+	}
+	if (!headers.has('Permissions-Policy')) {
+		headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
 	}
 
 	return new Response(response.body, {
