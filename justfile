@@ -31,7 +31,7 @@ build:
     bun run tauri build
 
 dev:
-    bun run dev:cf
+    bun run cf:dev
 
 prod:
     git checkout main
