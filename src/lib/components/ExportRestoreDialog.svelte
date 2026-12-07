@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { trackEvent } from '$lib/analytics/posthog';
 	import {
 		buildAnkiTsvExport,
 		buildNotesMarkdownExport,
@@ -85,6 +86,11 @@
 		exportIsError = false;
 		exportMsg = `Exported ${snap.notes.length} notes and ${snap.cards.length} flashcards.`;
 		flashExported('json');
+		trackEvent('workspace_exported', {
+			format: 'json',
+			notes_count: snap.notes.length,
+			cards_count: snap.cards.length
+		});
 	}
 
 	async function exportNotesMd() {
@@ -94,6 +100,11 @@
 		exportIsError = false;
 		exportMsg = 'Exported Markdown notes.';
 		flashExported('md');
+		trackEvent('workspace_exported', {
+			format: 'markdown',
+			notes_count: studyStore.notesByKey.size,
+			cards_count: studyStore.cardsByKey.size
+		});
 	}
 
 	async function exportAnkiTsv() {
@@ -103,6 +114,11 @@
 		exportIsError = false;
 		exportMsg = `Exported ${studyStore.cardsByKey.size} flashcards for Anki.`;
 		flashExported('tsv');
+		trackEvent('workspace_exported', {
+			format: 'anki_tsv',
+			notes_count: studyStore.notesByKey.size,
+			cards_count: studyStore.cardsByKey.size
+		});
 	}
 
 	async function handleFileImport(e: Event) {
@@ -114,6 +130,11 @@
 			if (!isValidSnapshot(parsed)) {
 				exportIsError = true;
 				exportMsg = 'This file isn’t a valid Prepin backup.';
+				trackEvent('workspace_imported', {
+					mode: importMode,
+					success: false,
+					error: 'invalid_snapshot'
+				});
 				return;
 			}
 			const res = await mergeWorkspaceSnapshot(parsed, importMode);
@@ -121,9 +142,21 @@
 			onRestored?.();
 			exportIsError = false;
 			exportMsg = `Restored ${res.notes} notes and ${res.cards} flashcards.`;
+			trackEvent('workspace_imported', {
+				mode: importMode,
+				success: true,
+				notes_count: res.notes,
+				cards_count: res.cards
+			});
 		} catch (err) {
+			const message = err instanceof Error ? err.message : 'Unable to read backup file.';
 			exportIsError = true;
-			exportMsg = err instanceof Error ? err.message : 'Unable to read backup file.';
+			exportMsg = message;
+			trackEvent('workspace_imported', {
+				mode: importMode,
+				success: false,
+				error: message
+			});
 		} finally {
 			input.value = '';
 		}

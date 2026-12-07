@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { trackEvent } from '$lib/analytics/posthog';
 	import type { CardSeedInput } from '$lib/srs/fsrs';
 	import { studyStore } from '$lib/stores/study.svelte';
 
@@ -20,9 +21,21 @@
 		e.stopPropagation();
 		if (inDeck) {
 			await studyStore.removeCard(seed.key);
+			trackEvent('srs_card_removed', {
+				card_key: seed.key,
+				category: seed.category,
+				title: seed.title,
+				priority: seed.priority ?? null
+			});
 			onToggled?.(false);
 		} else {
 			await studyStore.enrollCard(seed);
+			trackEvent('srs_card_enrolled', {
+				card_key: seed.key,
+				category: seed.category,
+				title: seed.title,
+				priority: seed.priority ?? null
+			});
 			onToggled?.(true);
 		}
 	}
