@@ -7,12 +7,16 @@ import {
 	NotionApiError,
 	searchNotionTargets
 } from '../../_lib/notion.js';
+import { enforceRateLimit } from '../../_lib/security.js';
 import { getSessionSecret, jsonResponse, requireAuthenticatedUser } from '../../_lib/session.js';
 
 /** @param {{ request: Request; env: Record<string, any> }} context */
 export async function onRequestGet({ request, env }) {
 	const auth = await requireAuthenticatedUser(request, env);
 	if (auth.error) return auth.error;
+
+	const limited = await enforceRateLimit(env, 'RL_SYNC', `notion:${auth.session.uid}:targets`);
+	if (limited) return limited;
 
 	const secret = getSessionSecret(env);
 	const loaded = await getUserNotionConnection(env.DB, auth.session.uid, secret);
