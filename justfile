@@ -30,8 +30,15 @@ patch-down:
 build:
     bun run tauri build
 
-# Starts the tauri dev server serving the application for preview 
 dev:
+    bun run dev:cf
+
+prod:
+    git checkout main
+    git pull origin main
+    bun run deploy:cf
+# Starts the tauri dev server serving the application for preview 
+td:
     bun run tauri dev
 
 cdev:
@@ -62,4 +69,5 @@ version := `node -p "require('./package.json').version"`
 # Generate and update updater.json release feed for the current version
 updater bundle_dir="src-tauri/target/universal-apple-darwin/release/bundle" notes="":
     bun scripts/update-updater-feed.mjs "v{{version}}" "{{bundle_dir}}" {{ if notes != "" { quote(notes) } else { "" } }}
+
 
