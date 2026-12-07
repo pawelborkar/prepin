@@ -8,9 +8,11 @@ import {
 	jsonResponse,
 	verifySessionToken
 } from '../../_lib/session.js';
+import { captureServerEvent } from '../../_lib/posthog.js';
 
-/** @param {{ request: Request; env: Record<string, any> }} context */
-export async function onRequestPost({ request, env }) {
+/** @param {{ request: Request; env: Record<string, any>; waitUntil?: (p: Promise<any>) => void }} context */
+export async function onRequestPost(context) {
+	const { request, env } = context;
 	try {
 		const secret = getSessionSecret(env);
 		if (env?.DB && secret) {
@@ -21,6 +23,10 @@ export async function onRequestPost({ request, env }) {
 				)
 					.bind(Date.now(), session.uid)
 					.run();
+				await captureServerEvent(context, {
+					distinctId: session.uid,
+					event: 'api_auth_logout'
+				});
 			}
 		}
 	} catch {

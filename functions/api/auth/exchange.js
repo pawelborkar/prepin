@@ -13,9 +13,11 @@ import {
 	verifyTauriAuthTicket
 } from '../../_lib/session.js';
 import { readJsonBodyWithLimit } from '../../_lib/security.js';
+import { captureServerEvent, captureServerException } from '../../_lib/posthog.js';
 
-/** @param {{ request: Request; env: Record<string, any> }} context */
-export async function onRequestPost({ request, env }) {
+/** @param {{ request: Request; env: Record<string, any>; waitUntil?: (p: Promise<any>) => void }} context */
+export async function onRequestPost(context) {
+	const { request, env } = context;
 	const secret = getSessionSecret(env);
 	if (!env.DB || !secret) {
 		return jsonResponse(
@@ -72,6 +74,12 @@ export async function onRequestPost({ request, env }) {
 			secret
 		);
 
+		await captureServerEvent(context, {
+			distinctId: row.id,
+			event: 'api_auth_tauri_exchange',
+			properties: { provider, status: 'success' }
+		});
+
 		return jsonResponse(
 			{
 				user: {
@@ -86,7 +94,8 @@ export async function onRequestPost({ request, env }) {
 			200,
 			{ 'Set-Cookie': buildSessionCookie(token, request) }
 		);
-	} catch {
+	} catch (err) {
+		await captureServerException(context, err, { properties: { endpoint: '/api/auth/exchange' } });
 		return jsonResponse({ error: 'Ticket exchange failed.' }, 500);
 	}
 }

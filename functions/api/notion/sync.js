@@ -9,9 +9,12 @@ import {
 } from '../../_lib/notion.js';
 import { isPlainObject, readJsonBodyWithLimit } from '../../_lib/security.js';
 import { getSessionSecret, jsonResponse, requireAuthenticatedUser } from '../../_lib/session.js';
+import { captureServerEvent, captureServerException } from '../../_lib/posthog.js';
 
-/** @param {{ request: Request; env: Record<string, any> }} context */
-export async function onRequestPost({ request, env }) {
+/** @param {{ request: Request; env: Record<string, any>; waitUntil?: (p: Promise<any>) => void }} context */
+export async function onRequestPost(context) {
+	const { request, env } = context;
+	const startMs = Date.now();
 	const auth = await requireAuthenticatedUser(request, env);
 	if (auth.error) return auth.error;
 
@@ -71,6 +74,21 @@ export async function onRequestPost({ request, env }) {
 			}
 		}
 
+		await captureServerEvent(context, {
+			distinctId: auth.session.uid,
+			event: 'api_notion_sync_completed',
+			properties: {
+				pushed: result.pushed,
+				pulled: result.pulled,
+				archived_in_notion: result.archivedInNotion,
+				deleted_in_prepin: result.deletedInPrepin,
+				errors_count: result.errors?.length ?? 0,
+				has_more: result.hasMore,
+				remaining: result.remaining ?? 0,
+				duration_ms: Date.now() - startMs
+			}
+		});
+
 		return jsonResponse({
 			...result,
 			...(linksByKey !== undefined ? { linksByKey, linksCount } : {})
@@ -88,6 +106,10 @@ export async function onRequestPost({ request, env }) {
 			}
 			return jsonResponse({ error: err.message, code: err.code }, err.status === 400 ? 400 : 502);
 		}
+		await captureServerException(context, err, {
+			distinctId: auth.session.uid,
+			properties: { endpoint: '/api/notion/sync' }
+		});
 		const msg = err instanceof Error ? err.message : 'Notion sync failed.';
 		return jsonResponse({ error: msg }, 500);
 	}

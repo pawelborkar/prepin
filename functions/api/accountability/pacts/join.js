@@ -12,11 +12,13 @@ import {
 } from '../../../_lib/accountability.js';
 import { enforceRateLimit, isPlainObject, readJsonBodyWithLimit } from '../../../_lib/security.js';
 import { jsonResponse, requireAuthenticatedUser } from '../../../_lib/session.js';
+import { captureServerEvent } from '../../../_lib/posthog.js';
 
 const MAX_BODY_BYTES = 4096;
 
-/** @param {{ request: Request; env: Record<string, any> }} context */
-export async function onRequestPost({ request, env }) {
+/** @param {{ request: Request; env: Record<string, any>; waitUntil?: (p: Promise<any>) => void }} context */
+export async function onRequestPost(context) {
+	const { request, env } = context;
 	const auth = await requireAuthenticatedUser(request, env);
 	if (auth.error) return auth.error;
 
@@ -97,5 +99,13 @@ export async function onRequestPost({ request, env }) {
 	]);
 
 	const summary = await buildAccountabilitySummary(env.DB, userId, auth.userRow);
+	await captureServerEvent(context, {
+		distinctId: userId,
+		event: 'api_pact_joined',
+		properties: {
+			pact_id: pactRow.id,
+			pacts_count: summary.pacts.length
+		}
+	});
 	return jsonResponse(summary);
 }
