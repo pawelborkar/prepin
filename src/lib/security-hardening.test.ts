@@ -21,6 +21,7 @@ import { onRequestPost as accCreatePactPost } from '../../functions/api/accounta
 import { onRequestPost as accJoinPactPost } from '../../functions/api/accountability/pacts/join.js';
 import { onRequestPost as exchangePost } from '../../functions/api/auth/exchange.js';
 import { onRequestPost as logoutPost } from '../../functions/api/auth/logout.js';
+import { onRequest as apiMiddleware } from '../../functions/_middleware.js';
 import {
 	buildAnkiTsvExport,
 	isValidSnapshot,
@@ -250,7 +251,102 @@ describe('CSRF Protection, Rate Limiting & API Security Headers', () => {
 		const secured = applyApiSecurityHeaders(new Response('ok', { status: 200, headers }));
 		expect(secured.headers.get('X-Content-Type-Options')).toBe('nosniff');
 		expect(secured.headers.get('X-Frame-Options')).toBe('DENY');
+		expect(secured.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
+		expect(secured.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
+		expect(secured.headers.get('Permissions-Policy')).toContain('camera=()');
 		expect(secured.headers.getSetCookie()).toHaveLength(2);
+	});
+
+	it('aborts streamed chunked payloads over maxBytes early without reading remaining chunks', async () => {
+		let pulled = 0;
+		const stream = new ReadableStream<Uint8Array>({
+			pull(controller) {
+				pulled += 1;
+				controller.enqueue(new Uint8Array(300).fill(97));
+			}
+		});
+		const req = new Request('https://prepin.pawel.in/api/sync', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: stream,
+			// @ts-expect-error Node Request requires duplex for ReadableStream bodies
+			duplex: 'half'
+		});
+		const res = await readJsonBodyWithLimit(req, 512);
+		expect(res.error?.status).toBe(413);
+		expect(pulled).toBe(2);
+	});
+
+	it('enforces RL_AUTH on pact join/create, RL_SYNC on fallback /api/*, and catches unhandled errors cleanly', async () => {
+		const calls: Array<{ binding: string; key: string }> = [];
+		const makeEnv = (blockBinding?: 'RL_AUTH' | 'RL_SYNC') => ({
+			RL_AUTH: {
+				limit: async ({ key }: { key: string }) => {
+					calls.push({ binding: 'RL_AUTH', key });
+					return { success: blockBinding !== 'RL_AUTH' };
+				}
+			},
+			RL_SYNC: {
+				limit: async ({ key }: { key: string }) => {
+					calls.push({ binding: 'RL_SYNC', key });
+					return { success: blockBinding !== 'RL_SYNC' };
+				}
+			}
+		});
+
+		const joinBlocked = await apiMiddleware({
+			request: new Request('https://prepin.pawel.in/api/accountability/pacts/join', {
+				method: 'POST',
+				headers: {
+					Origin: 'https://prepin.pawel.in',
+					'Content-Type': 'application/json',
+					'CF-Connecting-IP': '1.2.3.4'
+				},
+				body: '{}'
+			}),
+			env: makeEnv('RL_AUTH'),
+			next: async () => new Response('should-not-run')
+		});
+		expect(joinBlocked.status).toBe(429);
+		expect(calls[0]).toEqual({
+			binding: 'RL_AUTH',
+			key: 'auth:1.2.3.4:/api/accountability/pacts/join'
+		});
+
+		const unknownBlocked = await apiMiddleware({
+			request: new Request('https://prepin.pawel.in/api/unknown-probe', {
+				method: 'GET',
+				headers: { 'CF-Connecting-IP': '5.6.7.8' }
+			}),
+			env: makeEnv('RL_SYNC'),
+			next: async () => new Response('should-not-run')
+		});
+		expect(unknownBlocked.status).toBe(429);
+		expect(calls[1]).toEqual({
+			binding: 'RL_SYNC',
+			key: 'ip:5.6.7.8:/api/unknown-probe'
+		});
+
+		const errorSpy = console.error;
+		const logged: string[] = [];
+		console.error = (msg?: unknown) => logged.push(String(msg));
+		try {
+			const errRes = await apiMiddleware({
+				request: new Request('https://prepin.pawel.in/api/auth/me', {
+					headers: { 'CF-Connecting-IP': '9.9.9.9' }
+				}),
+				env: makeEnv(),
+				next: async () => {
+					throw new Error('boom');
+				}
+			});
+			expect(errRes.status).toBe(500);
+			expect(errRes.headers.get('X-Frame-Options')).toBe('DENY');
+			expect(await errRes.json()).toEqual({ error: 'Internal server error.' });
+			expect(logged[0]).toContain('"event":"api_unhandled_error"');
+		} finally {
+			console.error = errorSpy;
+		}
 	});
 });
 
