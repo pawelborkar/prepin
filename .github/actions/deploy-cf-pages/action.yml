@@ -1,0 +1,62 @@
+name: Deploy Cloudflare Pages
+description: Deploy a built static + Functions directory to Cloudflare Pages and emit the deployment URL.
+
+inputs:
+  project-name:
+    description: Cloudflare Pages project name
+    required: true
+  branch:
+    description: Cloudflare Pages branch name (main = production, others = preview/staging)
+    required: true
+  directory:
+    description: Build output directory to deploy
+    required: false
+    default: build
+  commit-hash:
+    description: Git commit SHA to attach to the deployment
+    required: true
+  commit-message:
+    description: Git commit message to attach to the deployment
+    required: true
+
+outputs:
+  url:
+    description: Immutable Cloudflare Pages deployment URL
+    value: ${{ steps.deploy.outputs.url }}
+
+runs:
+  using: composite
+  steps:
+    - name: Deploy to Cloudflare Pages
+      id: deploy
+      shell: bash
+      env:
+        PROJECT_NAME: ${{ inputs.project-name }}
+        DEPLOY_BRANCH: ${{ inputs.branch }}
+        DEPLOY_DIR: ${{ inputs.directory }}
+        COMMIT_HASH: ${{ inputs.commit-hash }}
+        COMMIT_MSG: ${{ inputs.commit-message }}
+      run: |
+        set -euo pipefail
+        FIRST_LINE_MSG="$(printf '%s' "$COMMIT_MSG" | head -n 1 | cut -c1-200)"
+        LOG_FILE="$(mktemp)"
+
+        bunx wrangler pages deploy "$DEPLOY_DIR" \
+          --project-name="$PROJECT_NAME" \
+          --branch="$DEPLOY_BRANCH" \
+          --commit-hash="$COMMIT_HASH" \
+          --commit-message="$FIRST_LINE_MSG" \
+          --commit-dirty=false 2>&1 | tee "$LOG_FILE"
+
+        DEPLOY_URL="$(grep -Eo 'https://[a-zA-Z0-9-]+\.[a-zA-Z0-9.-]+\.pages\.dev' "$LOG_FILE" | head -n 1 || true)"
+        if [ -z "$DEPLOY_URL" ]; then
+          if [ "$DEPLOY_BRANCH" = "main" ]; then
+            DEPLOY_URL="https://${PROJECT_NAME}.pages.dev"
+          else
+            SAFE_BRANCH="$(printf '%s' "$DEPLOY_BRANCH" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9-]+/-/g; s/^-+|-+$//g')"
+            DEPLOY_URL="https://${SAFE_BRANCH}.${PROJECT_NAME}.pages.dev"
+          fi
+        fi
+
+        echo "url=${DEPLOY_URL}" >> "$GITHUB_OUTPUT"
+        echo "Resolved deployment URL: ${DEPLOY_URL}"
