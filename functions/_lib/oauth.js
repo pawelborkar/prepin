@@ -343,7 +343,8 @@ export async function handleOAuthCallback(providerName, { request, env }, option
 					Authorization: `Bearer ${tokenResult.access_token}`,
 					'X-GitHub-Api-Version': '2022-11-28',
 					'User-Agent': 'os-pawel-in-oauth'
-				}
+				},
+				signal: AbortSignal.timeout(8_000)
 			});
 			if (!userRes.ok) {
 				throw new Error(`Failed to load GitHub profile (${userRes.status}).`);
@@ -382,10 +383,20 @@ export async function handleOAuthCallback(providerName, { request, env }, option
 			sessionResult.cookieHeader
 		]);
 	} catch (err) {
-		const message =
-			err instanceof oauth.AuthorizationResponseError
-				? err.error_description || `Sign-in cancelled (${err.error}).`
-				: 'OAuth sign-in failed. Please try again.';
+		const isAuthResponseError = err instanceof oauth.AuthorizationResponseError;
+		if (!isAuthResponseError) {
+			console.error(
+				JSON.stringify({
+					event: 'oauth_callback_failed',
+					provider: cfg.name,
+					platform: savedState.platform,
+					error: err instanceof Error ? err.message : String(err)
+				})
+			);
+		}
+		const message = isAuthResponseError
+			? err.error_description || `Sign-in cancelled (${err.error}).`
+			: 'OAuth sign-in failed. Please try again.';
 		if (savedState.platform === 'tauri') {
 			return redirectTauriDeepLink({ auth_error: message }, [clearState]);
 		}

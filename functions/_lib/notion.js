@@ -83,7 +83,8 @@ export async function exchangeNotionOAuthCode(cfg, code, redirectUri) {
 			grant_type: 'authorization_code',
 			code,
 			redirect_uri: redirectUri
-		})
+		}),
+		signal: AbortSignal.timeout(10_000)
 	});
 
 	const data = /** @type {any} */ (await res.json().catch(() => ({})));
@@ -117,7 +118,8 @@ export async function notionRequest(token, path, options = {}) {
 		const res = await fetch(`${NOTION_API_BASE}${path}`, {
 			method,
 			headers,
-			body: options.body !== undefined ? JSON.stringify(options.body) : undefined
+			body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+			signal: AbortSignal.timeout(10_000)
 		});
 
 		if (res.status === 429 && attempt < 2) {
