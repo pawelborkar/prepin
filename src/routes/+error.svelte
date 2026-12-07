@@ -1,7 +1,17 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { page } from '$app/state';
+	import { trackEvent } from '$lib/analytics/posthog';
 	import AppShell from '$lib/components/AppShell.svelte';
 	import { CATEGORY_ROUTES } from '$lib/seo/catalog';
+
+	onMount(() => {
+		trackEvent('error_page_viewed', {
+			status: page.status,
+			path: page.url.pathname,
+			message: page.error?.message || undefined
+		});
+	});
 </script>
 
 <svelte:head>

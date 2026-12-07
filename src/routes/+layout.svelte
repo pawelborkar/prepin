@@ -1,12 +1,21 @@
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
-	import { beforeNavigate } from '$app/navigation';
+	import { afterNavigate, beforeNavigate } from '$app/navigation';
 	import { updated } from '$app/state';
 	import 'highlight.js/styles/github-dark.css';
 	import '$lib/styles/shared-tools.css';
 	import FocusTimerDock from '$lib/components/FocusTimerDock.svelte';
+	import {
+		initPostHog,
+		syncAnalyticsSuperProperties,
+		trackEvent,
+		trackPageContext
+	} from '$lib/analytics/posthog';
 	import { focusStore } from '$lib/stores/focus.svelte';
+	import { gamificationStore } from '$lib/stores/gamification.svelte';
 	import { notionStore } from '$lib/stores/notion.svelte';
+	import { roadmapStore } from '$lib/stores/roadmap.svelte';
+	import { studyStore } from '$lib/stores/study.svelte';
 	import { syncStore } from '$lib/stores/sync.svelte';
 
 	let { children }: { children: Snippet } = $props();
@@ -17,9 +26,60 @@
 		}
 	});
 
+	afterNavigate(({ to }) => {
+		if (to?.url) {
+			trackPageContext(to.url.pathname, {
+				is_authenticated: Boolean(syncStore.user),
+				due_count: studyStore.dueCount,
+				enrolled_count: studyStore.enrolledCount,
+				note_count: studyStore.noteCount
+			});
+		}
+	});
+
+	$effect(() => {
+		syncAnalyticsSuperProperties({
+			theme_preference: roadmapStore.themePreference,
+			resolved_theme: roadmapStore.resolvedTheme,
+			is_authenticated: Boolean(syncStore.user),
+			auth_provider: syncStore.user?.provider ?? null,
+			notion_connected: notionStore.connected,
+			enrolled_cards_count: studyStore.enrolledCount,
+			notes_count: studyStore.noteCount,
+			completed_questions_count: roadmapStore.sidebarDone
+		});
+	});
+
 	onMount(() => {
+		initPostHog({ appVersion: '1.0.0' });
 		focusStore.init();
-		void syncStore.init().then(() => notionStore.init());
+		trackPageContext(window.location.pathname, {
+			is_authenticated: Boolean(syncStore.user),
+			due_count: studyStore.dueCount,
+			enrolled_count: studyStore.enrolledCount,
+			note_count: studyStore.noteCount
+		});
+
+		void Promise.all([
+			studyStore.ensureLoaded(),
+			focusStore.ensureLoaded(),
+			syncStore.init().then(() => notionStore.init())
+		]).then(() => {
+			trackEvent('app_initialized', {
+				is_authenticated: Boolean(syncStore.user),
+				auth_provider: syncStore.user?.provider ?? null,
+				enrolled_cards_count: studyStore.enrolledCount,
+				due_cards_count: studyStore.dueCount,
+				notes_count: studyStore.noteCount,
+				completed_questions_count: roadmapStore.sidebarDone,
+				focus_sessions_count: focusStore.focusSessionsOnly.length,
+				total_focus_minutes: Math.round(focusStore.totalFocusMs / 60_000),
+				shields_count: gamificationStore.ledger.shields,
+				streak_days: gamificationStore.ledger.effectiveStreakDays,
+				notion_connected: notionStore.connected,
+				theme_preference: roadmapStore.themePreference
+			});
+		});
 
 		const onVisibility = () => {
 			if (document.visibilityState === 'hidden') {
