@@ -33,6 +33,7 @@
 	import { QUEUE_KEY, localDateKey, roadmapStore, storage } from '$lib/stores/roadmap.svelte';
 	import { gamificationStore } from '$lib/stores/gamification.svelte';
 	import { studyStore } from '$lib/stores/study.svelte';
+	import { viceStore } from '$lib/stores/vice.svelte';
 	import {
 		matchesDifficulty,
 		sortByQuestionOrder,
@@ -296,6 +297,7 @@
 	const habitContract = $derived(gamificationStore.contract);
 	const calSummary = $derived(gamificationStore.calibrationSummary);
 	const activeRepairQuests = $derived(gamificationStore.activeRepairQuests);
+	const viceSnap = $derived(viceStore.snapshot);
 
 	const statEasy = $derived(statItems.filter((i) => i.difficulty === 'Easy'));
 	const statMed = $derived(statItems.filter((i) => i.difficulty === 'Medium'));
@@ -981,6 +983,14 @@
 					onclick={() => openAccountabilityDialog('peers')}
 				>
 					Study Pacts
+				</button>
+				<button
+					type="button"
+					class="cr-btn cr-btn--sm"
+					onclick={() => viceStore.openHub('heist')}
+					title="Open Vice City Command Hub"
+				>
+					★{viceSnap.heatStars} Vice ({viceSnap.weeklyHeist.cutPct}%)
 				</button>
 			</div>
 		</section>
