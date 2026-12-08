@@ -27,6 +27,7 @@
 	import { gamificationStore } from '$lib/stores/gamification.svelte';
 	import { roadmapStore } from '$lib/stores/roadmap.svelte';
 	import { studyStore, type ReviewUndoEntry } from '$lib/stores/study.svelte';
+	import { viceStore } from '$lib/stores/vice.svelte';
 	import { createSheetDialogController } from '$lib/utils/dialogSheet';
 	import type { NoteDrawerTarget } from '$lib/components/NotesDrawer.svelte';
 	import '$lib/styles/apple-sheet.css';
@@ -370,6 +371,11 @@
 			sessionCounts = { ...sessionCounts, easy: Math.max(0, sessionCounts.easy + delta) };
 	}
 
+	$effect(() => {
+		viceStore.setActiveRecallBusy(open && activeTab === 'review' && !flipped && Boolean(currentCard));
+		return () => viceStore.setActiveRecallBusy(false);
+	});
+
 	async function gradeCurrent(grade: Grade) {
 		if (!currentCard) return;
 		const key = currentCard.key;
@@ -396,8 +402,13 @@
 					const pts = brierToCalibrationPoints(sample.brierScore);
 					feedback = `Calibrated ${pts}/100 Brier${grade === Rating.Again && bet >= 0.7 ? ' · Overconfidence logged' : ''}`;
 				}
-			} else if (isSuspectSpeedClick(elapsedSec, grade)) {
-				feedback = 'Fast click (<1.5s) — take a beat to actively recall.';
+				viceStore.onReviewRecorded(sample);
+			} else {
+				const suspect = isSuspectSpeedClick(elapsedSec, grade);
+				if (suspect) {
+					feedback = 'Fast click (<1.5s) — take a beat to actively recall.';
+				}
+				viceStore.onReviewRecorded(null, suspect);
 			}
 
 			undoStack = [...undoStack.slice(-29), { ...res.undoEntry, calibrationReviewAt }];

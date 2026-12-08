@@ -17,6 +17,7 @@
 	import { roadmapStore, uniqueAllQuestions } from '$lib/stores/roadmap.svelte';
 	import { studyStore } from '$lib/stores/study.svelte';
 	import { syncStore } from '$lib/stores/sync.svelte';
+	import { viceStore } from '$lib/stores/vice.svelte';
 	import '$lib/styles/interview-questions.css';
 
 	interface Props {
@@ -181,7 +182,7 @@
 		if (typeof document === 'undefined') return;
 		const theme = roadmapStore.resolvedTheme;
 		document.documentElement.dataset.theme = theme;
-		document.documentElement.style.colorScheme = theme;
+		document.documentElement.style.colorScheme = theme === 'light' ? 'light' : 'dark';
 	});
 
 	onMount(() => {
@@ -432,6 +433,9 @@
 			<symbol id="cr-i-timer" viewBox="0 0 24 24"
 				><circle cx="12" cy="13" r="8" /><path d="M12 9v4l2.5 2.5M9 2h6" /></symbol
 			>
+			<symbol id="cr-i-vice" viewBox="0 0 24 24"
+				><path d="M12 3l2.6 5.4L20.5 9.3l-4.2 4.1 1 5.8L12 16.4l-5.3 2.8 1-5.8L3.5 9.3l5.9-.9L12 3Z" /></symbol
+			>
 		</defs></svg>
 
 	<div class="cr-drawer-backdrop" aria-hidden="true"></div>
@@ -652,6 +656,18 @@
 							class="cr-nav-item cr-side-export"
 							onclick={() => {
 								if (isMobile && drawerActive) closeMobileSidebar(false, true);
+								viceStore.openHub('heist');
+							}}
+						>
+							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-vice" /></svg>
+							<span>Vice Crew &amp; Heists</span>
+							<span class="cr-trailing">★{viceStore.snapshot.heatStars}</span>
+						</button>
+						<button
+							type="button"
+							class="cr-nav-item cr-side-export"
+							onclick={() => {
+								if (isMobile && drawerActive) closeMobileSidebar(false, true);
 								openAccountabilityDialog('contract');
 							}}
 						>
@@ -812,7 +828,33 @@
 					>
 						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-monitor" /></svg>
 					</button>
+					<button
+						type="button"
+						aria-label="Vice City theme"
+						title="Vice City (Leonida) theme"
+						aria-pressed={roadmapStore.themePreference === 'vice'}
+						onclick={() => roadmapStore.setTheme('vice')}
+					>
+						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-vice" /></svg>
+					</button>
 				</div>
+				<button
+					type="button"
+					class="cr-btn cr-btn--sm"
+					aria-pressed={viceStore.companionEnabled}
+					onclick={() => viceStore.toggleCompanion()}
+					title="Toggle companion overlay (Alt+V)"
+					aria-label="Toggle Vice companion overlay"
+				>
+					<img
+						src={viceStore.activeCompanion.sprites.avatar}
+						alt=""
+						width="18"
+						height="18"
+						style="border-radius: 999px; object-fit: cover;"
+					/>
+					<span class="cr-btn-label">{viceStore.activeCompanion.codename}</span>
+				</button>
 				<button
 					type="button"
 					class={syncStore.user
@@ -981,6 +1023,7 @@
 		onClose={() => (syncOpen = false)}
 		onRestored={() => {
 			roadmapStore.reloadFromStorage();
+			viceStore.reloadFromStorage();
 			onRestored?.();
 		}}
 	/>
@@ -992,6 +1035,7 @@
 		onClose={() => (exportOpen = false)}
 		onRestored={() => {
 			roadmapStore.reloadFromStorage();
+			viceStore.reloadFromStorage();
 			onRestored?.();
 		}}
 	/>

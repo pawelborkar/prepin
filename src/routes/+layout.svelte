@@ -4,10 +4,16 @@
 	import { updated } from '$app/state';
 	import 'highlight.js/styles/github-dark.css';
 	import '$lib/styles/shared-tools.css';
+	import '$lib/styles/vice-theme.css';
 	import FocusTimerDock from '$lib/components/FocusTimerDock.svelte';
+	import CompanionStage from '$lib/components/vice/CompanionStage.svelte';
+	import ViceHubDialog from '$lib/components/vice/ViceHubDialog.svelte';
+	import ViceHudOverlay from '$lib/components/vice/ViceHudOverlay.svelte';
 	import { focusStore } from '$lib/stores/focus.svelte';
+	import { gamificationStore } from '$lib/stores/gamification.svelte';
 	import { notionStore } from '$lib/stores/notion.svelte';
 	import { syncStore } from '$lib/stores/sync.svelte';
+	import { viceStore } from '$lib/stores/vice.svelte';
 
 	let { children }: { children: Snippet } = $props();
 
@@ -19,7 +25,17 @@
 
 	onMount(() => {
 		focusStore.init();
+		gamificationStore.init();
+		viceStore.init();
 		void syncStore.init().then(() => notionStore.init());
+
+		const onGlobalKeyDown = (e: KeyboardEvent) => {
+			if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'v' || e.key === 'V')) {
+				e.preventDefault();
+				viceStore.toggleCompanion();
+			}
+		};
+		window.addEventListener('keydown', onGlobalKeyDown);
 
 		const onVisibility = () => {
 			if (document.visibilityState === 'hidden') {
@@ -52,6 +68,7 @@
 
 		return () => {
 			focusStore.destroy();
+			window.removeEventListener('keydown', onGlobalKeyDown);
 			window.clearInterval(pollTimer);
 			document.removeEventListener('visibilitychange', onVisibility);
 			window.removeEventListener('focus', onFocus);
@@ -64,6 +81,13 @@
 {@render children()}
 
 <FocusTimerDock />
+<ViceHudOverlay />
+<CompanionStage />
+<ViceHubDialog
+	open={viceStore.hubOpen}
+	initialTab={viceStore.hubTab}
+	onClose={() => viceStore.closeHub()}
+/>
 
 {#if syncStore.toastMessage}
 	<div
