@@ -21,6 +21,7 @@ import {
 	type PrepinFocusContext,
 	type TimerMode
 } from '$lib/focus/protocol';
+import type { ResolvedTheme } from '$lib/gamification/viceTypes';
 import { roadmapStore } from '$lib/stores/roadmap.svelte';
 
 const ACTIVE_STATE_STORAGE_KEY = 'prepin-active-focus-v1';
@@ -108,9 +109,11 @@ class FocusStore {
 			: 0
 	);
 
-	getEmbedConfig(themeOverride?: PomodoroTheme): PomodoroEmbedConfig {
+	getEmbedConfig(themeOverride?: ResolvedTheme): PomodoroEmbedConfig {
+		const resolved = themeOverride ?? roadmapStore.resolvedTheme;
+		const embedTheme: PomodoroTheme = resolved === 'light' ? 'light' : 'dark';
 		return normalizeEmbedConfig({
-			theme: themeOverride ?? roadmapStore.resolvedTheme,
+			theme: embedTheme,
 			accent: this.accent,
 			surface: this.surface,
 			focusMinutes: this.focusMinutes,
@@ -122,22 +125,22 @@ class FocusStore {
 		});
 	}
 
-	buildCurrentEmbedUrl(themeOverride?: PomodoroTheme): string {
+	buildCurrentEmbedUrl(themeOverride?: ResolvedTheme): string {
 		return buildPomodoroEmbedUrl(this.activeContext, this.getEmbedConfig(themeOverride));
 	}
 
-	ensureBootEmbedUrl(themeOverride?: PomodoroTheme): string {
+	ensureBootEmbedUrl(themeOverride?: ResolvedTheme): string {
 		if (!this.bootEmbedUrl) {
 			this.bootEmbedUrl = this.buildCurrentEmbedUrl(themeOverride);
 		}
 		return this.bootEmbedUrl;
 	}
 
-	getOrInitBootEmbedUrl(themeOverride?: PomodoroTheme): string {
+	getOrInitBootEmbedUrl(themeOverride?: ResolvedTheme): string {
 		return this.bootEmbedUrl ?? this.buildCurrentEmbedUrl(themeOverride);
 	}
 
-	syncConfigToEmbed(themeOverride?: PomodoroTheme): void {
+	syncConfigToEmbed(themeOverride?: ResolvedTheme): void {
 		if (!this.embedReady) return;
 		this.postToEmbed(buildPomodoroSetConfigMessage(this.getEmbedConfig(themeOverride)));
 	}
@@ -683,6 +686,13 @@ class FocusStore {
 			task_kind: record.taskKind,
 			has_question: Boolean(record.questionKey)
 		});
+		if (typeof window !== 'undefined' && record.mode === 'focus' && record.durationMs >= 10 * 60_000) {
+			window.dispatchEvent(
+				new CustomEvent('os:vice-event', {
+					detail: { type: 'focus_complete', durationMs: record.durationMs, taskLabel: record.taskLabel }
+				})
+			);
+		}
 	}
 
 	private resolveContextFromEmbedPayload(
