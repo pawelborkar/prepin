@@ -1,5 +1,6 @@
 import { allQuestions, progressKey } from '$lib/data/interviewQuestions';
 import type { FlattenedQuestion, QuestionItem } from '$lib/data/types';
+import type { ResolvedTheme, ThemePreference } from '$lib/gamification/viceTypes';
 import { syncStore } from '$lib/stores/sync.svelte';
 
 export const KEY_PROGRESS = 'cr-roadmap-checks-v1';
@@ -85,7 +86,7 @@ export const uniqueAllQuestions: FlattenedQuestion[] = (() => {
 class RoadmapStore {
 	checks = $state<Record<string, boolean>>({});
 	activity = $state<Record<string, string[]>>({});
-	themePreference = $state<'light' | 'dark' | 'system'>('dark');
+	themePreference = $state<ThemePreference>('dark');
 	systemDark = $state(true);
 	desktopSidebarCollapsed = $state(false);
 	toastMsg = $state('');
@@ -94,7 +95,7 @@ class RoadmapStore {
 	private initialized = false;
 	private toastTimer: ReturnType<typeof setTimeout> | undefined;
 
-	readonly resolvedTheme = $derived(
+	readonly resolvedTheme = $derived<ResolvedTheme>(
 		this.themePreference === 'system' ? (this.systemDark ? 'dark' : 'light') : this.themePreference
 	);
 
@@ -129,15 +130,23 @@ class RoadmapStore {
 		this.checks = loadChecksFromStorage();
 		this.activity = loadActivityFromStorage();
 		const savedTheme = storage.get<string>(KEY_THEME, 'dark');
-		if (savedTheme === 'light' || savedTheme === 'dark' || savedTheme === 'system') {
+		if (
+			savedTheme === 'light' ||
+			savedTheme === 'dark' ||
+			savedTheme === 'system' ||
+			savedTheme === 'vice'
+		) {
 			this.themePreference = savedTheme;
 		}
 		this.desktopSidebarCollapsed = storage.get<boolean>(KEY_SIDEBAR, false) === true;
 	}
 
-	setTheme(choice: 'light' | 'dark' | 'system') {
+	setTheme(choice: ThemePreference) {
 		this.themePreference = choice;
 		storage.set(KEY_THEME, choice);
+		if (typeof window !== 'undefined') {
+			window.dispatchEvent(new CustomEvent('os:vice-event', { detail: { type: 'theme_changed', theme: choice } }));
+		}
 	}
 
 	setDesktopSidebarCollapsed(collapsed: boolean) {
@@ -181,6 +190,9 @@ class RoadmapStore {
 		this.checks = next;
 		storage.set(KEY_PROGRESS, next);
 		this.recordActivity(key, checked);
+		if (checked && typeof window !== 'undefined') {
+			window.dispatchEvent(new CustomEvent('os:vice-event', { detail: { type: 'question_solved', key } }));
+		}
 		if (checked && item.lists && item.lists.length > 1) {
 			this.showToast(`Synced across ${item.lists.join(' · ')}`);
 		}

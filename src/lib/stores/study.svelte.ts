@@ -167,6 +167,13 @@ class StudyStore {
 		if (db) await db.notes.put(record);
 		markNoteChanged(params.key);
 		this.notifyMutation();
+		if (typeof window !== 'undefined' && trimmed.trim().length >= 20) {
+			window.dispatchEvent(
+				new CustomEvent('os:vice-event', {
+					detail: { type: 'note_saved', key: params.key }
+				})
+			);
+		}
 	}
 
 	hasCard(key: string): boolean {

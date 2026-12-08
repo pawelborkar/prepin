@@ -12,6 +12,7 @@ export const LOCAL_STORAGE_KEYS = [
 	'cr-roadmap-sidebar-v1',
 	'cr-roadmap-concept-queue-v1',
 	'os_gamification_v1',
+	'os_vice_v1',
 	'pawel_roadmap_v1',
 	'auth_checklist_v1',
 	'roadmap-state',
@@ -339,6 +340,64 @@ export function mergeLocalStorageKey(key: string, localVal: unknown, remoteVal: 
 			calibrationSamples,
 			repairedQuestKeys: [...repairedSet],
 			updatedAt: Math.max(Number(l.updatedAt ?? 0), Number(r.updatedAt ?? 0))
+		};
+	}
+	if (key === 'os_vice_v1') {
+		const l = localVal as Record<string, any>;
+		const r = remoteVal as Record<string, any>;
+		const lTs = Number(l.updatedAt ?? 0);
+		const rTs = Number(r.updatedAt ?? 0);
+		const newer = rTs >= lTs ? r : l;
+
+		const unionStrings = (a: unknown, b: unknown): string[] => {
+			const set = new Set<string>();
+			for (const list of [a, b]) {
+				if (!Array.isArray(list)) continue;
+				for (const item of list) {
+					if (typeof item === 'string' && item.length > 0) set.add(item);
+				}
+			}
+			return [...set];
+		};
+
+		const bondXp: Record<string, number> = {};
+		for (const src of [l.companionBondXp, r.companionBondXp]) {
+			if (!isPlainObject(src)) continue;
+			for (const [k, v] of Object.entries(src)) {
+				if (FORBIDDEN_KEYS.has(k)) continue;
+				const xp = Number(v);
+				if (!Number.isFinite(xp) || xp < 0) continue;
+				const prev = bondXp[k] ?? 0;
+				Object.defineProperty(bondXp, k, {
+					value: Math.max(prev, Math.floor(xp)),
+					enumerable: true,
+					writable: true,
+					configurable: true
+				});
+			}
+		}
+
+		return {
+			version: 1,
+			hudEnabled: Boolean(newer.hudEnabled),
+			companionEnabled: Boolean(newer.companionEnabled),
+			soundEnabled: Boolean(newer.soundEnabled),
+			patrolMode:
+				newer.patrolMode === 'roam' ||
+				newer.patrolMode === 'corner' ||
+				newer.patrolMode === 'reactive'
+					? newer.patrolMode
+					: 'roam',
+			autoZenDuringFocus: newer.autoZenDuringFocus !== false,
+			activeCompanionId:
+				typeof newer.activeCompanionId === 'string' && newer.activeCompanionId
+					? newer.activeCompanionId
+					: 'latina',
+			companionAnchor: isPlainObject(newer.companionAnchor) ? newer.companionAnchor : null,
+			companionBondXp: bondXp,
+			unlockedTrophyIds: unionStrings(l.unlockedTrophyIds, r.unlockedTrophyIds),
+			claimedHeistWeeks: unionStrings(l.claimedHeistWeeks, r.claimedHeistWeeks),
+			updatedAt: Math.max(lTs, rTs)
 		};
 	}
 	return remoteVal;
