@@ -10,7 +10,7 @@ import {
 	parseTargetSelectionBody,
 	prepareExistingDatabase
 } from '../../_lib/notion.js';
-import { readJsonBodyWithLimit } from '../../_lib/security.js';
+import { enforceRateLimit, readJsonBodyWithLimit } from '../../_lib/security.js';
 import { getSessionSecret, jsonResponse, requireAuthenticatedUser } from '../../_lib/session.js';
 import { captureServerEvent, captureServerException } from '../../_lib/posthog.js';
 
@@ -19,6 +19,9 @@ export async function onRequestPost(context) {
 	const { request, env } = context;
 	const auth = await requireAuthenticatedUser(request, env);
 	if (auth.error) return auth.error;
+
+	const limited = await enforceRateLimit(env, 'RL_SYNC', `notion:${auth.session.uid}:target`);
+	if (limited) return limited;
 
 	const secret = getSessionSecret(env);
 	const loaded = await getUserNotionConnection(env.DB, auth.session.uid, secret);

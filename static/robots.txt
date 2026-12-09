@@ -3,4 +3,4 @@ Allow: /
 Disallow: /api/
 Disallow: /*.csv$
 
-Sitemap: https://prepin.pages.dev/sitemap.xml
+Sitemap: https://prepin.pawel.in/sitemap.xml

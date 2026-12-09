@@ -6,7 +6,7 @@
 import { getNotionConfig } from '../../_lib/notion.js';
 import { signNotionConnectTicket } from '../../_lib/notionCrypto.js';
 import { resolveNotionOrigin } from '../../_lib/notionOAuth.js';
-import { isPlainObject, readJsonBodyWithLimit } from '../../_lib/security.js';
+import { enforceRateLimit, isPlainObject, readJsonBodyWithLimit } from '../../_lib/security.js';
 import {
 	getSessionSecret,
 	jsonResponse,
@@ -18,6 +18,9 @@ import {
 export async function onRequestPost({ request, env }) {
 	const auth = await requireAuthenticatedUser(request, env);
 	if (auth.error) return auth.error;
+
+	const limited = await enforceRateLimit(env, 'RL_AUTH', `notion:${auth.session.uid}:connect`);
+	if (limited) return limited;
 
 	const cfg = getNotionConfig(env);
 	if (!cfg.configured) {

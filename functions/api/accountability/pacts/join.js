@@ -23,7 +23,7 @@ export async function onRequestPost(context) {
 	if (auth.error) return auth.error;
 
 	const userId = auth.session.uid;
-	const limited = await enforceRateLimit(env, 'RL_SYNC', `acc:${userId}:join_pact`);
+	const limited = await enforceRateLimit(env, 'RL_AUTH', `acc:${userId}:join_pact`);
 	if (limited) return limited;
 
 	const parsed = await readJsonBodyWithLimit(request, MAX_BODY_BYTES);

@@ -4,6 +4,7 @@ import {
 	buildOAuthStartUrl,
 	clearLegacyGistStorage,
 	consumeAuthCallbackQuery,
+	deleteD1Account,
 	exchangeTauriAuthTicket,
 	fetchAuthSession,
 	getD1LastSyncAt,
@@ -160,7 +161,9 @@ class SyncStore {
 		}
 
 		if (authNotice?.status === 'ok') {
-			const label = session.user.name || `@${session.user.login}`;
+			const label =
+				session.user.name ||
+				(session.user.provider === 'google' ? session.user.login : `@${session.user.login}`);
 			const providerLabel = authNotice.provider === 'google' ? 'Google' : 'GitHub';
 			const summary = syncCounts
 				? ` · Synced ${syncCounts.notes} notes and ${syncCounts.cards} flashcards.`
@@ -221,8 +224,10 @@ class SyncStore {
 			this.user = res.user;
 			this.syncUserIdentity(res.user);
 			this.serverSeq = Math.max(getD1SyncSeq(), res.syncSeq);
-			const syncRes = await this.runSyncInternal('merge', true, 'init');
-			const label = res.user.name || `@${res.user.login}`;
+			const syncRes = await this.runSyncInternal('merge', true);
+			const label =
+				res.user.name ||
+				(parsed.provider === 'google' ? res.user.login : `@${res.user.login}`);
 			const providerLabel = parsed.provider === 'google' ? 'Google' : 'GitHub';
 			const summary = syncRes
 				? ` · Synced ${syncRes.counts.notes} notes and ${syncRes.counts.cards} flashcards.`
@@ -487,6 +492,41 @@ class SyncStore {
 			} catch {
 				// Ignore listener errors
 			}
+		}
+	}
+
+	async deleteCloudAccount(): Promise<boolean> {
+		if (this.debounceTimer) {
+			clearTimeout(this.debounceTimer);
+			this.debounceTimer = null;
+		}
+		this.syncing = true;
+		this.statusMessage = 'Deleting cloud account…';
+		try {
+			await deleteD1Account();
+			this.dirty = false;
+			clearLegacyGistStorage();
+			this.user = null;
+			this.serverSeq = 0;
+			this.lastSyncedAt = null;
+			const msg = 'Cloud account and synced data deleted. Local device data kept.';
+			this.statusMessage = msg;
+			this.showToast(msg, false);
+			for (const listener of this.signOutListeners) {
+				try {
+					listener();
+				} catch {
+					// Ignore listener errors
+				}
+			}
+			return true;
+		} catch (err) {
+			const msg = err instanceof Error ? err.message : 'Unable to delete cloud account.';
+			this.statusMessage = msg;
+			this.showToast(msg, true);
+			return false;
+		} finally {
+			this.syncing = false;
 		}
 	}
 }

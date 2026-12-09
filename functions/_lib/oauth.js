@@ -152,6 +152,9 @@ function redirectTauriDeepLink(params, extraCookies = []) {
  */
 function resolveSafeOrigin(request, env) {
 	const url = new URL(request.url);
+	if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') {
+		return url.origin;
+	}
 	const rawAllowed = String(env?.ALLOWED_ORIGINS ?? '').trim();
 	if (!rawAllowed) return url.origin;
 	const allowed = parseAllowedOrigins(env);
@@ -180,6 +183,12 @@ export async function handleOAuthStart(providerName, { request, env }) {
 
 	const url = new URL(request.url);
 	const safeOrigin = resolveSafeOrigin(request, env);
+	const isLocalRequest = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+	if (!isLocalRequest && url.origin !== safeOrigin) {
+		const canonicalStart = new URL(`${url.pathname}${url.search}`, safeOrigin);
+		return Response.redirect(canonicalStart.toString(), 302);
+	}
+
 	const returnTo = sanitizeReturnTo(url.searchParams.get('returnTo'));
 	const platform = url.searchParams.get('platform') === 'tauri' ? 'tauri' : 'web';
 	const redirectUri = `${safeOrigin}/api/auth/${cfg.name}/callback`;
@@ -197,6 +206,9 @@ export async function handleOAuthStart(providerName, { request, env }) {
 	authUrl.searchParams.set('state', state);
 	authUrl.searchParams.set('code_challenge', codeChallenge);
 	authUrl.searchParams.set('code_challenge_method', 'S256');
+	if (cfg.name === 'google') {
+		authUrl.searchParams.set('prompt', 'select_account');
+	}
 	if (nonce) {
 		authUrl.searchParams.set('nonce', nonce);
 	}
@@ -300,7 +312,7 @@ export async function handleOAuthCallback(providerName, ctx, options = {}) {
 			}
 			let name = typeof claims.name === 'string' ? claims.name : undefined;
 			let email =
-				claims.email_verified !== false && typeof claims.email === 'string'
+				claims.email_verified === true && typeof claims.email === 'string'
 					? claims.email
 					: undefined;
 			let picture = typeof claims.picture === 'string' ? claims.picture : undefined;
@@ -322,7 +334,7 @@ export async function handleOAuthCallback(providerName, ctx, options = {}) {
 					name = name || (typeof info.name === 'string' ? info.name : undefined);
 					email =
 						email ||
-						(info.email_verified !== false && typeof info.email === 'string'
+						(info.email_verified === true && typeof info.email === 'string'
 							? info.email
 							: undefined);
 					picture = picture || (typeof info.picture === 'string' ? info.picture : undefined);
@@ -345,7 +357,8 @@ export async function handleOAuthCallback(providerName, ctx, options = {}) {
 					Authorization: `Bearer ${tokenResult.access_token}`,
 					'X-GitHub-Api-Version': '2022-11-28',
 					'User-Agent': 'os-pawel-in-oauth'
-				}
+				},
+				signal: AbortSignal.timeout(8_000)
 			});
 			if (!userRes.ok) {
 				throw new Error(`Failed to load GitHub profile (${userRes.status}).`);
@@ -396,23 +409,20 @@ export async function handleOAuthCallback(providerName, ctx, options = {}) {
 			sessionResult.cookieHeader
 		]);
 	} catch (err) {
-		const message =
-			err instanceof oauth.AuthorizationResponseError
-				? err.error_description || `Sign-in cancelled (${err.error}).`
-				: 'OAuth sign-in failed. Please try again.';
-		await captureServerEvent(ctx, {
-			event: 'api_auth_oauth_failed',
-			properties: {
-				provider: cfg.name,
-				platform: savedState.platform,
-				error: message
-			}
-		});
-		if (!(err instanceof oauth.AuthorizationResponseError)) {
-			await captureServerException(ctx, err, {
-				properties: { endpoint: `/api/auth/${cfg.name}/callback`, provider: cfg.name }
-			});
+		const isAuthResponseError = err instanceof oauth.AuthorizationResponseError;
+		if (!isAuthResponseError) {
+			console.error(
+				JSON.stringify({
+					event: 'oauth_callback_failed',
+					provider: cfg.name,
+					platform: savedState.platform,
+					error: err instanceof Error ? err.message : String(err)
+				})
+			);
 		}
+		const message = isAuthResponseError
+			? err.error_description || `Sign-in cancelled (${err.error}).`
+			: 'OAuth sign-in failed. Please try again.';
 		if (savedState.platform === 'tauri') {
 			return redirectTauriDeepLink({ auth_error: message }, [clearState]);
 		}

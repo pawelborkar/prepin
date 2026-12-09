@@ -1,7 +1,7 @@
 import { allQuestions, moduleKind, modules } from '$lib/data/interviewQuestions';
 import type { FlattenedQuestion, QuestionModule, Track } from '$lib/data/types';
 
-export const SITE_URL = 'https://prepin.pages.dev';
+export const SITE_URL = 'https://prepin.pawel.in';
 export const SITE_NAME = 'Prepin';
 export const DEFAULT_OG_IMAGE = `${SITE_URL}/assets/og/og-interview-questions.png`;
 export const DATE_PUBLISHED = '2026-11-25';
