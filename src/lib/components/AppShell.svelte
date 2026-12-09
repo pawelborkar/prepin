@@ -927,6 +927,8 @@
 						<a href="/questions">All Questions</a>
 						<a href="/patterns">DSA Patterns</a>
 						<a href="/data-structures">Data Structures</a>
+						<a href="/privacy">Privacy Policy</a>
+						<a href="/terms">Terms of Service</a>
 						<a href="https://os.pawel.in/" target="_blank" rel="noopener noreferrer">OS Trackers</a>
 						<a
 							href="https://os.pawel.in/ai-product-engineer.html"

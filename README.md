@@ -20,8 +20,8 @@ bun run cf:dev
 Before deploying to Cloudflare Workers:
 1. Create a D1 database (`wrangler d1 create prepin-sync`) and update `database_id` in `wrangler.jsonc`.
 2. Apply migrations: `wrangler d1 migrations apply prepin-sync --remote`.
-3. Configure OAuth secrets (`SESSION_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`) in `.dev.vars` locally or via `wrangler secret put`.
-4. Point your Google/GitHub OAuth App callback URLs to `https://<your-domain>/api/auth/google/callback` and `https://<your-domain>/api/auth/github/callback`.
+3. Configure OAuth secrets (`SESSION_SECRET`, `ALLOWED_ORIGINS`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`) in `.dev.vars` locally or via `wrangler secret put`.
+4. Point your Google/GitHub OAuth App callback URLs to `https://prepin.pawel.in/api/auth/google/callback` and `https://prepin.pawel.in/api/auth/github/callback`, and set your Google OAuth Consent Screen homepage (`https://prepin.pawel.in/`), Privacy Policy (`https://prepin.pawel.in/privacy`), and Terms (`https://prepin.pawel.in/terms`).
 
 ### Tauri Desktop (macOS) & Mobile (iOS)
 Set `VITE_API_BASE_URL` in `.env` (see `.env.example`) to your Cloudflare Workers origin (or `http://127.0.0.1:8788` for local `cf:dev`):

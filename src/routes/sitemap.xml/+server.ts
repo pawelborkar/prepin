@@ -67,6 +67,18 @@ export const GET: RequestHandler = () => {
 			lastmod: LAST_MODIFIED,
 			changefreq: 'weekly',
 			priority: '0.8'
+		},
+		{
+			loc: `${SITE_URL}/privacy`,
+			lastmod: LAST_MODIFIED,
+			changefreq: 'monthly',
+			priority: '0.3'
+		},
+		{
+			loc: `${SITE_URL}/terms`,
+			lastmod: LAST_MODIFIED,
+			changefreq: 'monthly',
+			priority: '0.3'
 		}
 	);
 
