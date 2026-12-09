@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import { trackEvent } from '$lib/analytics/posthog';
 	import AppShell from '$lib/components/AppShell.svelte';
 	import DonutChart from '$lib/components/DonutChart.svelte';
 	import ForecastAndDistributionCharts from '$lib/components/ForecastAndDistributionCharts.svelte';
@@ -207,6 +208,11 @@
 		});
 		goalsOpen = false;
 		roadmapStore.showToast('Study goals updated');
+		trackEvent('dashboard_goals_saved', {
+			daily_exercises: draftExercises,
+			daily_reviews: draftReviews,
+			has_target_date: Boolean(draftTargetDate)
+		});
 	}
 
 	async function handleHeatmapTarget(target: EventTarget | null) {
@@ -215,6 +221,12 @@
 		if (!cell || !date) return;
 		const cellData = snapshot.heatmap53w.cells.find((c) => !c.empty && c.date === date);
 		if (!cellData) return;
+		trackEvent('heatmap_cell_inspected', {
+			surface: 'dashboard',
+			date,
+			solves: cellData.solves ?? 0,
+			reviews: cellData.reviews ?? 0
+		});
 		const initial = computeHeatmapTooltipCoords(cell.getBoundingClientRect());
 		hmTooltip = {
 			visible: true,
@@ -242,7 +254,15 @@
 	async function enrollPackSlice(packId: string, limit?: number) {
 		const pack = packById.get(packId);
 		if (!pack) return;
-		const { added } = await studyStore.enrollPack(pack.candidates, limit);
+		const { added, total } = await studyStore.enrollPack(pack.candidates, limit);
+		trackEvent('srs_pack_enrolled', {
+			pack_id: pack.id,
+			pack_title: pack.title,
+			requested_limit: limit ?? total,
+			added_count: added,
+			pack_total: total,
+			source: 'dashboard'
+		});
 		if (added > 0) {
 			roadmapStore.showToast(`Added ${added} card${added === 1 ? '' : 's'} from ${pack.title}`);
 		} else {
@@ -357,6 +377,7 @@
 										draftReviews = dashboardGoalsStore.goals.dailyReviews;
 										draftTargetDate = '';
 										goalsOpen = false;
+										trackEvent('dashboard_goals_reset');
 									}}
 								>
 									Reset
@@ -470,7 +491,13 @@
 							<button
 								type="button"
 								aria-pressed={timelineWindow === win.id}
-								onclick={() => (timelineWindow = win.id)}
+								onclick={() => {
+									timelineWindow = win.id;
+									trackEvent('dashboard_chart_controls_changed', {
+										control: 'timeline_window',
+										value: win.id
+									});
+								}}
 							>
 								{win.label}
 							</button>
@@ -488,7 +515,13 @@
 								<button
 									type="button"
 									aria-pressed={timelineMetric === id}
-									onclick={() => (timelineMetric = id as TimelineMetric)}
+									onclick={() => {
+										timelineMetric = id as TimelineMetric;
+										trackEvent('dashboard_chart_controls_changed', {
+											control: 'timeline_metric',
+											value: id
+										});
+									}}
 								>
 									{lbl}
 								</button>
@@ -553,7 +586,13 @@
 									<button
 										type="button"
 										aria-pressed={donutDimension === id}
-										onclick={() => (donutDimension = id as DonutDimension)}
+										onclick={() => {
+											donutDimension = id as DonutDimension;
+											trackEvent('dashboard_chart_controls_changed', {
+												control: 'donut_dimension',
+												value: id
+											});
+										}}
 									>
 										{lbl}
 									</button>
@@ -606,7 +645,13 @@
 									<button
 										type="button"
 										aria-pressed={heatmapMode === id}
-										onclick={() => (heatmapMode = id as TimelineMetric)}
+										onclick={() => {
+											heatmapMode = id as TimelineMetric;
+											trackEvent('dashboard_chart_controls_changed', {
+												control: 'heatmap_mode',
+												value: id
+											});
+										}}
 									>
 										{lbl}
 									</button>
@@ -931,14 +976,26 @@
 						<button
 							type="button"
 							aria-pressed={taxTab === 'patterns'}
-							onclick={() => (taxTab = 'patterns')}
+							onclick={() => {
+								taxTab = 'patterns';
+								trackEvent('dashboard_section_tab_changed', {
+									section: 'taxonomy',
+									tab: 'patterns'
+								});
+							}}
 						>
 							Algorithm Patterns ({snapshot.patterns.filter((p) => p.indexable).length})
 						</button>
 						<button
 							type="button"
 							aria-pressed={taxTab === 'data-structures'}
-							onclick={() => (taxTab = 'data-structures')}
+							onclick={() => {
+								taxTab = 'data-structures';
+								trackEvent('dashboard_section_tab_changed', {
+									section: 'taxonomy',
+									tab: 'data-structures'
+								});
+							}}
 						>
 							Data Structures ({snapshot.dataStructures.length})
 						</button>
@@ -1085,7 +1142,13 @@
 								type="button"
 								role="tab"
 								aria-selected={focusTab === 'next'}
-								onclick={() => (focusTab = 'next')}
+								onclick={() => {
+									focusTab = 'next';
+									trackEvent('dashboard_section_tab_changed', {
+										section: 'focus_area',
+										tab: 'next'
+									});
+								}}
 							>
 								Next Essential ({snapshot.recommendedNext.length})
 							</button>
@@ -1093,7 +1156,13 @@
 								type="button"
 								role="tab"
 								aria-selected={focusTab === 'weak'}
-								onclick={() => (focusTab = 'weak')}
+								onclick={() => {
+									focusTab = 'weak';
+									trackEvent('dashboard_section_tab_changed', {
+										section: 'focus_area',
+										tab: 'weak'
+									});
+								}}
 							>
 								Weak Spots ({snapshot.srs.weakSpots.length})
 							</button>
@@ -1101,7 +1170,13 @@
 								type="button"
 								role="tab"
 								aria-selected={focusTab === 'notes'}
-								onclick={() => (focusTab = 'notes')}
+								onclick={() => {
+									focusTab = 'notes';
+									trackEvent('dashboard_section_tab_changed', {
+										section: 'focus_area',
+										tab: 'notes'
+									});
+								}}
 							>
 								Notes &amp; Tags ({snapshot.notes.total})
 							</button>
@@ -1169,7 +1244,7 @@
 													type="checkbox"
 													checked={roadmapStore.isChecked(row.item)}
 													aria-label={`Mark ${row.title} completed`}
-													onchange={(e) => roadmapStore.setCheck(row.item, e.currentTarget.checked)}
+													onchange={(e) => roadmapStore.setCheck(row.item, e.currentTarget.checked, 'dashboard')}
 												/>
 												<span class="cr-check-ui">
 													<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-check" /></svg>

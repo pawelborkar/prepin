@@ -13,6 +13,7 @@
 
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { trackEvent } from '$lib/analytics/posthog';
 	import { resolveNotePath, resolveNoteTitle } from '$lib/analytics/dashboard';
 	import type { NoteRecord } from '$lib/db/dexie';
 	import NoteEditor from '$lib/components/NoteEditor.svelte';
@@ -149,6 +150,11 @@
 	function selectTarget(next: NoteDrawerTarget) {
 		closePopover(switcherPopoverEl);
 		closePopover(newNotePopoverEl);
+		trackEvent('notes_drawer_switched', {
+			note_key: next.noteKey,
+			scope: next.scope,
+			page: next.page
+		});
 		onSelectTarget?.(next);
 	}
 
@@ -193,6 +199,10 @@
 			});
 		}
 		newNoteTitle = '';
+		trackEvent('notes_drawer_new_note', {
+			used_template: Boolean(templateContent),
+			template_label: templateLabel ?? null
+		});
 		selectTarget({
 			noteKey,
 			scope: 'page',

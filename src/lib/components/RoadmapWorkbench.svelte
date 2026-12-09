@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { trackEvent } from '$lib/analytics/posthog';
 	import AppShell from '$lib/components/AppShell.svelte';
 	import EnrollButton from '$lib/components/EnrollButton.svelte';
 	import NoteEditor from '$lib/components/NoteEditor.svelte';
@@ -88,7 +89,7 @@
 	$effect(() => {
 		if (routeMeta.path !== lastRoutePath) {
 			lastRoutePath = routeMeta.path;
-			resetFilters();
+			resetFilters(false);
 			moduleOverrides = {};
 		}
 	});
@@ -110,6 +111,44 @@
 	let queuePositions = $state<Record<string, string>>({});
 	let queueSaveNote = $state('Your draft stays in this browser when local storage is available.');
 	let queueSaveTimer: ReturnType<typeof setTimeout> | undefined;
+	let filterTrackTimer: ReturnType<typeof setTimeout> | undefined;
+	let lastFilterSignature = '';
+
+	function scheduleFilterTracking() {
+		clearTimeout(filterTrackTimer);
+		filterTrackTimer = setTimeout(() => {
+			if (!hasActiveFilters) return;
+			const sig = JSON.stringify([
+				category,
+				format,
+				priority,
+				status,
+				difficulty,
+				dsaTech,
+				dsaDs,
+				dsaFreq,
+				sortBy,
+				search.trim().length > 0
+			]);
+			if (sig === lastFilterSignature) return;
+			lastFilterSignature = sig;
+			trackEvent('workbench_filters_changed', {
+				category,
+				track,
+				format,
+				has_search: search.trim().length > 0,
+				search_length: search.trim().length,
+				priority,
+				difficulty,
+				status,
+				sort_by: sortBy,
+				dsa_tech: dsaTech,
+				dsa_ds: dsaDs,
+				dsa_freq: dsaFreq,
+				results_count: totalShown
+			});
+		}, 700);
+	}
 
 	function loadQueueFromStorage() {
 		const storedQ = storage.get<{
@@ -464,6 +503,12 @@
 	});
 
 	async function showHmTooltip(cell: HTMLElement, dateStr: string) {
+		const count = (roadmapStore.activity[dateStr] || []).length;
+		trackEvent('heatmap_cell_inspected', {
+			surface: 'workbench',
+			date: dateStr,
+			count
+		});
 		const initial = computeHeatmapTooltipCoords(cell.getBoundingClientRect());
 		hmTooltip = {
 			visible: true,
@@ -493,7 +538,10 @@
 		}
 	}
 
-	function resetFilters() {
+	function resetFilters(trackReset = true) {
+		const hadFilters = hasActiveFilters;
+		clearTimeout(filterTrackTimer);
+		lastFilterSignature = '';
 		priority = 'all';
 		status = 'all';
 		search = '';
@@ -503,9 +551,19 @@
 		dsaDs = 'all';
 		dsaFreq = 'all';
 		sortBy = 'default';
+		if (trackReset && hadFilters) {
+			trackEvent('workbench_filters_reset', { category, track });
+		}
 	}
 
 	function selectFormat(nextFormat: 'all' | 'theory' | 'concept' | 'output' | 'coding') {
+		if (format !== nextFormat) {
+			trackEvent('workbench_format_changed', {
+				category,
+				track,
+				format: nextFormat
+			});
+		}
 		format = nextFormat;
 		if (nextFormat !== 'concept' && (nextFormat !== 'all' || search.trim())) {
 			openVisibleModules();
@@ -520,24 +578,44 @@
 
 	function toggleModule(id: string) {
 		const current = moduleOverrides[id] ?? true;
-		moduleOverrides = { ...moduleOverrides, [id]: !current };
+		const expanded = !current;
+		moduleOverrides = { ...moduleOverrides, [id]: expanded };
+		trackEvent('module_toggled', {
+			module_id: id,
+			category,
+			expanded
+		});
 	}
 
 	function toggleQuestion(id: string) {
 		const next = new Set(openQuestions);
+		const expanded = !next.has(id);
 		if (next.has(id)) next.delete(id);
 		else next.add(id);
 		openQuestions = next;
+		trackEvent('question_details_toggled', {
+			question_id: id,
+			category,
+			expanded
+		});
 	}
 
 	function openInlineNote(id: string) {
 		const next = new Set(inlineNoteOpen);
 		next.add(id);
 		inlineNoteOpen = next;
+		trackEvent('inline_note_opened', { question_id: id, category });
 	}
 
 	async function enrollModule(mod: QuestionModule, items: FlattenedQuestion[]) {
 		const added = await studyStore.enrollMany(items.map(questionToCardSeed));
+		trackEvent('module_enrolled_to_srs', {
+			module_id: mod.id,
+			module_name: mod.name,
+			category: mod.category,
+			visible_count: items.length,
+			added_count: added
+		});
 		if (added > 0) {
 			roadmapStore.showToast(
 				`Added ${added} card${added === 1 ? '' : 's'} from ${mod.name} to Daily Review`
@@ -552,6 +630,14 @@
 			items.filter((i) => !isChecked(i)).map((i) => ({ ...i, moduleId: mod.id }))
 		);
 		const next = nextItems.find((i) => i.priority === 'P0') || nextItems[0];
+		trackEvent('practice_next_clicked', {
+			category,
+			track,
+			found: Boolean(next),
+			target_question_id: next?.id ?? null,
+			target_priority: next?.priority ?? null,
+			target_kind: next?.kind ?? null
+		});
 		if (!next) {
 			roadmapStore.showToast('No unfinished exercises in this view.');
 			return;
@@ -624,12 +710,20 @@
 			queueSaveNote = 'Write an answer before submitting, or skip this question.';
 			return;
 		}
+		const isRevision = Boolean(queueSubmitted[activeQueueItem.id]);
 		const trimmed = val.slice(0, MAX_ANSWER);
 		queueSubmitted = { ...queueSubmitted, [activeQueueItem.id]: trimmed };
 		queueDrafts = { ...queueDrafts, [activeQueueItem.id]: trimmed };
 		queuePositions = { ...queuePositions, [category]: activeQueueItem.id };
 		storeQueue();
 		queueSaveNote = 'Submitted for self-review. You can edit your answer.';
+		trackEvent('concept_queue_answer_submitted', {
+			question_id: activeQueueItem.id,
+			question_key: activeQueueItem.pKey,
+			category: activeQueueItem.category,
+			answer_length: trimmed.length,
+			is_revision: isRevision
+		});
 	}
 
 	function runNoteForCategory(cat: string): string {
@@ -1035,12 +1129,18 @@
 						autocomplete="off"
 						oninput={() => {
 							if (search.trim()) openVisibleModules();
+							scheduleFilterTracking();
 						}}
 					/>
 				</label>
 
 				{#if !isDsaView}
-					<select class="cr-select" bind:value={priority} aria-label="Filter priority">
+					<select
+						class="cr-select"
+						bind:value={priority}
+						aria-label="Filter priority"
+						onchange={() => scheduleFilterTracking()}
+					>
 						<option value="all">All priorities</option>
 						<option value="P0">P0 · Essential</option>
 						<option value="P1">P1 · Important</option>
@@ -1054,6 +1154,7 @@
 					aria-label="Filter difficulty"
 					onchange={() => {
 						if (difficulty !== 'all') openVisibleModules();
+						scheduleFilterTracking();
 					}}
 				>
 					<option value="all">All difficulties</option>
@@ -1069,6 +1170,7 @@
 						aria-label="Filter technique or algorithm"
 						onchange={() => {
 							if (dsaTech !== 'all') openVisibleModules();
+							scheduleFilterTracking();
 						}}
 					>
 						<option value="all">All techniques / algos</option>
@@ -1082,6 +1184,7 @@
 						aria-label="Filter data structure"
 						onchange={() => {
 							if (dsaDs !== 'all') openVisibleModules();
+							scheduleFilterTracking();
 						}}
 					>
 						<option value="all">All data structures</option>
@@ -1095,6 +1198,7 @@
 						aria-label="Filter interview frequency"
 						onchange={() => {
 							if (dsaFreq !== 'all') openVisibleModules();
+							scheduleFilterTracking();
 						}}
 					>
 						<option value="all">All frequencies</option>
@@ -1106,7 +1210,12 @@
 					</select>
 				{/if}
 
-				<select class="cr-select" bind:value={sortBy} aria-label="Sort problems">
+				<select
+					class="cr-select"
+					bind:value={sortBy}
+					aria-label="Sort problems"
+					onchange={() => scheduleFilterTracking()}
+				>
 					<option value="default">Default order</option>
 					{#if isDsaView}
 						<option value="freq-desc">Frequency (High → Low)</option>
@@ -1116,7 +1225,12 @@
 					<option value="diff-desc">Difficulty (Hard → Easy)</option>
 				</select>
 
-				<select class="cr-select" bind:value={status} aria-label="Filter completion status">
+				<select
+					class="cr-select"
+					bind:value={status}
+					aria-label="Filter completion status"
+					onchange={() => scheduleFilterTracking()}
+				>
 					<option value="all">All status</option>
 					<option value="todo">To do</option>
 					<option value="done">Completed</option>
@@ -1126,7 +1240,7 @@
 				</select>
 
 				{#if hasActiveFilters}
-					<button type="button" class="cr-btn cr-btn--sm" onclick={resetFilters}>
+					<button type="button" class="cr-btn cr-btn--sm" onclick={() => resetFilters()}>
 						Reset filters
 					</button>
 				{/if}
@@ -1143,7 +1257,7 @@
 						</div>
 						<h3>No exercises found</h3>
 						<p>Try a different keyword, technique, data structure, difficulty, or status filter.</p>
-						<button type="button" class="cr-btn" onclick={resetFilters}>Clear filters</button>
+						<button type="button" class="cr-btn" onclick={() => resetFilters()}>Clear filters</button>
 					</div>
 				{:else}
 					{#each visibleRows as { mod, items }}
@@ -1251,7 +1365,7 @@
 															type="checkbox"
 															checked={completed}
 															aria-label={`Mark ${item.title} completed`}
-															onchange={(e) => roadmapStore.setCheck(item, e.currentTarget.checked)}
+															onchange={(e) => roadmapStore.setCheck(item, e.currentTarget.checked, 'workbench')}
 														/>
 														<span class="cr-check-ui"
 															><svg class="cr-ico" aria-hidden="true"
@@ -1573,10 +1687,20 @@
 																class="cr-answer"
 																open={revealed.has(item.id)}
 																ontoggle={(e) => {
+																	const isOpenNow = e.currentTarget.open;
 																	const next = new Set(revealed);
-																	if (e.currentTarget.open) next.add(item.id);
+																	if (isOpenNow) next.add(item.id);
 																	else next.delete(item.id);
 																	revealed = next;
+																	if (isOpenNow) {
+																		trackEvent('question_answer_revealed', {
+																			question_id: item.id,
+																			question_key: item.pKey,
+																			category: item.category,
+																			has_code: Boolean(item.code),
+																			has_output: Boolean(item.output)
+																		});
+																	}
 																}}
 															>
 																<summary
@@ -1853,7 +1977,7 @@
 									type="button"
 									class="cr-btn"
 									aria-pressed={isChecked(activeQueueItem)}
-									onclick={() => roadmapStore.setCheck(activeQueueItem, !isChecked(activeQueueItem))}
+									onclick={() => roadmapStore.setCheck(activeQueueItem, !isChecked(activeQueueItem), 'concept_queue')}
 								>
 									{isChecked(activeQueueItem) ? 'Reviewed · undo' : 'Mark reviewed'}
 								</button>

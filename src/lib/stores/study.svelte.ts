@@ -1,3 +1,4 @@
+import { trackEvent } from '$lib/analytics/posthog';
 import {
 	getStudyDB,
 	type NoteRecord,
@@ -146,6 +147,18 @@ class StudyStore {
 			if (db) await db.notes.delete(params.key);
 			markNoteChanged(params.key, now);
 			this.notifyMutation();
+			if (prev) {
+				trackEvent('note_saved', {
+					note_key: params.key,
+					scope: params.scope,
+					page: params.page,
+					word_count: 0,
+					char_count: 0,
+					tags_count: 0,
+					is_new_note: false,
+					deleted: true
+				});
+			}
 			return;
 		}
 
@@ -167,6 +180,18 @@ class StudyStore {
 		if (db) await db.notes.put(record);
 		markNoteChanged(params.key);
 		this.notifyMutation();
+		const words = trimmed.trim() ? trimmed.trim().split(/\s+/).length : 0;
+		trackEvent('note_saved', {
+			note_key: params.key,
+			scope: params.scope,
+			page: params.page,
+			word_count: words,
+			char_count: trimmed.length,
+			tags_count: record.tags.length,
+			tags: record.tags,
+			is_new_note: !prev,
+			deleted: false
+		});
 	}
 
 	hasCard(key: string): boolean {

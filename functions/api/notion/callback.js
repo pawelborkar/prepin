@@ -15,6 +15,7 @@ import {
 	resolveNotionOrigin
 } from '../../_lib/notionOAuth.js';
 import { getSessionSecret, jsonResponse } from '../../_lib/session.js';
+import { captureServerEvent, captureServerException } from '../../_lib/posthog.js';
 
 /**
  * @param {'web' | 'tauri'} platform
@@ -31,8 +32,9 @@ function respondOutcome(platform, origin, returnTo, key, value, cookies) {
 	return redirectNotionWeb(origin, returnTo, key, value, cookies);
 }
 
-/** @param {{ request: Request; env: Record<string, any> }} context */
-export async function onRequestGet({ request, env }) {
+/** @param {{ request: Request; env: Record<string, any>; waitUntil?: (p: Promise<any>) => void }} context */
+export async function onRequestGet(context) {
+	const { request, env } = context;
 	const cfg = getNotionConfig(env);
 	const secret = getSessionSecret(env);
 	if (!cfg.configured || !secret || !env.DB) {
@@ -83,6 +85,18 @@ export async function onRequestGet({ request, env }) {
 		const tokenData = await exchangeNotionOAuthCode(cfg, code, redirectUri);
 		await saveUserNotionConnection(env.DB, oauthState.uid, secret, tokenData);
 
+		await captureServerEvent(context, {
+			distinctId: oauthState.uid,
+			event: 'api_notion_connected',
+			properties: {
+				platform: oauthState.platform,
+				workspace_id: tokenData.workspace_id || null
+			},
+			personProperties: {
+				notion_connected: true
+			}
+		});
+
 		return respondOutcome(
 			oauthState.platform,
 			origin,
@@ -94,6 +108,15 @@ export async function onRequestGet({ request, env }) {
 	} catch (err) {
 		const msg =
 			err instanceof Error ? err.message : 'Unable to complete Notion authorization.';
+		await captureServerEvent(context, {
+			distinctId: oauthState.uid,
+			event: 'api_notion_connect_failed',
+			properties: { platform: oauthState.platform, error: msg }
+		});
+		await captureServerException(context, err, {
+			distinctId: oauthState.uid,
+			properties: { endpoint: '/api/notion/callback' }
+		});
 		return respondOutcome(
 			oauthState.platform,
 			origin,

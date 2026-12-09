@@ -1,4 +1,5 @@
 import type { HandleClientError } from '@sveltejs/kit';
+import { captureAnalyticsException } from '$lib/analytics/posthog';
 
 const RELOAD_GUARD_KEY = 'os_chunk_reload_at_v1';
 const RELOAD_COOLDOWN_MS = 15_000;
@@ -16,7 +17,14 @@ function isChunkLoadError(error: unknown): boolean {
 }
 
 export const handleError: HandleClientError = ({ error, event, message }) => {
-	if (typeof window !== 'undefined' && isChunkLoadError(error)) {
+	const chunkErr = typeof window !== 'undefined' && isChunkLoadError(error);
+	captureAnalyticsException(error, {
+		source: 'sveltekit_handleError',
+		path: event.url.pathname,
+		is_chunk_load_error: chunkErr
+	});
+
+	if (chunkErr) {
 		try {
 			const lastReload = Number(window.sessionStorage.getItem(RELOAD_GUARD_KEY) ?? '0');
 			const now = Date.now();

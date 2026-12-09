@@ -1,3 +1,4 @@
+import { trackEvent } from '$lib/analytics/posthog';
 import { roadmapStore, storage } from '$lib/stores/roadmap.svelte';
 import { studyStore } from '$lib/stores/study.svelte';
 import { createCalibrationSample, summarizeCalibration } from '$lib/gamification/calibration';
@@ -201,6 +202,14 @@ class GamificationStore {
 			updatedAt: Date.now()
 		});
 		this.persist(true);
+		trackEvent('habit_contract_saved', {
+			daily_review_floor: this.contract.dailyReviewFloor,
+			daily_solve_floor: this.contract.dailySolveFloor,
+			weekly_active_days_target: this.contract.weeklyActiveDaysTarget,
+			strict_calibration_mode: this.contract.strictCalibrationMode,
+			has_cue: Boolean(this.contract.implementationIntention.cue.trim()),
+			has_place: Boolean(this.contract.implementationIntention.place.trim())
+		});
 	}
 
 	recordCalibrationReview(params: {

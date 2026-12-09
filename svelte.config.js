@@ -28,8 +28,13 @@ const config = {
 					'http://ipc.localhost',
 					'https://ipc.localhost',
 					'https://prepin.pawel.in',
-					'https://prepin.pages.dev'
+					'https://prepin.pages.dev',
+					'https://us.i.posthog.com',
+					'https://eu.i.posthog.com',
+					'https://us-assets.i.posthog.com',
+					'https://eu-assets.i.posthog.com'
 				],
+				'worker-src': ['self', 'blob:', 'data:'],
 				'object-src': ['none'],
 				'base-uri': ['self'],
 				'form-action': ['self', 'https://accounts.google.com', 'https://github.com']

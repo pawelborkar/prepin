@@ -1,3 +1,4 @@
+import { trackEvent } from '$lib/analytics/posthog';
 import { allQuestions, progressKey } from '$lib/data/interviewQuestions';
 import type { FlattenedQuestion, QuestionItem } from '$lib/data/types';
 import { syncStore } from '$lib/stores/sync.svelte';
@@ -136,13 +137,25 @@ class RoadmapStore {
 	}
 
 	setTheme(choice: 'light' | 'dark' | 'system') {
+		const prev = this.themePreference;
 		this.themePreference = choice;
 		storage.set(KEY_THEME, choice);
+		if (prev !== choice) {
+			trackEvent('theme_changed', {
+				theme_preference: choice,
+				resolved_theme: this.resolvedTheme,
+				previous_theme: prev
+			});
+		}
 	}
 
 	setDesktopSidebarCollapsed(collapsed: boolean) {
 		this.desktopSidebarCollapsed = collapsed;
 		storage.set(KEY_SIDEBAR, collapsed);
+		trackEvent('sidebar_toggled', {
+			collapsed,
+			device_type: 'desktop'
+		});
 	}
 
 	showToast(msg: string) {
@@ -173,7 +186,12 @@ class RoadmapStore {
 		storage.set(KEY_HISTORY, next);
 	}
 
-	setCheck(item: Pick<FlattenedQuestion, 'id' | 'slug' | 'pKey' | 'lists'>, checked: boolean) {
+	setCheck(
+		item: Pick<FlattenedQuestion, 'id' | 'slug' | 'pKey' | 'lists'> &
+			Partial<Pick<FlattenedQuestion, 'title' | 'category' | 'track' | 'kind' | 'difficulty' | 'priority' | 'stars'>>,
+		checked: boolean,
+		source: 'workbench' | 'taxonomy' | 'dashboard' | 'question_page' | 'concept_queue' | 'unknown' = 'unknown'
+	) {
 		const key = item.pKey;
 		const next = { ...this.checks };
 		if (checked) next[key] = true;
@@ -184,14 +202,33 @@ class RoadmapStore {
 		if (checked && item.lists && item.lists.length > 1) {
 			this.showToast(`Synced across ${item.lists.join(' · ')}`);
 		}
+		trackEvent('question_completion_toggled', {
+			question_key: key,
+			question_id: item.id,
+			question_title: item.title,
+			category: item.category,
+			track: item.track,
+			kind: item.kind,
+			difficulty: item.difficulty,
+			priority: item.priority,
+			stars: item.stars ?? null,
+			completed: checked,
+			lists_count: item.lists?.length ?? 0,
+			source,
+			total_completed_count: Object.keys(next).length
+		});
 	}
 
 	resetAllProgress() {
+		const previousCompleted = Object.keys(this.checks).length;
 		this.checks = {};
 		this.activity = {};
 		storage.set(KEY_PROGRESS, this.checks);
 		storage.set(KEY_HISTORY, this.activity);
 		this.showToast('Progress reset');
+		trackEvent('progress_reset_confirmed', {
+			previous_completed_count: previousCompleted
+		});
 	}
 }
 
