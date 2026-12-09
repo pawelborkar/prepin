@@ -1,6 +1,10 @@
 import { brierToCalibrationPoints } from '$lib/gamification/calibration';
 import type { CalibrationSample } from '$lib/gamification/types';
-import { COMPANION_ORDER, COMPANIONS } from '$lib/gamification/viceCatalog';
+import {
+	COMPANION_ORDER,
+	COMPANIONS,
+	resolveSpecialistForRoute
+} from '$lib/gamification/viceCatalog';
 import {
 	computeViceSnapshot,
 	createDefaultViceState,
@@ -14,6 +18,7 @@ import type {
 	CompanionPatrolMode,
 	CompanionPose,
 	CompanionProfile,
+	CompanionSquadMode,
 	VicePersistedState,
 	ViceSnapshot
 } from '$lib/gamification/viceTypes';
@@ -21,6 +26,7 @@ import { focusStore } from '$lib/stores/focus.svelte';
 import { gamificationStore } from '$lib/stores/gamification.svelte';
 import { roadmapStore, storage } from '$lib/stores/roadmap.svelte';
 import { studyStore } from '$lib/stores/study.svelte';
+import { launchViceConfetti } from '$lib/utils/viceConfetti';
 
 export const KEY_VICE = 'os_vice_v1';
 
@@ -78,8 +84,16 @@ function loadViceState(): VicePersistedState {
 			raw.patrolMode === 'roam' || raw.patrolMode === 'corner' || raw.patrolMode === 'reactive'
 				? raw.patrolMode
 				: 'roam',
+		squadMode:
+			raw.squadMode === 'solo' || raw.squadMode === 'duo' || raw.squadMode === 'rotate'
+				? raw.squadMode
+				: 'duo',
+		autoTagIn: raw.autoTagIn !== false,
 		autoZenDuringFocus: raw.autoZenDuringFocus !== false,
 		activeCompanionId: isCompanionId(raw.activeCompanionId) ? raw.activeCompanionId : 'latina',
+		secondaryCompanionId: isCompanionId(raw.secondaryCompanionId)
+			? raw.secondaryCompanionId
+			: 'european',
 		companionAnchor: sanitizeAnchor(raw.companionAnchor),
 		companionBondXp,
 		unlockedTrophyIds: uniqueStrings(raw.unlockedTrophyIds),
@@ -93,8 +107,11 @@ class ViceStore {
 	companionEnabled = $state(false);
 	soundEnabled = $state(false);
 	patrolMode = $state<CompanionPatrolMode>('roam');
+	squadMode = $state<CompanionSquadMode>('duo');
+	autoTagIn = $state(true);
 	autoZenDuringFocus = $state(true);
 	activeCompanionId = $state<CompanionId>('latina');
+	secondaryCompanionId = $state<CompanionId>('european');
 	companionAnchor = $state<CompanionAnchor | null>(null);
 	companionBondXp = $state<Partial<Record<CompanionId, number>>>({});
 	unlockedTrophyIds = $state<string[]>([]);
@@ -107,18 +124,34 @@ class ViceStore {
 	radarOpen = $state(false);
 	activeRecallBusy = $state(false);
 	companionPose = $state<CompanionPose>('idle');
+	secondaryPose = $state<CompanionPose>('idle');
 	companionSpeech = $state<{ id: number; text: string } | null>(null);
+	secondarySpeech = $state<{ id: number; text: string } | null>(null);
+	floatingBadge = $state<{ id: number; text: string; isSecondary: boolean } | null>(null);
 	currentBanner = $state<ViceBanner | null>(null);
 
 	private bannerQueue: ViceBanner[] = [];
 	private bannerTimer: ReturnType<typeof setTimeout> | undefined;
 	private speechTimer: ReturnType<typeof setTimeout> | undefined;
 	private poseTimer: ReturnType<typeof setTimeout> | undefined;
+	private secSpeechTimer: ReturnType<typeof setTimeout> | undefined;
+	private secPoseTimer: ReturnType<typeof setTimeout> | undefined;
+	private duoDelayTimer: ReturnType<typeof setTimeout> | undefined;
+	private badgeTimer: ReturnType<typeof setTimeout> | undefined;
+	private lastFistBumpAt = 0;
+	private lastTaggedRoute = '';
 	private seq = 1;
 	private initialized = false;
 	private lineCursor = 0;
 
 	readonly activeCompanion = $derived<CompanionProfile>(COMPANIONS[this.activeCompanionId]);
+	readonly secondaryCompanion = $derived<CompanionProfile>(
+		COMPANIONS[
+			this.secondaryCompanionId === this.activeCompanionId
+				? COMPANION_ORDER[(COMPANION_ORDER.indexOf(this.activeCompanionId) + 1) % COMPANION_ORDER.length]
+				: this.secondaryCompanionId
+		]
+	);
 
 	readonly autoZenActive = $derived(
 		this.autoZenDuringFocus && (this.activeRecallBusy || focusStore.isActive)
@@ -152,8 +185,11 @@ class ViceStore {
 			companionEnabled: this.companionEnabled,
 			soundEnabled: this.soundEnabled,
 			patrolMode: this.patrolMode,
+			squadMode: this.squadMode,
+			autoTagIn: this.autoTagIn,
 			autoZenDuringFocus: this.autoZenDuringFocus,
 			activeCompanionId: this.activeCompanionId,
+			secondaryCompanionId: this.secondaryCompanionId,
 			companionAnchor: this.companionAnchor,
 			companionBondXp: this.companionBondXp,
 			unlockedTrophyIds: this.unlockedTrophyIds,
@@ -197,8 +233,11 @@ class ViceStore {
 		this.companionEnabled = loaded.companionEnabled;
 		this.soundEnabled = loaded.soundEnabled;
 		this.patrolMode = loaded.patrolMode;
+		this.squadMode = loaded.squadMode ?? 'duo';
+		this.autoTagIn = loaded.autoTagIn !== false;
 		this.autoZenDuringFocus = loaded.autoZenDuringFocus;
 		this.activeCompanionId = loaded.activeCompanionId;
+		this.secondaryCompanionId = loaded.secondaryCompanionId ?? 'european';
 		this.companionAnchor = loaded.companionAnchor;
 		this.companionBondXp = loaded.companionBondXp;
 		this.unlockedTrophyIds = loaded.unlockedTrophyIds;
@@ -215,6 +254,14 @@ class ViceStore {
 		this.hubTab = tab;
 		this.hubOpen = true;
 		this.radarOpen = false;
+	}
+
+	toggleHub(tab: ViceHubTab = 'heist'): void {
+		if (this.hubOpen) {
+			this.closeHub();
+		} else {
+			this.openHub(tab);
+		}
 	}
 
 	closeHub(): void {
@@ -258,8 +305,29 @@ class ViceStore {
 		this.persist();
 	}
 
+	setSquadMode(mode: CompanionSquadMode): void {
+		this.squadMode = mode;
+		this.persist();
+	}
+
+	cycleCompanion(delta: 1 | -1 = 1): void {
+		const idx = COMPANION_ORDER.indexOf(this.activeCompanionId);
+		const nextIdx = (idx + delta + COMPANION_ORDER.length) % COMPANION_ORDER.length;
+		this.setActiveCompanion(COMPANION_ORDER[nextIdx]);
+	}
+
+	setSecondaryCompanion(id: CompanionId): void {
+		this.secondaryCompanionId = id;
+		this.persist();
+	}
+
 	setAutoZenDuringFocus(enabled: boolean): void {
 		this.autoZenDuringFocus = enabled;
+		this.persist();
+	}
+
+	setAutoTagIn(enabled: boolean): void {
+		this.autoTagIn = enabled;
 		this.persist();
 	}
 
@@ -284,6 +352,58 @@ class ViceStore {
 		const keys: CompanionDialogueKey[] = ['idle_tip', 'greeting'];
 		const key = keys[this.lineCursor % keys.length];
 		this.react(key, 'idle');
+	}
+
+	fistBump(isSecondary = false): void {
+		const target = isSecondary ? this.secondaryCompanion : this.activeCompanion;
+		const now = Date.now();
+		const canGrantXp = now - this.lastFistBumpAt >= 25_000;
+
+		if (canGrantXp) {
+			this.lastFistBumpAt = now;
+			const prev = this.companionBondXp[target.id] ?? 0;
+			this.companionBondXp = { ...this.companionBondXp, [target.id]: prev + 5 };
+			this.persist();
+		}
+
+		const badgeText = canGrantXp ? `+5 Bond XP · Respect +` : `${target.codename} hyped!`;
+		this.floatingBadge = { id: this.seq++, text: badgeText, isSecondary };
+		clearTimeout(this.badgeTimer);
+		this.badgeTimer = setTimeout(() => {
+			this.floatingBadge = null;
+		}, 1900);
+
+		if (isSecondary) {
+			this.saySecondary(
+				target.duoReplies[this.lineCursor % target.duoReplies.length],
+				'celebrate'
+			);
+		} else {
+			this.react('greeting', 'celebrate');
+		}
+		this.playChime('mission', target.id);
+		launchViceConfetti({ xRatio: isSecondary ? 0.14 : 0.85, yRatio: 0.65, count: 28 });
+	}
+
+	handleRouteVisit(pathname: string): void {
+		if (!this.autoTagIn || !this.companionEnabled) return;
+		if (!pathname || pathname === this.lastTaggedRoute) return;
+		this.lastTaggedRoute = pathname;
+
+		const specialist = resolveSpecialistForRoute(pathname);
+		if (!specialist) return;
+
+		if (this.squadMode === 'duo') {
+			if (specialist !== this.activeCompanionId && specialist !== this.secondaryCompanionId) {
+				this.secondaryCompanionId = specialist;
+				this.persist();
+				this.saySecondary(COMPANIONS[specialist].tagInLine, 'nudge');
+			}
+		} else if (specialist !== this.activeCompanionId) {
+			this.activeCompanionId = specialist;
+			this.persist();
+			this.sayPrimary(COMPANIONS[specialist].tagInLine, 'nudge');
+		}
 	}
 
 	private handleViceThemeActivated(): void {
@@ -319,7 +439,7 @@ class ViceStore {
 				subtitle: '+$250 · +60 RP · ★1 Heat Lit',
 				tone: 'mission'
 			});
-			this.react('opener_done', 'celebrate');
+			this.react('opener_done', 'celebrate', true);
 			this.playChime('mission');
 		}
 		this.syncMilestones();
@@ -333,7 +453,7 @@ class ViceStore {
 			subtitle: '+$120 · +40 RP added to bankroll',
 			tone: 'mission'
 		});
-		this.react('opener_done', 'celebrate');
+		this.react('opener_done', 'celebrate', true);
 		this.playChime('mission');
 		this.syncMilestones();
 	}
@@ -348,8 +468,9 @@ class ViceStore {
 			subtitle: `+$${150 + Math.max(0, mins - 10) * 5} · +${50 + Math.max(0, mins - 10) * 2} RP`,
 			tone: 'mission'
 		});
-		this.react('focus_complete', 'celebrate');
+		this.react('focus_complete', 'celebrate', true);
 		this.playChime('mission');
+		launchViceConfetti({ count: 52 });
 		this.syncMilestones();
 	}
 
@@ -377,6 +498,7 @@ class ViceStore {
 				tone: 'trophy'
 			});
 			this.playChime('trophy');
+			launchViceConfetti({ count: 60 });
 		}
 
 		if (
@@ -391,8 +513,9 @@ class ViceStore {
 				subtitle: `+$${HEIST_PAYOUT_CASH.toLocaleString()} · +${HEIST_PAYOUT_RP} RP`,
 				tone: 'heist'
 			});
-			this.react('heist_finale', 'celebrate');
+			this.react('heist_finale', 'celebrate', true);
 			this.playChime('trophy');
+			launchViceConfetti({ count: 72 });
 		}
 
 		if (changed) {
@@ -402,15 +525,27 @@ class ViceStore {
 		}
 	}
 
-	react(key: CompanionDialogueKey, pose: CompanionPose): void {
+	react(key: CompanionDialogueKey, pose: CompanionPose, withDuoCrossTalk = false): void {
 		const profile = this.activeCompanion;
 		const lines = profile.dialogue[key];
 		const text = lines[this.lineCursor % lines.length];
 		this.lineCursor += 1;
+		this.sayPrimary(text, pose);
 
+		if (withDuoCrossTalk && this.squadMode === 'duo' && this.companionEnabled) {
+			clearTimeout(this.duoDelayTimer);
+			this.duoDelayTimer = setTimeout(() => {
+				const co = this.secondaryCompanion;
+				const reply = co.duoReplies[this.lineCursor % co.duoReplies.length];
+				this.lineCursor += 1;
+				this.saySecondary(reply, 'celebrate');
+			}, 1350);
+		}
+	}
+
+	private sayPrimary(text: string, pose: CompanionPose): void {
 		this.companionPose = pose;
 		this.companionSpeech = { id: this.seq++, text };
-
 		clearTimeout(this.speechTimer);
 		clearTimeout(this.poseTimer);
 		this.speechTimer = setTimeout(() => {
@@ -419,6 +554,19 @@ class ViceStore {
 		this.poseTimer = setTimeout(() => {
 			this.companionPose = 'idle';
 		}, 3200);
+	}
+
+	private saySecondary(text: string, pose: CompanionPose): void {
+		this.secondaryPose = pose;
+		this.secondarySpeech = { id: this.seq++, text };
+		clearTimeout(this.secSpeechTimer);
+		clearTimeout(this.secPoseTimer);
+		this.secSpeechTimer = setTimeout(() => {
+			this.secondarySpeech = null;
+		}, 4500);
+		this.secPoseTimer = setTimeout(() => {
+			this.secondaryPose = 'idle';
+		}, 3000);
 	}
 
 	dismissBanner(): void {
@@ -442,18 +590,19 @@ class ViceStore {
 		}
 	}
 
-	private playChime(kind: 'mission' | 'trophy' | 'nudge'): void {
+	private playChime(kind: 'mission' | 'trophy' | 'nudge', companionId?: CompanionId): void {
 		if (!this.soundEnabled || typeof window === 'undefined') return;
 		const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
 		if (!Ctx) return;
 		try {
 			const ctx = new Ctx();
+			const motif = COMPANIONS[companionId ?? this.activeCompanionId].audioNotes;
 			const freqs =
 				kind === 'trophy'
-					? [523.25, 659.25, 783.99, 1046.5]
+					? [...motif, motif[2] * 1.25]
 					: kind === 'mission'
-						? [440, 554.37, 659.25]
-						: [330, 261.63];
+						? [...motif]
+						: [motif[1], motif[0] * 0.85];
 			freqs.forEach((freq, idx) => {
 				const osc = ctx.createOscillator();
 				const gain = ctx.createGain();
