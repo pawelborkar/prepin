@@ -1,10 +1,6 @@
 <script lang="ts">
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
-	import AccountabilityDialog from '$lib/components/AccountabilityDialog.svelte';
-	import BackupSyncDialog from '$lib/components/BackupSyncDialog.svelte';
-	import ExportRestoreDialog from '$lib/components/ExportRestoreDialog.svelte';
-	import NotesDrawer, { type NoteDrawerTarget } from '$lib/components/NotesDrawer.svelte';
-	import ReviewDialog from '$lib/components/ReviewDialog.svelte';
+	import type { NoteDrawerTarget } from '$lib/components/NotesDrawer.svelte';
 	import {
 		allQuestions,
 		buildStarterDeckCandidates
@@ -1089,57 +1085,67 @@
 </div>
 
 {#if reviewMounted}
-	<ReviewDialog
-		open={reviewOpen}
-		onClose={() => (reviewOpen = false)}
-		{starterCandidates}
-		initialTab={reviewTab}
-		focusCardKey={reviewFocusKey}
-		notesOpen={notesDrawerOpen}
-		onOpenNotes={openNotesDrawer}
-		onReviewed={(key) => roadmapStore.recordActivity(key, true)}
-	/>
+	{#await import('$lib/components/ReviewDialog.svelte') then { default: ReviewDialog }}
+		<ReviewDialog
+			open={reviewOpen}
+			onClose={() => (reviewOpen = false)}
+			{starterCandidates}
+			initialTab={reviewTab}
+			focusCardKey={reviewFocusKey}
+			notesOpen={notesDrawerOpen}
+			onOpenNotes={openNotesDrawer}
+			onReviewed={(key) => roadmapStore.recordActivity(key, true)}
+		/>
+	{/await}
 {/if}
 
 {#if notesDrawerMounted}
-	<NotesDrawer
-		open={notesDrawerOpen}
-		target={notesDrawerTarget}
-		{activePath}
-		onClose={() => (notesDrawerOpen = false)}
-		onSelectTarget={(next) => (notesDrawerTarget = next)}
-	/>
+	{#await import('$lib/components/NotesDrawer.svelte') then { default: NotesDrawer }}
+		<NotesDrawer
+			open={notesDrawerOpen}
+			target={notesDrawerTarget}
+			{activePath}
+			onClose={() => (notesDrawerOpen = false)}
+			onSelectTarget={(next) => (notesDrawerTarget = next)}
+		/>
+	{/await}
 {/if}
 
 {#if syncMounted}
-	<BackupSyncDialog
-		open={syncOpen}
-		onClose={() => (syncOpen = false)}
-		onRestored={() => {
-			roadmapStore.reloadFromStorage();
-			viceStore.reloadFromStorage();
-			onRestored?.();
-		}}
-	/>
+	{#await import('$lib/components/BackupSyncDialog.svelte') then { default: BackupSyncDialog }}
+		<BackupSyncDialog
+			open={syncOpen}
+			onClose={() => (syncOpen = false)}
+			onRestored={() => {
+				roadmapStore.reloadFromStorage();
+				viceStore.reloadFromStorage();
+				onRestored?.();
+			}}
+		/>
+	{/await}
 {/if}
 
 {#if exportMounted}
-	<ExportRestoreDialog
-		open={exportOpen}
-		onClose={() => (exportOpen = false)}
-		onRestored={() => {
-			roadmapStore.reloadFromStorage();
-			viceStore.reloadFromStorage();
-			onRestored?.();
-		}}
-	/>
+	{#await import('$lib/components/ExportRestoreDialog.svelte') then { default: ExportRestoreDialog }}
+		<ExportRestoreDialog
+			open={exportOpen}
+			onClose={() => (exportOpen = false)}
+			onRestored={() => {
+				roadmapStore.reloadFromStorage();
+				viceStore.reloadFromStorage();
+				onRestored?.();
+			}}
+		/>
+	{/await}
 {/if}
 
 {#if accountabilityMounted}
-	<AccountabilityDialog
-		open={accountabilityOpen}
-		onClose={() => (accountabilityOpen = false)}
-		initialTab={accountabilityTab}
-		onOpenSync={openSyncDialog}
-	/>
+	{#await import('$lib/components/AccountabilityDialog.svelte') then { default: AccountabilityDialog }}
+		<AccountabilityDialog
+			open={accountabilityOpen}
+			onClose={() => (accountabilityOpen = false)}
+			initialTab={accountabilityTab}
+			onOpenSync={openSyncDialog}
+		/>
+	{/await}
 {/if}

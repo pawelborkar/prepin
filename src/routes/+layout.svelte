@@ -7,7 +7,6 @@
 	import '$lib/styles/vice-theme.css';
 	import FocusTimerDock from '$lib/components/FocusTimerDock.svelte';
 	import CompanionStage from '$lib/components/vice/CompanionStage.svelte';
-	import ViceHubDialog from '$lib/components/vice/ViceHubDialog.svelte';
 	import ViceHudOverlay from '$lib/components/vice/ViceHudOverlay.svelte';
 	import { focusStore } from '$lib/stores/focus.svelte';
 	import { gamificationStore } from '$lib/stores/gamification.svelte';
@@ -16,6 +15,13 @@
 	import { viceStore } from '$lib/stores/vice.svelte';
 
 	let { children }: { children: Snippet } = $props();
+	let viceHubMounted = $state(false);
+
+	$effect(() => {
+		if (viceStore.hubOpen) {
+			viceHubMounted = true;
+		}
+	});
 
 	beforeNavigate(({ willUnload, to }) => {
 		if (updated.current && !willUnload && to?.url) {
@@ -87,11 +93,15 @@
 <FocusTimerDock />
 <ViceHudOverlay />
 <CompanionStage />
-<ViceHubDialog
-	open={viceStore.hubOpen}
-	initialTab={viceStore.hubTab}
-	onClose={() => viceStore.closeHub()}
-/>
+{#if viceHubMounted}
+	{#await import('$lib/components/vice/ViceHubDialog.svelte') then { default: ViceHubDialog }}
+		<ViceHubDialog
+			open={viceStore.hubOpen}
+			initialTab={viceStore.hubTab}
+			onClose={() => viceStore.closeHub()}
+		/>
+	{/await}
+{/if}
 
 {#if syncStore.toastMessage}
 	<div
