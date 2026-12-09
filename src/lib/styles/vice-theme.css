@@ -140,10 +140,19 @@ html[data-theme='vice'] {
 	box-shadow: inset 3px 0 0 #ff3d9a;
 }
 
-.cr-app[data-theme='vice'] .cr-theme-toggle button[aria-pressed='true'] {
+.cr-app[data-theme='vice'] .cr-theme-toggle button[aria-pressed='true'],
+.cr-app[data-theme='vice'] .cr-pop-theme-btn[aria-pressed='true'] {
 	background: linear-gradient(135deg, #ff3d9a, #ff7a59);
 	color: #ffffff;
 	box-shadow: 0 0 16px rgba(255, 61, 154, 0.45);
+}
+
+.cr-app[data-theme='vice'] .cr-toolbar-popover[popover] {
+	background: linear-gradient(180deg, rgba(20, 12, 38, 0.96), rgba(13, 8, 26, 0.98));
+	border-color: rgba(255, 61, 154, 0.42);
+	box-shadow:
+		0 20px 50px rgba(4, 2, 14, 0.8),
+		0 0 28px rgba(255, 61, 154, 0.18);
 }
 
 /* Native dialogs in Vice theme */

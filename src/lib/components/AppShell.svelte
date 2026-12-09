@@ -18,6 +18,7 @@
 	import { studyStore } from '$lib/stores/study.svelte';
 	import { syncStore } from '$lib/stores/sync.svelte';
 	import { viceStore } from '$lib/stores/vice.svelte';
+	import { attachPopoverToggle } from '$lib/utils/popoverAnchor';
 	import '$lib/styles/interview-questions.css';
 
 	interface Props {
@@ -54,6 +55,8 @@
 	let scrollEl: HTMLElement | undefined = $state();
 	let menuBtnEl: HTMLButtonElement | undefined = $state();
 	let sidebarCloseBtnEl: HTMLButtonElement | undefined = $state();
+	let moreBtnEl: HTMLButtonElement | undefined = $state();
+	let moreMenuEl: HTMLDivElement | undefined = $state();
 	let mobileSidebarOpen = $state(false);
 	let drawerActive = $state(false);
 	let isMobile = $state(false);
@@ -103,8 +106,16 @@
 		if (activePath !== lastActivePath) {
 			lastActivePath = activePath;
 			notesDrawerOpen = false;
+			closeMoreMenu();
 		}
 	});
+
+	);
+	function closeMoreMenu() {
+		if (moreMenuEl?.matches(':popover-open')) {
+			moreMenuEl.hidePopover();
+		}
+	}
 
 	const starterCandidates = buildStarterDeckCandidates();
 
@@ -177,6 +188,11 @@
 
 	const patternHubCount = PATTERN_ENTRIES.filter((p) => p.indexable).length;
 	const dsHubCount = DATA_STRUCTURE_ENTRIES.length;
+	const moreMenuActive = $derived(
+		activePath.startsWith('/questions') ||
+			activePath.startsWith('/patterns') ||
+			activePath.startsWith('/data-structures')
+	);
 
 	$effect(() => {
 		if (typeof document === 'undefined') return;
@@ -241,7 +257,10 @@
 			observer.observe(sheetEl);
 		}
 
+		const detachMorePopover = attachPopoverToggle(moreMenuEl, moreBtnEl, { align: 'end' });
+
 		return () => {
+			detachMorePopover();
 			clearTimeout(closeFallbackTimer);
 			window.removeEventListener('keydown', onKeyDown);
 			if (!supportsScrollTimeline && scrollerEl) {
@@ -435,6 +454,9 @@
 			>
 			<symbol id="cr-i-vice" viewBox="0 0 24 24"
 				><path d="M12 3l2.6 5.4L20.5 9.3l-4.2 4.1 1 5.8L12 16.4l-5.3 2.8 1-5.8L3.5 9.3l5.9-.9L12 3Z" /></symbol
+			>
+			<symbol id="cr-i-more" viewBox="0 0 24 24"
+				><circle cx="5" cy="12" r="1.25" /><circle cx="12" cy="12" r="1.25" /><circle cx="19" cy="12" r="1.25" /></symbol
 			>
 		</defs></svg>
 
@@ -746,7 +768,7 @@
 					{#if focusStore.hasActiveOrPausedWork}
 						<span class="cr-focus-time">{focusStore.formattedRemaining}</span>
 					{:else}
-						<span>Focus</span>
+						<span class="cr-nav-pill-label">Focus</span>
 					{/if}
 				</button>
 				<button
@@ -757,7 +779,7 @@
 					title="Open Daily Review flashcards"
 				>
 					<svg class="cr-ico cr-ico--sm cr-nav-pill-ico" aria-hidden="true"><use href="#cr-i-cards" /></svg>
-					<span>Daily Review</span>
+					<span class="cr-nav-pill-label">Daily Review</span>
 					{#if studyStore.dueCount > 0}
 						<span class="cr-nav-pill-count">{studyStore.dueCount}</span>
 					{/if}
@@ -771,7 +793,7 @@
 					title="Open Notes Hub — view and edit all notes"
 				>
 					<svg class="cr-ico cr-ico--sm cr-nav-pill-ico" aria-hidden="true"><use href="#cr-i-note" /></svg>
-					<span>Notes</span>
+					<span class="cr-nav-pill-label">Notes</span>
 					{#if studyStore.noteCount > 0}
 						<span class="cr-nav-pill-count">{studyStore.noteCount}</span>
 					{/if}
@@ -781,54 +803,15 @@
 					class="cr-nav-pill"
 					aria-current={activePath === '/dashboard' ? 'page' : undefined}
 					onclick={handleNavClick}
+					aria-label="Progress Dashboard"
+					title="Progress Dashboard"
 				>
-					<span>Dashboard</span>
-				</a>
-				<a
-					href="/questions"
-					class="cr-nav-pill cr-nav-pill--secondary"
-					aria-current={activePath === '/questions' ? 'page' : undefined}
-					onclick={handleNavClick}
-				>
-					<span>Questions</span>
-				</a>
-				<a
-					href="/patterns"
-					class="cr-nav-pill cr-nav-pill--secondary"
-					aria-current={activePath.startsWith('/patterns') ? 'page' : undefined}
-					onclick={handleNavClick}
-				>
-					<span>Patterns</span>
+					<svg class="cr-ico cr-ico--sm cr-nav-pill-ico" aria-hidden="true"><use href="#cr-i-activity" /></svg>
+					<span class="cr-nav-pill-label">Dashboard</span>
 				</a>
 			</nav>
 
 			<div class="cr-toolbar-right">
-				<div class="cr-theme-toggle" role="group" aria-label="Theme">
-					<button
-						type="button"
-						aria-label="Light theme"
-						aria-pressed={roadmapStore.themePreference === 'light'}
-						onclick={() => roadmapStore.setTheme('light')}
-					>
-						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-sun" /></svg>
-					</button>
-					<button
-						type="button"
-						aria-label="Dark theme"
-						aria-pressed={roadmapStore.themePreference === 'dark'}
-						onclick={() => roadmapStore.setTheme('dark')}
-					>
-						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-moon" /></svg>
-					</button>
-					<button
-						type="button"
-						aria-label="System theme"
-						aria-pressed={roadmapStore.themePreference === 'system'}
-						onclick={() => roadmapStore.setTheme('system')}
-					>
-						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-monitor" /></svg>
-					</button>
-				</div>
 				<button
 					type="button"
 					class="cr-btn cr-btn--sm"
@@ -841,6 +824,131 @@
 					<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-vice" /></svg>
 					<span class="cr-btn-label">Vice</span>
 				</button>
+				<button
+					bind:this={moreBtnEl}
+					type="button"
+					class="cr-btn cr-btn--sm cr-btn--more"
+					class:is-active={moreMenuActive}
+					popovertarget="cr-navbar-more"
+					popovertargetaction="toggle"
+					aria-controls="cr-navbar-more"
+					aria-expanded="false"
+					title="More sections & appearance"
+					aria-label="More sections and settings"
+				>
+					<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-more" /></svg>
+					<span class="cr-btn-label">More</span>
+				</button>
+				<div
+					bind:this={moreMenuEl}
+					id="cr-navbar-more"
+					class="cr-toolbar-popover"
+					popover="auto"
+					aria-label="More navigation and settings"
+				>
+					<div class="cr-pop-head">Explore</div>
+					<nav class="cr-pop-list" aria-label="More sections">
+						<a
+							href="/questions"
+							class="cr-pop-item"
+							aria-current={activePath === '/questions' ? 'page' : undefined}
+							onclick={() => {
+								closeMoreMenu();
+								handleNavClick();
+							}}
+						>
+							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-book" /></svg>
+							<span>All Questions</span>
+							<span class="cr-pop-meta">{uniqueAllQuestions.length}</span>
+						</a>
+						<a
+							href="/patterns"
+							class="cr-pop-item"
+							aria-current={activePath.startsWith('/patterns') ? 'page' : undefined}
+							onclick={() => {
+								closeMoreMenu();
+								handleNavClick();
+							}}
+						>
+							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-activity" /></svg>
+							<span>DSA Patterns</span>
+							<span class="cr-pop-meta">{patternHubCount}</span>
+						</a>
+						<a
+							href="/data-structures"
+							class="cr-pop-item"
+							aria-current={activePath.startsWith('/data-structures') ? 'page' : undefined}
+							onclick={() => {
+								closeMoreMenu();
+								handleNavClick();
+							}}
+						>
+							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-grid" /></svg>
+							<span>Data Structures</span>
+							<span class="cr-pop-meta">{dsHubCount}</span>
+						</a>
+					</nav>
+
+					<div class="cr-pop-sep"></div>
+					<div class="cr-pop-head">Tools</div>
+					<div class="cr-pop-list">
+						<button
+							type="button"
+							class="cr-pop-item"
+							onclick={() => {
+								closeMoreMenu();
+								openAccountabilityDialog('contract');
+							}}
+						>
+							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-target" /></svg>
+							<span>Contract &amp; Pacts</span>
+							<span class="cr-pop-meta">{gamificationStore.ledger.shields}/{gamificationStore.ledger.maxShields}</span>
+						</button>
+						<button
+							type="button"
+							class="cr-pop-item"
+							onclick={() => {
+								closeMoreMenu();
+								openExportDialog();
+							}}
+						>
+							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-export" /></svg>
+							<span>Export &amp; Restore</span>
+						</button>
+					</div>
+
+					<div class="cr-pop-sep"></div>
+					<div class="cr-pop-head">Theme</div>
+					<div class="cr-pop-theme" role="group" aria-label="Theme">
+						<button
+							type="button"
+							class="cr-pop-theme-btn"
+							aria-pressed={roadmapStore.themePreference === 'light'}
+							onclick={() => roadmapStore.setTheme('light')}
+						>
+							<svg class="cr-ico cr-ico--xs" aria-hidden="true"><use href="#cr-i-sun" /></svg>
+							<span>Light</span>
+						</button>
+						<button
+							type="button"
+							class="cr-pop-theme-btn"
+							aria-pressed={roadmapStore.themePreference === 'dark'}
+							onclick={() => roadmapStore.setTheme('dark')}
+						>
+							<svg class="cr-ico cr-ico--xs" aria-hidden="true"><use href="#cr-i-moon" /></svg>
+							<span>Dark</span>
+						</button>
+						<button
+							type="button"
+							class="cr-pop-theme-btn"
+							aria-pressed={roadmapStore.themePreference === 'system'}
+							onclick={() => roadmapStore.setTheme('system')}
+						>
+							<svg class="cr-ico cr-ico--xs" aria-hidden="true"><use href="#cr-i-monitor" /></svg>
+							<span>System</span>
+						</button>
+					</div>
+				</div>
 				<button
 					type="button"
 					class={syncStore.user
