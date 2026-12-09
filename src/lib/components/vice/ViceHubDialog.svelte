@@ -169,7 +169,7 @@
 			</div>
 		{:else if activeTab === 'crew'}
 			<div class="vice-crew-layout">
-				<div class="vice-crew-spotlight">
+				<div class="vice-crew-spotlight" style="background-image: linear-gradient(96deg, rgba(14, 9, 28, 0.88), rgba(24, 14, 48, 0.78)), url('/assets/vice/vice-skyline.webp'); background-size: cover; background-position: center;">
 					<div class="vice-spotlight-stage" style="--spot-glow: {previewComp.glowHex}; --spot-accent: {previewComp.accentHex};">
 						<img
 							src={previewComp.sprites[previewPose]}
@@ -196,18 +196,35 @@
 								</button>
 							{/each}
 						</div>
-						<button
-							type="button"
-							class="vice-primary-btn"
-							onclick={() => {
-								viceStore.setActiveCompanion(previewComp.id);
-								if (!viceStore.companionEnabled) viceStore.setCompanionEnabled(true);
-							}}
-						>
-							{viceStore.activeCompanionId === previewComp.id
-								? 'Active Partner ✓'
-								: `Set ${previewComp.codename} Active`}
-						</button>
+						<div class="vice-crew-btn-row">
+							<button
+								type="button"
+								class="vice-primary-btn"
+								onclick={() => {
+									viceStore.setActiveCompanion(previewComp.id);
+									if (!viceStore.companionEnabled) viceStore.setCompanionEnabled(true);
+								}}
+							>
+								{viceStore.activeCompanionId === previewComp.id
+									? 'Active Partner ✓'
+									: `Set ${previewComp.codename} Active`}
+							</button>
+							{#if viceStore.activeCompanionId !== previewComp.id}
+								<button
+									type="button"
+									class="vice-pose-btn"
+									onclick={() => {
+										viceStore.setSecondaryCompanion(previewComp.id);
+										viceStore.setSquadMode('duo');
+										if (!viceStore.companionEnabled) viceStore.setCompanionEnabled(true);
+									}}
+								>
+									{viceStore.squadMode === 'duo' && viceStore.secondaryCompanion.id === previewComp.id
+										? 'Co-Star Active ✓'
+										: 'Add as Duo Co-Star'}
+								</button>
+							{/if}
+						</div>
 					</div>
 				</div>
 
@@ -313,6 +330,28 @@
 
 				<div class="vice-setting-row">
 					<div>
+						<strong>Squad Display Mode</strong>
+						<span>Show one active partner or two co-stars patrolling together</span>
+					</div>
+					<div class="vice-pose-pills">
+						{#each [
+							{ id: 'solo', label: 'Solo' },
+							{ id: 'duo', label: 'Duo Co-Stars' }
+						] as s (s.id)}
+							<button
+								type="button"
+								class="vice-pose-btn"
+								class:is-active={viceStore.squadMode === s.id}
+								onclick={() => viceStore.setSquadMode(s.id as 'solo' | 'duo')}
+							>
+								{s.label}
+							</button>
+						{/each}
+					</div>
+				</div>
+
+				<div class="vice-setting-row">
+					<div>
 						<strong>Companion Movement Mode</strong>
 						<span>Edge roaming, pinned corner, or reactive pop-ins only</span>
 					</div>
@@ -332,6 +371,21 @@
 							</button>
 						{/each}
 					</div>
+				</div>
+
+				<div class="vice-setting-row">
+					<div>
+						<strong>Auto-Tag-In Route Specialists</strong>
+						<span>Automatically tags in the matching crew specialist when switching DSA, Systems, Notes, or Dashboard</span>
+					</div>
+					<button
+						type="button"
+						class="vice-toggle-btn"
+						aria-pressed={viceStore.autoTagIn}
+						onclick={() => viceStore.setAutoTagIn(!viceStore.autoTagIn)}
+					>
+						{viceStore.autoTagIn ? 'Enabled' : 'Disabled'}
+					</button>
 				</div>
 
 				<div class="vice-setting-row">
@@ -383,8 +437,13 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		padding: 1rem 1.25rem 0.75rem;
+		padding: 1rem 1.25rem 0.85rem;
 		border-bottom: 1px solid var(--ap-border-hairline);
+		background-image:
+			linear-gradient(96deg, rgba(13, 8, 26, 0.92), rgba(26, 13, 46, 0.78)),
+			url('/assets/vice/vice-skyline.webp');
+		background-size: cover;
+		background-position: center 42%;
 	}
 
 	.vice-hub-brand {
@@ -409,8 +468,11 @@
 
 	.vice-hub-title {
 		margin: 0;
-		font-size: 1.12rem;
+		font-family: 'Bebas Neue', sans-serif;
+		font-size: 1.45rem;
+		letter-spacing: 0.06em;
 		font-weight: 700;
+		color: #ffffff;
 	}
 
 	.vice-hub-close {
@@ -655,6 +717,13 @@
 		border-color: rgba(0, 229, 195, 0.55);
 		background: rgba(0, 229, 195, 0.16);
 		color: var(--ap-ink);
+	}
+
+	.vice-crew-btn-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem;
 	}
 
 	.vice-primary-btn {

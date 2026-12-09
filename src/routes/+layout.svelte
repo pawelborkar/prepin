@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
 	import { beforeNavigate } from '$app/navigation';
-	import { updated } from '$app/state';
+	import { page, updated } from '$app/state';
 	import 'highlight.js/styles/github-dark.css';
 	import '$lib/styles/shared-tools.css';
 	import '$lib/styles/vice-theme.css';
@@ -21,6 +21,10 @@
 		if (updated.current && !willUnload && to?.url) {
 			window.location.href = to.url.href;
 		}
+	});
+
+	$effect(() => {
+		viceStore.handleRouteVisit(page.url.pathname);
 	});
 
 	onMount(() => {
