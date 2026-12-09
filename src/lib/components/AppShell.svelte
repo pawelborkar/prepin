@@ -828,32 +828,18 @@
 					>
 						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-monitor" /></svg>
 					</button>
-					<button
-						type="button"
-						aria-label="Vice City theme"
-						title="Vice City (Leonida) theme"
-						aria-pressed={roadmapStore.themePreference === 'vice'}
-						onclick={() => roadmapStore.setTheme('vice')}
-					>
-						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-vice" /></svg>
-					</button>
 				</div>
 				<button
 					type="button"
 					class="cr-btn cr-btn--sm"
-					aria-pressed={viceStore.companionEnabled}
-					onclick={() => viceStore.toggleCompanion()}
-					title="Toggle companion overlay (Alt+V)"
-					aria-label="Toggle Vice companion overlay"
+					aria-haspopup="dialog"
+					aria-expanded={viceStore.hubOpen}
+					onclick={() => viceStore.toggleHub('heist')}
+					title="Vice City Command Hub"
+					aria-label="Vice City Command Hub"
 				>
-					<img
-						src={viceStore.activeCompanion.sprites.avatar}
-						alt=""
-						width="18"
-						height="18"
-						style="border-radius: 999px; object-fit: cover;"
-					/>
-					<span class="cr-btn-label">{viceStore.activeCompanion.codename}</span>
+					<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-vice" /></svg>
+					<span class="cr-btn-label">Vice</span>
 				</button>
 				<button
 					type="button"
