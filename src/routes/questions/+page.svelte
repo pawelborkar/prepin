@@ -85,8 +85,8 @@
 		return groups;
 	});
 
-	const title = `All ${QUESTION_ENTRIES.length} Technical Interview Questions & DSA Problems | Prepin`;
-	const description = `Complete searchable directory of all ${QUESTION_ENTRIES.length} unique JavaScript, React, Frontend Machine Coding, Blind 75, NeetCode 150, MeetAPro FG 300, Python, PostgreSQL, Redis, Applied AI, and System Design interview questions.`;
+	const title = `All ${QUESTION_ENTRIES.length} Interview Questions & DSA Problems | Prepin`;
+	const description = `Searchable directory of ${QUESTION_ENTRIES.length} JavaScript, React, Machine Coding, Blind 75, NeetCode 150, Python, PostgreSQL, RAG & System Design questions.`;
 
 	const jsonLd = buildTaxonomyIndexJsonLd({
 		path: '/questions',
@@ -96,7 +96,7 @@
 			{ name: 'Home', path: '/' },
 			{ name: 'All Questions', path: '/questions' }
 		],
-		entries: []
+		entries: categoryTabs.map((route) => ({ name: route.h1, path: route.path }))
 	});
 
 	const diffClass = (d: string) =>

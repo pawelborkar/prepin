@@ -63,7 +63,7 @@
 			: `${entry.name} DSA Problems (${entry.problems.length}) | Prepin`
 	);
 	const description = $derived(
-		`Practice ${entry.problems.length} ${entry.name} coding interview problems (${entry.easyCount} Easy, ${entry.mediumCount} Medium, ${entry.hardCount} Hard) across Blind 75, NeetCode 150, and MeetAPro FG 300 with company frequency and FSRS review.`
+		`Practice ${entry.problems.length} ${entry.name} problems (${entry.easyCount} Easy, ${entry.mediumCount} Med, ${entry.hardCount} Hard) across Blind 75, NeetCode 150 & FG 300.`
 	);
 
 	const jsonLd = $derived(

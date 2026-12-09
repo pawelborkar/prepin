@@ -7,8 +7,7 @@ import {
 	SITE_URL,
 	questionSlug,
 	type CategoryRouteMeta,
-	type QuestionSeoEntry,
-	type TaxonomyEntry
+	type QuestionSeoEntry
 } from './catalog';
 
 export interface BreadcrumbItem {
@@ -28,6 +27,75 @@ export function clampDescription(text: string, maxLen = 158): string {
 	const sliced = clean.slice(0, maxLen - 1);
 	const lastSpace = sliced.lastIndexOf(' ');
 	return `${(lastSpace > 80 ? sliced.slice(0, lastSpace) : sliced).replace(/[,.;:·-]+$/, '')}…`;
+}
+
+const COMPACT_CATEGORY_LABELS: Record<string, string> = {
+	javascript: 'JavaScript',
+	react: 'React',
+	machine: 'Machine Coding',
+	python: 'Python',
+	database: 'PostgreSQL & Redis',
+	ai: 'Applied AI',
+	systems: 'System Design',
+	blind75: 'Blind 75',
+	neetcode150: 'NeetCode 150',
+	dsa: 'DSA'
+};
+
+export function formatQuestionTitle(entry: QuestionSeoEntry, maxLen = 60): string {
+	const { item, primaryCategory, isDsa } = entry;
+	const shortCat = COMPACT_CATEGORY_LABELS[primaryCategory.category] ?? primaryCategory.navLabel;
+
+	const candidates = isDsa
+		? [
+				`${item.title} (${item.difficulty}) — Pattern & Freq | ${SITE_NAME}`,
+				`${item.title} (${item.difficulty}) | ${SITE_NAME}`,
+				`${item.title} | ${SITE_NAME}`
+			]
+		: item.answer?.trim()
+			? [
+					`${item.title} — ${shortCat} Q&A | ${SITE_NAME}`,
+					`${item.title} — Q&A | ${SITE_NAME}`,
+					`${item.title} | ${SITE_NAME}`
+				]
+			: [
+					`${item.title} — ${shortCat} Prompt | ${SITE_NAME}`,
+					`${item.title} | ${SITE_NAME}`
+				];
+
+	for (const candidate of candidates) {
+		if (candidate.length <= maxLen) return candidate;
+	}
+
+	const suffix = ` | ${SITE_NAME}`;
+	const budget = maxLen - suffix.length;
+	const sliced = item.title.slice(0, budget - 1);
+	const lastSpace = sliced.lastIndexOf(' ');
+	const trimmed = (lastSpace > 20 ? sliced.slice(0, lastSpace) : sliced).replace(/[,.;:·\-—]+$/, '');
+	return `${trimmed}…${suffix}`;
+}
+
+export function formatQuestionDescription(entry: QuestionSeoEntry, maxLen = 158): string {
+	const { item, primaryCategory, isDsa } = entry;
+	if (isDsa) {
+		const patterns = entry.tech.slice(0, 2).join(', ');
+		const lists = entry.lists.join(' · ');
+		const candidates = [
+			`${item.title} (${item.difficulty})${patterns ? ` — ${patterns}` : ''}${lists ? ` in ${lists}` : ''}. View company frequency and track spaced-repetition review on ${SITE_NAME}.`,
+			`${item.title} (${item.difficulty})${patterns ? ` — ${patterns}` : ''}. Track company frequency and FSRS review on ${SITE_NAME}.`,
+			`${item.title} (${item.difficulty}) DSA problem. Track company frequency and review on ${SITE_NAME}.`
+		];
+		for (const c of candidates) {
+			if (c.length <= maxLen) return c;
+		}
+		return clampDescription(candidates[candidates.length - 1], maxLen);
+	}
+
+	const cleanBrief = item.brief.replace(/\s+/g, ' ').trim();
+	const withSuffix = `${cleanBrief} (${primaryCategory.navLabel} · ${item.difficulty}).`;
+	if (withSuffix.length <= maxLen) return withSuffix;
+	if (cleanBrief.length <= maxLen) return cleanBrief;
+	return clampDescription(cleanBrief, maxLen);
 }
 
 export function serializeJsonLd(data: Record<string, unknown>): string {
@@ -195,7 +263,7 @@ export function buildTaxonomyIndexJsonLd(opts: {
 	title: string;
 	description: string;
 	breadcrumbs: BreadcrumbItem[];
-	entries: TaxonomyEntry[];
+	entries: Array<{ name: string; path: string }>;
 }): Record<string, unknown> {
 	const canonical = buildCanonical(opts.path);
 	return {
@@ -210,6 +278,7 @@ export function buildTaxonomyIndexJsonLd(opts: {
 				name: opts.title,
 				description: opts.description,
 				isPartOf: { '@id': `${SITE_URL}/#website` },
+				primaryImageOfPage: { '@id': `${SITE_URL}/#primaryimage` },
 				breadcrumb: { '@id': `${canonical}#breadcrumb` },
 				datePublished: DATE_PUBLISHED,
 				dateModified: LAST_MODIFIED,
@@ -246,72 +315,74 @@ export function buildQuestionJsonLd(
 		{ name: item.title, path: entry.path }
 	];
 
+	const keywords = [
+		primaryCategory.navLabel,
+		item.difficulty,
+		...entry.tech,
+		...entry.ds,
+		...entry.lists
+	].filter(Boolean);
+
+	const authorNode = {
+		'@type': 'Person',
+		name: 'Pawel',
+		url: `${SITE_URL}/about`
+	};
+
 	const graph: Record<string, unknown>[] = [
 		websiteNode,
 		primaryImageNode,
-		buildBreadcrumbNode(`${canonical}#breadcrumb`, breadcrumbs)
-	];
-
-	if (item.answer?.trim()) {
-		graph.push({
-			'@type': 'QAPage',
-			'@id': `${canonical}#webpage`,
-			url: canonical,
-			name: title,
-			description,
-			isPartOf: { '@id': `${SITE_URL}/#website` },
-			breadcrumb: { '@id': `${canonical}#breadcrumb` },
-			datePublished: DATE_PUBLISHED,
-			dateModified: LAST_MODIFIED,
-			inLanguage: 'en',
-			mainEntity: {
-				'@type': 'Question',
-				name: item.title,
-				text: item.brief,
-				answerCount: 1,
-				datePublished: DATE_PUBLISHED,
-				author: {
-					'@type': 'Person',
-					name: 'Pawel'
-				},
-				acceptedAnswer: {
-					'@type': 'Answer',
-					text: item.answer,
-					datePublished: DATE_PUBLISHED,
-					upvoteCount: 1,
-					url: canonical,
-					author: {
-						'@type': 'Person',
-						name: 'Pawel'
-					}
-				}
-			}
-		});
-	} else {
-		const keywords = [
-			primaryCategory.navLabel,
-			item.difficulty,
-			...entry.tech,
-			...entry.ds,
-			...entry.lists
-		].filter(Boolean);
-
-		graph.push({
+		buildBreadcrumbNode(`${canonical}#breadcrumb`, breadcrumbs),
+		{
 			'@type': 'LearningResource',
 			'@id': `${canonical}#webpage`,
 			url: canonical,
 			name: item.title,
 			headline: title,
 			description,
-			learningResourceType: entry.isDsa ? 'Practice problem' : 'Coding challenge',
+			learningResourceType: item.answer?.trim()
+				? 'Interview Q&A'
+				: entry.isDsa
+					? 'Practice problem'
+					: 'Coding challenge',
 			educationalLevel: item.difficulty,
 			keywords: keywords.join(', '),
+			author: authorNode,
 			isPartOf: { '@id': `${SITE_URL}/#website` },
+			primaryImageOfPage: { '@id': `${SITE_URL}/#primaryimage` },
 			breadcrumb: { '@id': `${canonical}#breadcrumb` },
 			datePublished: DATE_PUBLISHED,
 			dateModified: LAST_MODIFIED,
 			inLanguage: 'en',
 			...(item.ref ? { sameAs: item.ref } : {})
+		}
+	];
+
+	if (item.answer?.trim()) {
+		const faqEntries: Array<Record<string, unknown>> = [
+			{
+				'@type': 'Question',
+				name: item.title,
+				acceptedAnswer: {
+					'@type': 'Answer',
+					text: item.answer
+				}
+			}
+		];
+		if (item.follow?.trim()) {
+			faqEntries.push({
+				'@type': 'Question',
+				name: 'Follow-up interview question',
+				acceptedAnswer: {
+					'@type': 'Answer',
+					text: item.follow
+				}
+			});
+		}
+		graph.push({
+			'@type': 'FAQPage',
+			'@id': `${canonical}#faq`,
+			mainEntity: faqEntries
 		});
 	}
 

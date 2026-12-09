@@ -6,8 +6,8 @@
 	import { DATA_STRUCTURE_ENTRIES } from '$lib/seo/catalog';
 	import { buildTaxonomyIndexJsonLd } from '$lib/seo/head';
 
-	const title = 'DSA Data Structures — Interview Problem Hubs | Prepin';
-	const description = `Explore all ${DATA_STRUCTURE_ENTRIES.length} core data structures (Array, String, Hash Table, Tree, Stack, Matrix, Heap, Linked List, Graph, Trie, Queue, Segment Tree) across 338 unique DSA interview problems.`;
+	const title = 'DSA Data Structures — Problem Hubs | Prepin';
+	const description = `Explore ${DATA_STRUCTURE_ENTRIES.length} core data structures (Array, Hash Table, Tree, Stack, Heap, Linked List, Graph, Trie, Queue) across 338 DSA interview problems.`;
 
 	const jsonLd = buildTaxonomyIndexJsonLd({
 		path: '/data-structures',

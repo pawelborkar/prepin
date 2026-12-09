@@ -67,6 +67,12 @@ export const GET: RequestHandler = () => {
 			lastmod: LAST_MODIFIED,
 			changefreq: 'weekly',
 			priority: '0.8'
+		},
+		{
+			loc: `${SITE_URL}/about`,
+			lastmod: LAST_MODIFIED,
+			changefreq: 'monthly',
+			priority: '0.6'
 		}
 	);
 
@@ -91,6 +97,7 @@ export const GET: RequestHandler = () => {
 	}
 
 	for (const entry of QUESTION_ENTRIES) {
+		if (!entry.indexable) continue;
 		const highPriority = entry.item.priority === 'P0' || (entry.item.stars ?? 0) >= 4;
 		urls.push({
 			loc: `${SITE_URL}${entry.path}`,

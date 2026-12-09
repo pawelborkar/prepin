@@ -31,7 +31,7 @@
 	}: Props = $props();
 
 	const canonical = $derived(buildCanonical(path));
-	const clampedDescription = $derived(clampDescription(description, 152));
+	const clampedDescription = $derived(clampDescription(description, 160));
 	const robotsContent = $derived(
 		noindex
 			? 'noindex,follow'

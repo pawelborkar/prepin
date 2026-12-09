@@ -15,6 +15,8 @@ import {
 	buildCategoryJsonLd,
 	buildQuestionJsonLd,
 	clampDescription,
+	formatQuestionDescription,
+	formatQuestionTitle,
 	serializeJsonLd
 } from '$lib/seo/head';
 
@@ -72,7 +74,8 @@ describe('SEO Catalog & pSEO Route Generation', () => {
 });
 
 describe('Technical SEO Canonical, Clamping & JSON-LD Builders', () => {
-	it('normalizes canonical URLs without trailing slashes except root', () => {
+	it('normalizes canonical URLs without trailing slashes except root and uses prepin.pawel.in', () => {
+		expect(SITE_URL).toBe('https://prepin.pawel.in');
 		expect(buildCanonical('/')).toBe(`${SITE_URL}/`);
 		expect(buildCanonical('/blind-75')).toBe(`${SITE_URL}/blind-75`);
 		expect(buildCanonical('questions/two-sum/')).toBe(`${SITE_URL}/questions/two-sum`);
@@ -89,18 +92,31 @@ describe('Technical SEO Canonical, Clamping & JSON-LD Builders', () => {
 		expect(clamped.endsWith('…')).toBe(true);
 	});
 
-	it('emits QAPage JSON-LD for answered questions and LearningResource for DSA/coding prompts', () => {
+	it('emits LearningResource + FAQPage JSON-LD for answered questions and marks unenriched stubs non-indexable', () => {
 		const answered = questionEntryBySlug('asyncio-concurrency-and-the-gil')!;
-		const qaLd = buildQuestionJsonLd(answered, answered.item.title, answered.item.brief);
+		expect(answered.indexable).toBe(true);
+		const title = formatQuestionTitle(answered);
+		const desc = formatQuestionDescription(answered);
+		expect(title.length).toBeLessThanOrEqual(60);
+		expect(desc.length).toBeLessThanOrEqual(158);
+		const qaLd = buildQuestionJsonLd(answered, title, desc);
 		const qaTypes = (qaLd['@graph'] as Array<{ '@type': string }>).map((n) => n['@type']);
-		expect(qaTypes).toContain('QAPage');
+		expect(qaTypes).toContain('LearningResource');
+		expect(qaTypes).toContain('FAQPage');
 		expect(qaTypes).toContain('BreadcrumbList');
+		expect(qaTypes).not.toContain('QAPage');
 
 		const dsa = questionEntryBySlug('two-sum')!;
-		const lrLd = buildQuestionJsonLd(dsa, dsa.item.title, dsa.item.brief);
+		expect(dsa.indexable).toBe(false);
+		const dsaTitle = formatQuestionTitle(dsa);
+		const dsaDesc = formatQuestionDescription(dsa);
+		expect(dsaTitle.length).toBeLessThanOrEqual(60);
+		expect(dsaDesc.length).toBeLessThanOrEqual(158);
+		expect(dsaDesc.endsWith('…')).toBe(false);
+		const lrLd = buildQuestionJsonLd(dsa, dsaTitle, dsaDesc);
 		const lrTypes = (lrLd['@graph'] as Array<{ '@type': string }>).map((n) => n['@type']);
 		expect(lrTypes).toContain('LearningResource');
-		expect(lrTypes).not.toContain('QAPage');
+		expect(lrTypes).not.toContain('FAQPage');
 	});
 
 	it('emits CollectionPage + FAQPage for Q&A-rich categories and escapes script tags in JSON-LD', () => {

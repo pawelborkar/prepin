@@ -13,7 +13,11 @@
 		patternEntryBySlug,
 		slugify
 	} from '$lib/seo/catalog';
-	import { buildQuestionJsonLd } from '$lib/seo/head';
+	import {
+		buildQuestionJsonLd,
+		formatQuestionDescription,
+		formatQuestionTitle
+	} from '$lib/seo/head';
 	import { formatFocusDuration, trackGroupForCategory } from '$lib/focus/protocol';
 	import { focusStore } from '$lib/stores/focus.svelte';
 	import { roadmapStore } from '$lib/stores/roadmap.svelte';
@@ -35,31 +39,8 @@
 		'NeetCode 150': 'neetcode150'
 	};
 
-	const title = $derived.by(() => {
-		if (entry.isDsa) {
-			return `${item.title} (${item.difficulty}) — DSA Guide | Prepin`;
-		}
-		if (item.answer?.trim()) {
-			return `${item.title} — ${primaryCategory.navLabel} Q&A | Prepin`;
-		}
-		return `${item.title} — ${primaryCategory.navLabel} Prompt | Prepin`;
-	});
-
-	const description = $derived.by(() => {
-		if (entry.isDsa) {
-			const meta = [
-				item.difficulty,
-				item.stars ? `${item.stars}/5★ frequency` : '',
-				entry.tech.length ? `Patterns: ${entry.tech.join(', ')}` : '',
-				entry.ds.length ? `Data structures: ${entry.ds.join(', ')}` : '',
-				item.freqSummary || ''
-			]
-				.filter(Boolean)
-				.join(' · ');
-			return `${item.title} — ${meta}. Track completion, notes, and FSRS flashcards on Prepin.`;
-		}
-		return `${item.brief} (${primaryCategory.navLabel} · ${item.priority} · ${item.difficulty}). Practice with model guidance, personal Markdown notes, and FSRS flashcards.`;
-	});
+	const title = $derived(formatQuestionTitle(entry));
+	const description = $derived(formatQuestionDescription(entry));
 
 	const keywords = $derived(
 		[
@@ -95,6 +76,7 @@
 	{description}
 	path={entry.path}
 	ogType="article"
+	noindex={!entry.indexable}
 	{keywords}
 	{jsonLd}
 />
