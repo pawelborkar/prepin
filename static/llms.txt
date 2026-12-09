@@ -1,0 +1,30 @@
+# Prepin
+
+> Interactive technical interview preparation workbench for Frontend (JavaScript, React, Machine Coding), Data Structures & Algorithms (Blind 75, NeetCode 150, MeetAPro FG 300), Backend (Python, FastAPI, PostgreSQL, Redis), Applied AI / RAG, and System Design. Built with local-first IndexedDB storage, Markdown study notes, FSRS spaced-repetition flashcards, and optional cloud sync.
+
+- Canonical site: https://prepin.pawel.in/
+- Author: Pawel (https://prepin.pawel.in/about)
+- Sitemap: https://prepin.pawel.in/sitemap.xml
+
+## Core Interview Tracks
+- [Frontend Hub — JavaScript, React & Machine Coding](https://prepin.pawel.in/): Combined short-term frontend roadmap.
+- [JavaScript Interview Questions & Output Quizzes](https://prepin.pawel.in/javascript): 78 questions on closures, event loop microtasks, Promise polyfills, debounce, deepClone, and prototypes.
+- [React Interview Questions & Custom Hooks](https://prepin.pawel.in/react): 44 questions on custom hooks, reconciliation, stale closures, and render output drills.
+- [Frontend Machine Coding & UI LLD](https://prepin.pawel.in/machine-coding): 36 timed UI low-level design prompts (Autocomplete, Virtualized List, Kanban Board, Data Table, Infinite Scroll).
+- [Python & FastAPI Interviews (80/20)](https://prepin.pawel.in/python): 29 questions on GIL, asyncio, Pydantic v2, typing protocols, async SQLAlchemy, and pytest.
+- [PostgreSQL & Redis Engineering](https://prepin.pawel.in/postgresql-redis): 25 questions on B-tree/GIN indexes, EXPLAIN ANALYZE, MVCC isolation levels, SQL window functions, and Redis caching.
+- [Applied AI & RAG Engineering](https://prepin.pawel.in/applied-ai): 20 questions on hybrid search, chunking, embeddings, reranking, LLM evals, structured outputs, and agent loops.
+- [System Design & Architecture](https://prepin.pawel.in/system-design): 21 distributed systems questions on API boundaries, idempotency, rate limiters, queues, outbox pattern, caching, and SLOs.
+
+## DSA Roadmaps & Taxonomies
+- [Blind 75](https://prepin.pawel.in/blind-75): Essential 75 coding interview problems grouped across 18 patterns.
+- [NeetCode 150](https://prepin.pawel.in/neetcode-150): 150-problem DSA curriculum across 18 modules.
+- [MeetAPro FG 300](https://prepin.pawel.in/dsa): 295 high-frequency FAANG DSA problems ranked by company appearance frequency.
+- [DSA Patterns & Algorithms](https://prepin.pawel.in/patterns): 28 pattern hubs (Dynamic Programming, DFS, BFS, Two Pointers, Binary Search, Sliding Window, Backtracking, Union Find).
+- [DSA Data Structures](https://prepin.pawel.in/data-structures): 14 data structure hubs (Array, String, Hash Table, Tree, Stack, Matrix, Heap, Linked List, Graph, Trie, Queue, Segment Tree).
+- [All Questions Directory](https://prepin.pawel.in/questions): Searchable index of all 591 unique interview questions and DSA problems.
+
+## Trust & Policies
+- [About Prepin](https://prepin.pawel.in/about): Curriculum methodology, FSRS spaced repetition, and author background.
+- [Privacy Policy](https://prepin.pawel.in/privacy): Local-first data handling, OAuth scopes, and Notion/Cloudflare sync disclosures.
+- [Terms of Use](https://prepin.pawel.in/terms): Usage terms and third-party references.

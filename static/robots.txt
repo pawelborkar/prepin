@@ -3,4 +3,23 @@ Allow: /
 Disallow: /api/
 Disallow: /*.csv$
 
-Sitemap: https://prepin.pages.dev/sitemap.xml
+# Search discovery & answer retrieval crawlers
+User-agent: Googlebot
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Claude-SearchBot
+Allow: /
+
+User-agent: meta-webindexer
+Allow: /
+
+Sitemap: https://prepin.pawel.in/sitemap.xml
