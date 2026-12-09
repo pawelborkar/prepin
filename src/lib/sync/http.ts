@@ -1,4 +1,5 @@
 import { isTauri } from '@tauri-apps/api/core';
+import { getAnalyticsTracingHeaders } from '$lib/analytics/posthog';
 
 export function isTauriRuntime(): boolean {
 	if (typeof window === 'undefined') return false;
@@ -35,12 +36,22 @@ export function resolveApiUrl(path: string, forceAbsolute = isTauriRuntime()): s
  *   bypassing WebView CORS and third-party cookie restrictions.
  */
 export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+	const tracing = getAnalyticsTracingHeaders();
+	const mergedHeaders = new Headers(init.headers);
+	for (const [key, val] of Object.entries(tracing)) {
+		if (!mergedHeaders.has(key)) mergedHeaders.set(key, val);
+	}
+	const nextInit: RequestInit = {
+		...init,
+		headers: mergedHeaders
+	};
+
 	if (isTauriRuntime()) {
 		const { fetch: tauriFetch } = await import('@tauri-apps/plugin-http');
-		return tauriFetch(resolveApiUrl(path, true), init);
+		return tauriFetch(resolveApiUrl(path, true), nextInit);
 	}
 	return window.fetch(path, {
 		credentials: 'include',
-		...init
+		...nextInit
 	});
 }

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy, onMount, tick } from 'svelte';
+	import { trackEvent } from '$lib/analytics/posthog';
 	import type { NoteScope } from '$lib/db/dexie';
 	import {
 		NOTE_EDITOR_LANGUAGES,
@@ -212,6 +213,14 @@
 	}
 
 	function switchMode(next: 'write' | 'preview', shouldFocus = false) {
+		if (mode !== next) {
+			trackEvent('note_editor_action', {
+				action: 'mode_switch',
+				mode: next,
+				scope,
+				variant
+			});
+		}
 		userToggledMode = true;
 		mode = next;
 		if (next === 'write' && shouldFocus) {
@@ -233,6 +242,12 @@
 
 	async function runFormat(action: MarkdownFormatAction, fromPopover?: HTMLElement) {
 		closePopover(fromPopover);
+		trackEvent('note_editor_action', {
+			action: 'format',
+			format_action: action,
+			scope,
+			variant
+		});
 		if (mode !== 'write') {
 			switchMode('write', true);
 			await tick();
@@ -246,8 +261,14 @@
 		);
 	}
 
-	async function applyTemplate(content: string) {
+	async function applyTemplate(content: string, templateId?: string) {
 		closePopover(templatePopoverEl);
+		trackEvent('note_editor_action', {
+			action: 'template_inserted',
+			template_id: templateId ?? 'custom',
+			scope,
+			variant
+		});
 		if (mode !== 'write') {
 			switchMode('write', true);
 			await tick();
@@ -264,9 +285,17 @@
 
 	function toggleTag(tag: string) {
 		undoSnapshot = null;
-		const next = tags.includes(tag) ? tags.filter((t) => t !== tag) : [...tags, tag];
+		const adding = !tags.includes(tag);
+		const next = adding ? [...tags, tag] : tags.filter((t) => t !== tag);
 		tags = next;
 		scheduleSave(draft, next);
+		trackEvent('note_editor_action', {
+			action: 'tag_toggled',
+			tag,
+			added: adding,
+			scope,
+			variant
+		});
 	}
 
 	async function openCustomTagInput() {
@@ -282,6 +311,12 @@
 			undoSnapshot = null;
 			tags = next;
 			scheduleSave(draft, next);
+			trackEvent('note_editor_action', {
+				action: 'custom_tag_added',
+				tags_count: next.length,
+				scope,
+				variant
+			});
 		}
 		if (closeAfter) {
 			addingTag = false;
@@ -311,6 +346,7 @@
 		undoTimer = setTimeout(() => {
 			undoSnapshot = null;
 		}, 8000);
+		trackEvent('note_editor_action', { action: 'cleared', scope, variant });
 	}
 
 	function restoreClearedNote() {
@@ -321,6 +357,7 @@
 		draft = snap.markdown;
 		tags = [...snap.tags];
 		scheduleSave(draft, tags);
+		trackEvent('note_editor_action', { action: 'undo_clear', scope, variant });
 		void tick().then(() => textareaEl?.focus({ preventScroll: true }));
 	}
 
@@ -330,6 +367,7 @@
 		try {
 			await navigator.clipboard.writeText(draft);
 			copyFeedback = 'Copied Markdown';
+			trackEvent('note_editor_action', { action: 'copied_markdown', scope, variant });
 		} catch {
 			copyFeedback = 'Copy failed';
 		}
@@ -356,6 +394,7 @@
 		a.download = `${slug || 'prepin-note'}.md`;
 		a.click();
 		URL.revokeObjectURL(url);
+		trackEvent('note_editor_action', { action: 'downloaded_md', scope, variant });
 	}
 
 	function handlePreviewDblClick(e: MouseEvent) {
@@ -620,7 +659,7 @@
 							<button
 								type="button"
 								class="os-note-popover-item"
-								onclick={() => applyTemplate(tpl.content)}
+								onclick={() => applyTemplate(tpl.content, tpl.id)}
 							>
 								<span class="os-note-popover-glyph">+</span>
 								<span>{tpl.label}</span>

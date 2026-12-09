@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import { trackEvent } from '$lib/analytics/posthog';
 	import AppShell from '$lib/components/AppShell.svelte';
 	import NoteEditor from '$lib/components/NoteEditor.svelte';
 	import type { NoteDrawerTarget } from '$lib/components/NotesDrawer.svelte';
@@ -139,6 +140,12 @@
 	function selectNote(n: NoteRecord) {
 		selectedTarget = noteToTarget(n);
 		creatingNew = false;
+		trackEvent('notes_hub_note_selected', {
+			note_key: n.key,
+			scope: n.scope,
+			page: n.page,
+			tags_count: n.tags.length
+		});
 	}
 
 	async function startNewNote() {
@@ -173,6 +180,9 @@
 		};
 		creatingNew = false;
 		newTitleInput = '';
+		trackEvent('notes_hub_new_note_created', {
+			used_template: Boolean(templateContent)
+		});
 	}
 
 	function exportAllNotesMd() {
@@ -189,6 +199,9 @@
 		a.click();
 		URL.revokeObjectURL(url);
 		roadmapStore.showToast(`Exported ${allNotes.length} notes to Markdown`);
+		trackEvent('notes_hub_exported', {
+			exported_count: allNotes.length
+		});
 	}
 
 	async function handleNotionAction(openSyncDialog: () => void) {

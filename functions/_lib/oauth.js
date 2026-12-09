@@ -15,6 +15,7 @@ import {
 	verifyOAuthStateToken
 } from './session.js';
 import { parseAllowedOrigins } from './security.js';
+import { captureServerEvent, captureServerException } from './posthog.js';
 
 /** @type {oauth.AuthorizationServer} */
 const GOOGLE_AS = {
@@ -237,7 +238,8 @@ export async function handleOAuthStart(providerName, { request, env }) {
  * @param {CfContext} ctx
  * @param {{ fetchImpl?: typeof fetch }} [options]
  */
-export async function handleOAuthCallback(providerName, { request, env }, options = {}) {
+export async function handleOAuthCallback(providerName, ctx, options = {}) {
+	const { request, env } = ctx;
 	const cfg = getProviderConfig(providerName, env);
 	const secret = getSessionSecret(env);
 	const url = new URL(request.url);
@@ -376,6 +378,18 @@ export async function handleOAuthCallback(providerName, { request, env }, option
 		}
 
 		const sessionResult = await upsertOAuthUserAndSession(request, env, profile);
+		await captureServerEvent(ctx, {
+			distinctId: sessionResult.user.id,
+			event: 'api_auth_oauth_completed',
+			properties: {
+				provider: cfg.name,
+				platform: savedState.platform
+			},
+			personProperties: {
+				auth_provider: cfg.name,
+				last_platform: savedState.platform
+			}
+		});
 		if (savedState.platform === 'tauri') {
 			const ticket = await signTauriAuthTicket(
 				{

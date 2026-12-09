@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { trackEvent } from '$lib/analytics/posthog';
 	import {
 		getCardRetrievability,
 		getCardStatusInfo,
@@ -98,6 +99,7 @@
 	let buriedKeys = $state<Set<string>>(new Set());
 	let cardSeconds = $state(0);
 	let cardShownAtMs = $state(Date.now());
+	let dialogOpenedAtMs = $state(Date.now());
 	let selectedConfidence = $state<ConfidenceProb | null>(null);
 	let statusFeedback = $state('');
 
@@ -271,6 +273,7 @@
 			statusFeedback = '';
 			cardSeconds = 0;
 			cardShownAtMs = Date.now();
+			dialogOpenedAtMs = Date.now();
 			selectedConfidence = null;
 			deckLimit = 40;
 			gamificationStore.init();
@@ -295,6 +298,17 @@
 	});
 
 	function handleCloseEvent() {
+		const durationSec = Math.max(0, Math.round((Date.now() - dialogOpenedAtMs) / 1000));
+		trackEvent('review_dialog_closed', {
+			active_tab: activeTab,
+			session_reviewed: sessionReviewed,
+			session_again: sessionCounts.again,
+			session_hard: sessionCounts.hard,
+			session_good: sessionCounts.good,
+			session_easy: sessionCounts.easy,
+			session_accuracy_pct: accuracyPct,
+			duration_sec: durationSec
+		});
 		sheet.resetOnClose(dialogEl);
 		onClose();
 	}
@@ -309,6 +323,9 @@
 	}
 
 	function switchTab(tab: DialogTab, focusTabBtn = false) {
+		if (activeTab !== tab) {
+			trackEvent('review_tab_switched', { tab, previous_tab: activeTab });
+		}
 		activeTab = tab;
 		if (focusTabBtn) {
 			queueMicrotask(() => tabEls[tab]?.focus({ preventScroll: true }));
@@ -356,6 +373,16 @@
 			return;
 		}
 		flipped = true;
+		trackEvent('srs_card_revealed', {
+			card_key: currentCard.key,
+			category: currentCard.category,
+			card_state: currentStateLabel,
+			elapsed_sec: Math.round(Math.max(0, (Date.now() - cardShownAtMs) / 1000) * 10) / 10,
+			confidence_selected: selectedConfidence,
+			strict_calibration: strictCalibration,
+			retrievability_pct: retrievabilityPct,
+			is_study_ahead: studyAheadMode
+		});
 		queueMicrotask(() => answerEl?.focus({ preventScroll: true }));
 	}
 
@@ -374,11 +401,17 @@
 		if (!currentCard) return;
 		const key = currentCard.key;
 		const category = currentCard.category;
+		const title = currentCard.title;
+		const prevState = currentCard.card.state;
+		const prevRetrievability = retrievabilityPct;
+		const wasStudyAhead = studyAheadMode;
 		const elapsedSec = Math.max(0, (Date.now() - cardShownAtMs) / 1000);
 		const bet = selectedConfidence;
 		const res = await studyStore.reviewCardWithUndo(key, grade);
 		if (res) {
 			let calibrationReviewAt: number | undefined;
+			let brierScore: number | undefined;
+			let suspectSpeed = isSuspectSpeedClick(elapsedSec, grade);
 			let feedback = '';
 			if (bet !== null) {
 				const sample = gamificationStore.recordCalibrationReview({
@@ -390,13 +423,15 @@
 					reviewAt: res.undoEntry.reviewAt ?? Date.now()
 				});
 				calibrationReviewAt = sample.reviewAt;
+				brierScore = sample.brierScore;
+				suspectSpeed = sample.suspectSpeed;
 				if (sample.suspectSpeed) {
 					feedback = 'Fast click (<1.5s) excluded from calibration & habit credit.';
 				} else {
 					const pts = brierToCalibrationPoints(sample.brierScore);
 					feedback = `Calibrated ${pts}/100 Brier${grade === Rating.Again && bet >= 0.7 ? ' · Overconfidence logged' : ''}`;
 				}
-			} else if (isSuspectSpeedClick(elapsedSec, grade)) {
+			} else if (suspectSpeed) {
 				feedback = 'Fast click (<1.5s) — take a beat to actively recall.';
 			}
 
@@ -404,6 +439,26 @@
 			sessionReviewed += 1;
 			adjustSessionCount(grade, 1);
 			statusFeedback = feedback;
+
+			trackEvent('srs_card_reviewed', {
+				card_key: key,
+				category,
+				title,
+				grade,
+				grade_label: RATING_CUES[grade],
+				previous_state: prevState,
+				new_state: res.updatedCard.card.state,
+				reps: res.updatedCard.card.reps,
+				lapses: res.updatedCard.card.lapses,
+				scheduled_days: res.updatedCard.card.scheduled_days,
+				elapsed_sec: Math.round(elapsedSec * 10) / 10,
+				retrievability_pct: prevRetrievability,
+				confidence_predicted: bet,
+				brier_score: brierScore ?? null,
+				suspect_speed: suspectSpeed,
+				is_study_ahead: wasStudyAhead,
+				session_reviewed_count: sessionReviewed
+			});
 		}
 		if (pinnedCardKey === key) pinnedCardKey = null;
 		if (studyAheadMode) {
@@ -422,22 +477,27 @@
 		buriedKeys = next;
 		if (pinnedCardKey === key) pinnedCardKey = null;
 		statusFeedback = `Skipped "${currentCard.title}" for this session.`;
+		trackEvent('srs_card_buried', { card_key: key, category: currentCard.category });
 		resetCardUi(true);
 	}
 
 	function unburyAll() {
+		const count = buriedKeys.size;
 		buriedKeys = new Set();
 		statusFeedback = 'Restored skipped cards to the queue.';
+		trackEvent('srs_cards_unburied', { count });
 		resetCardUi(true);
 	}
 
 	async function suspendCurrent() {
 		if (!currentCard) return;
 		const key = currentCard.key;
+		const cat = currentCard.category;
 		const res = await studyStore.setCardSuspended(key, true);
 		if (res) {
 			undoStack = [...undoStack.slice(-29), res.undoEntry];
 			statusFeedback = `Paused "${currentCard.title}". Press Z to undo or manage in Deck & Packs.`;
+			trackEvent('srs_card_suspended', { card_key: key, category: cat, suspended: true });
 		}
 		if (pinnedCardKey === key) pinnedCardKey = null;
 		resetCardUi(true);
@@ -458,6 +518,11 @@
 		} else {
 			statusFeedback = `Resumed "${last.previousCard.title}".`;
 		}
+		trackEvent('srs_review_undone', {
+			card_key: last.previousCard.key,
+			category: last.previousCard.category,
+			kind: last.kind
+		});
 		resetCardUi(true);
 	}
 
@@ -466,6 +531,7 @@
 		if (added > 0) {
 			studyAheadMode = false;
 			statusFeedback = `Added ${added} high-yield cards to Daily Review.`;
+			trackEvent('srs_starter_batch_enrolled', { added_count: added });
 			resetCardUi(true);
 		} else {
 			statusFeedback = 'All starter cards are already in your deck — pick more in Deck & Packs.';
@@ -479,6 +545,10 @@
 		studyAheadMode = true;
 		pinnedCardKey = null;
 		statusFeedback = `Study Ahead: practicing ${batch.length} scheduled card${batch.length === 1 ? '' : 's'}.`;
+		trackEvent('srs_study_ahead_started', {
+			batch_size: batch.length,
+			due_count: activeDueAll.length
+		});
 		resetCardUi(true);
 	}
 
@@ -486,6 +556,7 @@
 		studyAheadMode = false;
 		studyAheadKeys = [];
 		statusFeedback = '';
+		trackEvent('srs_study_ahead_exited');
 		resetCardUi(true);
 	}
 
@@ -496,6 +567,14 @@
 		} else {
 			statusFeedback = `All cards from "${pack.title}" are already in your deck.`;
 		}
+		trackEvent('srs_pack_enrolled', {
+			pack_id: pack.id,
+			pack_title: pack.title,
+			requested_limit: limit ?? pack.candidates.length,
+			added_count: res.added,
+			pack_total: res.total,
+			source: 'review_dialog'
+		});
 	}
 
 	function reviewDeckCard(key: string) {
@@ -507,11 +586,13 @@
 			buriedKeys = next;
 		}
 		activeTab = 'review';
+		trackEvent('srs_deck_card_selected', { card_key: key });
 		resetCardUi(true);
 	}
 
 	function toggleScratchpad() {
 		showScratchpad = !showScratchpad;
+		trackEvent('srs_scratchpad_toggled', { open: showScratchpad });
 		if (showScratchpad) {
 			queueMicrotask(() => scratchpadEl?.focus({ preventScroll: true }));
 		}

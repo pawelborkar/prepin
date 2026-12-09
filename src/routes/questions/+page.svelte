@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { trackEvent } from '$lib/analytics/posthog';
 	import AppShell from '$lib/components/AppShell.svelte';
 	import SectionInfoTip from '$lib/components/SectionInfoTip.svelte';
 	import SeoHead from '$lib/components/SeoHead.svelte';
@@ -21,16 +22,36 @@
 	let selectedCat = $state('all');
 	let diffFilter = $state<DifficultyFilter>('all');
 	let sortBy = $state<QuestionSortOption>('default');
+	let filterTrackTimer: ReturnType<typeof setTimeout> | undefined;
 
 	const hasActiveFilters = $derived(
 		search.trim() !== '' || selectedCat !== 'all' || diffFilter !== 'all' || sortBy !== 'default'
 	);
 
+	function scheduleFilterTracking() {
+		clearTimeout(filterTrackTimer);
+		filterTrackTimer = setTimeout(() => {
+			if (!hasActiveFilters) return;
+			trackEvent('all_questions_filters_changed', {
+				category_filter: selectedCat,
+				difficulty: diffFilter,
+				sort_by: sortBy,
+				has_search: search.trim().length > 0,
+				results_count: filteredEntries.length
+			});
+		}, 700);
+	}
+
 	function resetFilters() {
+		const hadFilters = hasActiveFilters;
+		clearTimeout(filterTrackTimer);
 		search = '';
 		selectedCat = 'all';
 		diffFilter = 'all';
 		sortBy = 'default';
+		if (hadFilters) {
+			trackEvent('all_questions_filters_reset');
+		}
 	}
 
 	const categoryTabs = CATEGORY_ROUTES.filter((r) => r.slug !== '');
@@ -149,21 +170,37 @@
 					placeholder={`Search all ${QUESTION_ENTRIES.length} questions…`}
 					aria-label="Search all questions"
 					autocomplete="off"
+					oninput={() => scheduleFilterTracking()}
 				/>
 			</label>
-			<select class="cr-select" bind:value={selectedCat} aria-label="Filter category">
+			<select
+				class="cr-select"
+				bind:value={selectedCat}
+				aria-label="Filter category"
+				onchange={() => scheduleFilterTracking()}
+			>
 				<option value="all">All categories ({QUESTION_ENTRIES.length})</option>
 				{#each categoryTabs as cat}
 					<option value={cat.category}>{cat.navLabel}</option>
 				{/each}
 			</select>
-			<select class="cr-select" bind:value={diffFilter} aria-label="Filter difficulty">
+			<select
+				class="cr-select"
+				bind:value={diffFilter}
+				aria-label="Filter difficulty"
+				onchange={() => scheduleFilterTracking()}
+			>
 				<option value="all">All difficulties</option>
 				<option value="Easy">Easy</option>
 				<option value="Medium">Medium</option>
 				<option value="Hard">Hard</option>
 			</select>
-			<select class="cr-select" bind:value={sortBy} aria-label="Sort problems">
+			<select
+				class="cr-select"
+				bind:value={sortBy}
+				aria-label="Sort problems"
+				onchange={() => scheduleFilterTracking()}
+			>
 				<option value="default">Default order</option>
 				<option value="diff-asc">Difficulty (Easy → Hard)</option>
 				<option value="diff-desc">Difficulty (Hard → Easy)</option>

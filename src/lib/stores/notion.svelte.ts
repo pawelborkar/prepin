@@ -1,4 +1,5 @@
 import { resolveNoteTitle } from '$lib/analytics/dashboard';
+import { trackEvent } from '$lib/analytics/posthog';
 import { safeExternalUrl } from '$lib/markdown/render';
 import { studyStore } from '$lib/stores/study.svelte';
 import { syncStore } from '$lib/stores/sync.svelte';
@@ -62,10 +63,18 @@ class NotionStore {
 			this.statusMessage = msg;
 			this.errorMessage = '';
 			syncStore.showToast(msg, false);
+			trackEvent('notion_connected', {
+				runtime: 'web',
+				has_target_database: Boolean(this.connection?.targetDatabaseId)
+			});
 		} else if (notice?.status === 'error') {
 			this.errorMessage = notice.message;
 			this.statusMessage = '';
 			syncStore.showToast(notice.message, true);
+			trackEvent('notion_connect_failed', {
+				runtime: 'web',
+				error: notice.message
+			});
 		}
 	}
 
@@ -107,6 +116,10 @@ class NotionStore {
 			this.errorMessage = notice.message;
 			this.statusMessage = '';
 			syncStore.showToast(notice.message, true);
+			trackEvent('notion_connect_failed', {
+				runtime: 'tauri',
+				error: notice.message
+			});
 			return;
 		}
 		await this.refreshStatus();
@@ -119,6 +132,10 @@ class NotionStore {
 		this.statusMessage = msg;
 		this.errorMessage = '';
 		syncStore.showToast(msg, false);
+		trackEvent('notion_connected', {
+			runtime: 'tauri',
+			has_target_database: Boolean(this.connection?.targetDatabaseId)
+		});
 	}
 
 	async refreshStatus(): Promise<void> {
@@ -144,6 +161,8 @@ class NotionStore {
 			return;
 		}
 		const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+		const runtime = isTauriRuntime() ? 'tauri' : 'web';
+		trackEvent('notion_connect_started', { runtime });
 		try {
 			const url = await requestNotionConnectUrl(returnTo);
 			if (isTauriRuntime()) {
@@ -153,7 +172,9 @@ class NotionStore {
 			}
 			window.location.assign(url);
 		} catch (err) {
-			this.errorMessage = err instanceof Error ? err.message : 'Unable to connect Notion.';
+			const message = err instanceof Error ? err.message : 'Unable to connect Notion.';
+			this.errorMessage = message;
+			trackEvent('notion_connect_failed', { runtime, error: message });
 		}
 	}
 
@@ -192,6 +213,9 @@ class NotionStore {
 			}
 			this.needsTargetSetup = false;
 			this.statusMessage = `Linked Notion database "${res.targetDatabaseTitle}".`;
+			trackEvent('notion_target_selected', {
+				mode: params.mode
+			});
 			return true;
 		} catch (err) {
 			this.errorMessage = err instanceof Error ? err.message : 'Failed to configure Notion target.';
@@ -293,6 +317,16 @@ class NotionStore {
 				this.statusMessage = `Synced with Notion · ${summary}`;
 			}
 
+			trackEvent('notion_sync_completed', {
+				pushed,
+				pulled,
+				archived_in_notion: archivedInNotion,
+				deleted_in_prepin: deletedInPrepin,
+				errors_count: allErrors.length,
+				links_count: this.linksCount,
+				local_changed: localChanged
+			});
+
 			return {
 				pushed,
 				pulled,
@@ -301,8 +335,10 @@ class NotionStore {
 				errors: allErrors.length
 			};
 		} catch (err) {
-			this.errorMessage = err instanceof Error ? err.message : 'Notion sync failed.';
+			const message = err instanceof Error ? err.message : 'Notion sync failed.';
+			this.errorMessage = message;
 			this.statusMessage = '';
+			trackEvent('notion_sync_failed', { error: message });
 			return null;
 		} finally {
 			this.syncing = false;
@@ -322,6 +358,7 @@ class NotionStore {
 			this.pages = [];
 			this.needsTargetSetup = false;
 			this.statusMessage = 'Disconnected from Notion.';
+			trackEvent('notion_disconnected');
 		} catch (err) {
 			this.errorMessage = err instanceof Error ? err.message : 'Unable to disconnect Notion.';
 		}

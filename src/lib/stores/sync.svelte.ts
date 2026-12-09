@@ -1,3 +1,4 @@
+import { identifyUser, resetAnalyticsUser, trackEvent } from '$lib/analytics/posthog';
 import { studyStore } from '$lib/stores/study.svelte';
 import {
 	buildOAuthStartUrl,
@@ -79,6 +80,17 @@ class SyncStore {
 		window.dispatchEvent(new CustomEvent('os:sync-restored'));
 	}
 
+	private syncUserIdentity(user: SyncUser | null): void {
+		if (!user) return;
+		identifyUser(user.id, {
+			auth_provider: user.provider,
+			runtime: isTauriRuntime() ? 'tauri' : 'web',
+			enrolled_cards_count: studyStore.enrolledCount,
+			due_cards_count: studyStore.dueCount,
+			notes_count: studyStore.noteCount
+		});
+	}
+
 	async init(): Promise<void> {
 		if (typeof window === 'undefined' || this.initialized) return;
 		this.initialized = true;
@@ -89,6 +101,11 @@ class SyncStore {
 		if (authNotice?.status === 'error') {
 			this.statusMessage = authNotice.message;
 			this.showToast(authNotice.message, true);
+			trackEvent('auth_login_failed', {
+				provider: 'unknown',
+				runtime: 'web',
+				error: authNotice.message
+			});
 		}
 
 		if (isTauriRuntime()) {
@@ -125,6 +142,7 @@ class SyncStore {
 		}
 
 		this.user = session.user;
+		this.syncUserIdentity(session.user);
 		this.lastSyncedAt = getD1LastSyncAt();
 		const localSeq = getD1SyncSeq();
 		this.serverSeq = Math.max(localSeq, session.syncSeq);
@@ -138,7 +156,7 @@ class SyncStore {
 		let syncCounts: { notes: number; cards: number; revlogs: number } | null = null;
 		if (needsSync && navigator.onLine !== false) {
 			this.lastFocusPullAt = Date.now();
-			const res = await this.syncNow('merge', { quiet: true });
+			const res = await this.syncNow('merge', { quiet: true, trigger: 'init' });
 			if (res) syncCounts = res.counts;
 		}
 
@@ -153,6 +171,12 @@ class SyncStore {
 			const msg = `Signed in with ${providerLabel} as ${label}${summary}`;
 			this.statusMessage = msg;
 			this.showToast(msg, false);
+			trackEvent('auth_login_completed', {
+				provider: authNotice.provider ?? session.user.provider,
+				runtime: 'web',
+				notes_count: syncCounts?.notes ?? studyStore.noteCount,
+				cards_count: syncCounts?.cards ?? studyStore.enrolledCount
+			});
 		}
 	}
 
@@ -182,6 +206,11 @@ class SyncStore {
 		if (parsed.status === 'error') {
 			this.statusMessage = parsed.message;
 			this.showToast(parsed.message, true);
+			trackEvent('auth_login_failed', {
+				provider: 'unknown',
+				runtime: 'tauri',
+				error: parsed.message
+			});
 			return;
 		}
 
@@ -193,6 +222,7 @@ class SyncStore {
 		try {
 			const res = await exchangeTauriAuthTicket(parsed.ticket);
 			this.user = res.user;
+			this.syncUserIdentity(res.user);
 			this.serverSeq = Math.max(getD1SyncSeq(), res.syncSeq);
 			const syncRes = await this.runSyncInternal('merge', true);
 			const label =
@@ -205,10 +235,21 @@ class SyncStore {
 			const msg = `Signed in with ${providerLabel} as ${label}${summary}`;
 			this.statusMessage = msg;
 			this.showToast(msg, false);
+			trackEvent('auth_login_completed', {
+				provider: parsed.provider ?? res.user.provider,
+				runtime: 'tauri',
+				notes_count: syncRes?.counts.notes ?? studyStore.noteCount,
+				cards_count: syncRes?.counts.cards ?? studyStore.enrolledCount
+			});
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : 'Sign-in failed.';
 			this.statusMessage = msg;
 			this.showToast(msg, true);
+			trackEvent('auth_login_failed', {
+				provider: parsed.provider ?? 'unknown',
+				runtime: 'tauri',
+				error: msg
+			});
 		} finally {
 			this.syncing = false;
 		}
@@ -217,6 +258,8 @@ class SyncStore {
 	startOAuth(provider: OAuthProvider): void {
 		if (typeof window === 'undefined') return;
 		const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+		const runtime = isTauriRuntime() ? 'tauri' : 'web';
+		trackEvent('auth_login_started', { provider, runtime });
 		if (isTauriRuntime()) {
 			void (async () => {
 				try {
@@ -227,6 +270,7 @@ class SyncStore {
 					const msg = err instanceof Error ? err.message : 'Unable to open browser for sign-in.';
 					this.statusMessage = msg;
 					this.showToast(msg, true);
+					trackEvent('auth_login_failed', { provider, runtime: 'tauri', error: msg });
 				}
 			})();
 			return;
@@ -246,11 +290,24 @@ class SyncStore {
 			const res = await signInWithGitHubToken(trimmed);
 			clearLegacyGistStorage();
 			this.user = res.user;
+			this.syncUserIdentity(res.user);
 			this.serverSeq = Math.max(getD1SyncSeq(), res.syncSeq);
 			this.statusMessage = `Signed in as @${res.user.login}. Syncing…`;
-			await this.runSyncInternal('merge', false);
+			await this.runSyncInternal('merge', false, 'init');
+			trackEvent('auth_login_completed', {
+				provider: 'github',
+				runtime: isTauriRuntime() ? 'tauri' : 'web',
+				method: 'pat'
+			});
 		} catch (err) {
-			this.statusMessage = err instanceof Error ? err.message : 'GitHub auth failed.';
+			const msg = err instanceof Error ? err.message : 'GitHub auth failed.';
+			this.statusMessage = msg;
+			trackEvent('auth_login_failed', {
+				provider: 'github',
+				runtime: isTauriRuntime() ? 'tauri' : 'web',
+				method: 'pat',
+				error: msg
+			});
 		} finally {
 			this.syncing = false;
 		}
@@ -265,6 +322,7 @@ class SyncStore {
 		}
 		if (session.authenticated && session.user) {
 			this.user = session.user;
+			this.syncUserIdentity(session.user);
 			this.serverSeq = Math.max(this.serverSeq, session.syncSeq);
 		} else {
 			this.user = null;
@@ -284,7 +342,7 @@ class SyncStore {
 		this.debounceTimer = setTimeout(() => {
 			this.debounceTimer = null;
 			if (navigator.onLine !== false) {
-				void this.syncNow('merge', { quiet: true });
+				void this.syncNow('merge', { quiet: true, trigger: 'auto' });
 			}
 		}, DEBOUNCE_SYNC_MS);
 	}
@@ -292,7 +350,7 @@ class SyncStore {
 	flushIfDirty(): void {
 		if ((!this.dirty && !hasPendingD1Changes()) || typeof window === 'undefined') return;
 		if (!this.user || navigator.onLine === false) return;
-		void this.syncNow('merge', { quiet: true });
+		void this.syncNow('merge', { quiet: true, trigger: 'flush' });
 	}
 
 	pullOnFocus(): void {
@@ -301,12 +359,12 @@ class SyncStore {
 		const now = Date.now();
 		if (now - this.lastFocusPullAt < FOCUS_PULL_COOLDOWN_MS) return;
 		this.lastFocusPullAt = now;
-		void this.syncNow('merge', { quiet: true });
+		void this.syncNow('merge', { quiet: true, trigger: 'focus' });
 	}
 
 	async syncNow(
 		mode: 'merge' | 'push' | 'pull' = 'merge',
-		options: { quiet?: boolean } = {}
+		options: { quiet?: boolean; trigger?: 'manual' | 'auto' | 'init' | 'focus' | 'flush' } = {}
 	): Promise<{
 		serverSeq: number;
 		counts: { notes: number; cards: number; revlogs: number };
@@ -321,6 +379,7 @@ class SyncStore {
 			if (session.providers) this.providers = session.providers;
 			if (session.authenticated && session.user) {
 				this.user = session.user;
+				this.syncUserIdentity(session.user);
 			} else {
 				if (!options.quiet) this.statusMessage = 'Sign in with Google or GitHub first.';
 				return null;
@@ -342,7 +401,8 @@ class SyncStore {
 						: 'Syncing…';
 		}
 
-		this.inFlightPromise = this.runSyncInternal(mode, Boolean(options.quiet)).finally(() => {
+		const trigger = options.trigger ?? (options.quiet ? 'auto' : 'manual');
+		this.inFlightPromise = this.runSyncInternal(mode, Boolean(options.quiet), trigger).finally(() => {
 			this.syncing = false;
 			this.inFlightPromise = null;
 		});
@@ -352,7 +412,8 @@ class SyncStore {
 
 	private async runSyncInternal(
 		mode: 'merge' | 'push' | 'pull',
-		quiet: boolean
+		quiet: boolean,
+		trigger: 'manual' | 'auto' | 'init' | 'focus' | 'flush' = quiet ? 'auto' : 'manual'
 	): Promise<{
 		serverSeq: number;
 		counts: { notes: number; cards: number; revlogs: number };
@@ -371,26 +432,56 @@ class SyncStore {
 				const verb = mode === 'push' ? 'Uploaded' : mode === 'pull' ? 'Restored' : 'Synced';
 				this.statusMessage = `${verb} ${res.counts.notes} notes and ${res.counts.cards} flashcards.`;
 			}
+			if (res.changed || trigger === 'manual' || mode !== 'merge') {
+				trackEvent('cloud_sync_completed', {
+					mode,
+					trigger,
+					changed: res.changed,
+					notes_count: res.counts.notes,
+					cards_count: res.counts.cards,
+					revlogs_count: res.counts.revlogs,
+					server_seq: res.serverSeq
+				});
+			}
 			return { serverSeq: res.serverSeq, counts: res.counts };
 		} catch (err) {
 			if (err instanceof SyncAuthError) {
-				await this.disconnect(err.message);
+				trackEvent('cloud_sync_failed', {
+					mode,
+					trigger,
+					reason: 'auth_expired'
+				});
+				await this.disconnect(err.message, 'session_expired');
 				this.showToast(err.message, true);
-			} else if (!quiet) {
-				this.statusMessage = err instanceof Error ? err.message : 'Sync failed.';
+			} else {
+				const reason = err instanceof Error ? err.message : 'Sync failed.';
+				trackEvent('cloud_sync_failed', { mode, trigger, reason });
+				if (!quiet) {
+					this.statusMessage = reason;
+				}
 			}
 			return null;
 		}
 	}
 
-	async disconnect(message = 'Signed out.'): Promise<void> {
+	async disconnect(
+		message = 'Signed out.',
+		reason: 'user_action' | 'session_expired' = 'user_action'
+	): Promise<void> {
 		if (this.debounceTimer) {
 			clearTimeout(this.debounceTimer);
 			this.debounceTimer = null;
 		}
 		this.dirty = false;
+		if (this.user) {
+			trackEvent('auth_signed_out', {
+				provider: this.user.provider,
+				reason
+			});
+		}
 		clearLegacyGistStorage();
 		await logoutD1Session();
+		resetAnalyticsUser();
 		this.user = null;
 		this.serverSeq = 0;
 		this.lastSyncedAt = null;

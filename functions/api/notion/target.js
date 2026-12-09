@@ -12,9 +12,11 @@ import {
 } from '../../_lib/notion.js';
 import { enforceRateLimit, readJsonBodyWithLimit } from '../../_lib/security.js';
 import { getSessionSecret, jsonResponse, requireAuthenticatedUser } from '../../_lib/session.js';
+import { captureServerEvent, captureServerException } from '../../_lib/posthog.js';
 
-/** @param {{ request: Request; env: Record<string, any> }} context */
-export async function onRequestPost({ request, env }) {
+/** @param {{ request: Request; env: Record<string, any>; waitUntil?: (p: Promise<any>) => void }} context */
+export async function onRequestPost(context) {
+	const { request, env } = context;
 	const auth = await requireAuthenticatedUser(request, env);
 	if (auth.error) return auth.error;
 
@@ -59,6 +61,13 @@ export async function onRequestPost({ request, env }) {
 			.bind(dbMeta.id, dbMeta.title, parentPageId, dbMeta.titleProp, now, auth.session.uid)
 			.run();
 
+		await captureServerEvent(context, {
+			distinctId: auth.session.uid,
+			event: 'api_notion_target_selected',
+			properties: { mode: selection.mode },
+			personProperties: { notion_has_target: true }
+		});
+
 		return jsonResponse({
 			targetDatabaseId: dbMeta.id,
 			targetDatabaseTitle: dbMeta.title,
@@ -72,6 +81,10 @@ export async function onRequestPost({ request, env }) {
 				401
 			);
 		}
+		await captureServerException(context, err, {
+			distinctId: auth.session.uid,
+			properties: { endpoint: '/api/notion/target' }
+		});
 		const msg = err instanceof Error ? err.message : 'Unable to configure Notion database.';
 		return jsonResponse({ error: msg }, 502);
 	}

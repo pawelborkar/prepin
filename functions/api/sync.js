@@ -11,6 +11,7 @@ import {
 	readJsonBodyWithLimit,
 	safeJsonReviver
 } from '../_lib/security.js';
+import { captureServerEvent } from '../_lib/posthog.js';
 
 const BATCH_SIZE = 50;
 const MAX_SYNC_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
@@ -169,8 +170,10 @@ export async function onRequestGet({ request, env }) {
 	return jsonResponse({ serverSeq, ...deltas });
 }
 
-/** @param {{ request: Request; env: Record<string, any> }} context */
-export async function onRequestPost({ request, env }) {
+/** @param {{ request: Request; env: Record<string, any>; waitUntil?: (p: Promise<any>) => void }} context */
+export async function onRequestPost(context) {
+	const { request, env } = context;
+	const startMs = Date.now();
 	const auth = await requireAuthenticatedUser(request, env);
 	if (auth.error) return auth.error;
 
@@ -341,6 +344,24 @@ export async function onRequestPost({ request, env }) {
 
 		await runBatched(env.DB, statements);
 
+		await captureServerEvent(context, {
+			distinctId: userId,
+			event: 'api_sync_completed',
+			properties: {
+				mode: 'replace',
+				applied_notes: validatedNotes.length,
+				applied_cards: validatedCards.length,
+				applied_revlogs: validatedRevlogs.length,
+				applied_kv: validatedKv.length,
+				delta_notes: 0,
+				delta_cards: 0,
+				delta_revlogs: 0,
+				delta_kv: 0,
+				server_seq: nextSeq,
+				duration_ms: Date.now() - startMs
+			}
+		});
+
 		return jsonResponse({
 			serverSeq: nextSeq,
 			notes: [],
@@ -423,6 +444,24 @@ export async function onRequestPost({ request, env }) {
 	}
 
 	await runBatched(env.DB, statements);
+
+	await captureServerEvent(context, {
+		distinctId: userId,
+		event: 'api_sync_completed',
+		properties: {
+			mode: 'merge',
+			applied_notes: validatedNotes.length,
+			applied_cards: validatedCards.length,
+			applied_revlogs: validatedRevlogs.length,
+			applied_kv: validatedKv.length,
+			delta_notes: serverDeltas.notes.length,
+			delta_cards: serverDeltas.cards.length,
+			delta_revlogs: serverDeltas.revlogs.length,
+			delta_kv: serverDeltas.kv.length,
+			server_seq: nextSeq,
+			duration_ms: Date.now() - startMs
+		}
+	});
 
 	return jsonResponse({
 		serverSeq: nextSeq,

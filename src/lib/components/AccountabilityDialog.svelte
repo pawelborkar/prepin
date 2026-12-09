@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { trackEvent } from '$lib/analytics/posthog';
 	import type { AccountabilitySummary } from '$lib/gamification/types';
 	import { gamificationStore } from '$lib/stores/gamification.svelte';
 	import { roadmapStore } from '$lib/stores/roadmap.svelte';
@@ -118,6 +119,9 @@
 	}
 
 	function switchTab(tab: AccTab) {
+		if (activeTab !== tab) {
+			trackEvent('accountability_tab_switched', { tab });
+		}
 		activeTab = tab;
 		if (tab === 'peers' && syncStore.user && !summary && !loadingPeers) {
 			void loadPeerSummary();
@@ -134,14 +138,16 @@
 		peerError = '';
 		peerFeedback = '';
 		try {
+			const consistency7d = compute7dConsistency();
+			const calibrationScore = calSummary.sampleCount > 0 ? calSummary.brierScore : 0;
 			const res = await updateAccountabilityOptIn({
 				optedIn: nextOptedIn,
 				displayAlias: displayAlias.trim() || syncStore.user.login,
 				weeklyGoalDays: gamificationStore.contract.weeklyActiveDaysTarget,
 				dailyReviewTarget: gamificationStore.contract.dailyReviewFloor,
-				consistency7d: compute7dConsistency(),
+				consistency7d,
 				retention30d: stats.retention30dPct,
-				calibrationScore: calSummary.sampleCount > 0 ? calSummary.brierScore : 0,
+				calibrationScore,
 				weeklyDaysHit: ledger.weeklyHits
 			});
 			summary = res;
@@ -150,6 +156,13 @@
 			peerFeedback = res.profile.optedIn
 				? 'Synced anonymized metrics & Study Pact check-in.'
 				: 'Opted out of cohort benchmarks.';
+			trackEvent('cohort_opt_in_updated', {
+				opted_in: res.profile.optedIn,
+				consistency_7d: consistency7d,
+				retention_30d: stats.retention30dPct,
+				calibration_score: calibrationScore,
+				pacts_count: res.pacts.length
+			});
 		} catch (err) {
 			peerError = err instanceof Error ? err.message : 'Failed to save accountability settings.';
 		} finally {
@@ -173,6 +186,7 @@
 			summary = res;
 			newPactTitle = '';
 			peerFeedback = 'Created Study Pact. Share its invite code with up to 3 peers.';
+			trackEvent('study_pact_created', { pacts_count: res.pacts.length });
 		} catch (err) {
 			peerError = err instanceof Error ? err.message : 'Unable to create Study Pact.';
 		} finally {
@@ -196,8 +210,11 @@
 			summary = res;
 			joinCode = '';
 			peerFeedback = 'Joined Study Pact!';
+			trackEvent('study_pact_joined', { pacts_count: res.pacts.length });
 		} catch (err) {
-			peerError = err instanceof Error ? err.message : 'Unable to join Study Pact.';
+			const msg = err instanceof Error ? err.message : 'Unable to join Study Pact.';
+			peerError = msg;
+			trackEvent('study_pact_join_failed', { error: msg });
 		} finally {
 			savingPeers = false;
 		}
@@ -211,6 +228,7 @@
 		try {
 			summary = await leaveStudyPact(pactId);
 			peerFeedback = 'Left Study Pact.';
+			trackEvent('study_pact_left', { pacts_count: summary.pacts.length });
 		} catch (err) {
 			peerError = err instanceof Error ? err.message : 'Unable to leave Study Pact.';
 		} finally {
@@ -222,6 +240,7 @@
 		try {
 			await navigator.clipboard.writeText(code);
 			copiedCode = code;
+			trackEvent('study_pact_invite_copied');
 			setTimeout(() => {
 				if (copiedCode === code) copiedCode = '';
 			}, 1800);
