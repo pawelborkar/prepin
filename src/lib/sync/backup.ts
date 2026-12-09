@@ -388,11 +388,22 @@ export function mergeLocalStorageKey(key: string, localVal: unknown, remoteVal: 
 				newer.patrolMode === 'reactive'
 					? newer.patrolMode
 					: 'roam',
+			squadMode:
+				newer.squadMode === 'solo' ||
+				newer.squadMode === 'duo' ||
+				newer.squadMode === 'rotate'
+					? newer.squadMode
+					: 'duo',
+			autoTagIn: newer.autoTagIn !== false,
 			autoZenDuringFocus: newer.autoZenDuringFocus !== false,
 			activeCompanionId:
 				typeof newer.activeCompanionId === 'string' && newer.activeCompanionId
 					? newer.activeCompanionId
 					: 'latina',
+			secondaryCompanionId:
+				typeof newer.secondaryCompanionId === 'string' && newer.secondaryCompanionId
+					? newer.secondaryCompanionId
+					: 'european',
 			companionAnchor: isPlainObject(newer.companionAnchor) ? newer.companionAnchor : null,
 			companionBondXp: bondXp,
 			unlockedTrophyIds: unionStrings(l.unlockedTrophyIds, r.unlockedTrophyIds),

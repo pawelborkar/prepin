@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { FocusSessionRecord, NoteRecord, SrsRevlogRecord } from '$lib/db/dexie';
 import { createCalibrationSample, summarizeCalibration } from '$lib/gamification/calibration';
 import { createDefaultContract, reconcileHabitLedger } from '$lib/gamification/commitment';
-import { COMPANION_ORDER, COMPANIONS, TROPHY_CATALOG } from '$lib/gamification/viceCatalog';
+import {
+	COMPANION_ORDER,
+	COMPANIONS,
+	resolveSpecialistForRoute,
+	TROPHY_CATALOG
+} from '$lib/gamification/viceCatalog';
 import {
 	computeBondStatus,
 	computeViceSnapshot,
@@ -50,12 +55,20 @@ function makeFocusSession(dateKey: string, minutes: number, sessionId = 'fs-1'):
 }
 
 describe('Vice City Gamification Engine', () => {
-	it('defines all 8 regional companions and 24 trophies', () => {
+	it('defines all 8 regional companions with audio motifs, duo banter, and route specialists', () => {
 		expect(COMPANION_ORDER).toHaveLength(8);
 		for (const id of COMPANION_ORDER) {
 			expect(COMPANIONS[id].sprites.idle).toContain(`/assets/companions/${id}/idle.webp`);
 			expect(COMPANIONS[id].dialogue.greeting.length).toBeGreaterThan(0);
+			expect(COMPANIONS[id].audioNotes).toHaveLength(3);
+			expect(COMPANIONS[id].duoReplies.length).toBeGreaterThan(0);
+			expect(COMPANIONS[id].tagInLine.length).toBeGreaterThan(0);
 		}
+		expect(resolveSpecialistForRoute('/dsa')).toBe('indian');
+		expect(resolveSpecialistForRoute('/system-design')).toBe('european');
+		expect(resolveSpecialistForRoute('/notes')).toBe('japanese');
+		expect(resolveSpecialistForRoute('/dashboard')).toBe('arabic');
+		expect(resolveSpecialistForRoute('/react')).toBe('american');
 		expect(TROPHY_CATALOG.length).toBeGreaterThanOrEqual(24);
 	});
 

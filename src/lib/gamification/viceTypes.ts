@@ -14,6 +14,7 @@ export type CompanionId =
 export type CompanionPose = 'idle' | 'celebrate' | 'focus' | 'nudge';
 export type CompanionSpriteKey = 'avatar' | CompanionPose;
 export type CompanionPatrolMode = 'roam' | 'corner' | 'reactive';
+export type CompanionSquadMode = 'solo' | 'duo' | 'rotate';
 
 export type CompanionDialogueKey =
 	| 'greeting'
@@ -37,6 +38,9 @@ export interface CompanionProfile {
 	tagline: string;
 	accentHex: string;
 	glowHex: string;
+	audioNotes: readonly [number, number, number];
+	duoReplies: readonly string[];
+	tagInLine: string;
 	sprites: Record<CompanionSpriteKey, string>;
 	dialogue: Record<CompanionDialogueKey, readonly string[]>;
 }
@@ -117,8 +121,11 @@ export interface VicePersistedState {
 	companionEnabled: boolean;
 	soundEnabled: boolean;
 	patrolMode: CompanionPatrolMode;
+	squadMode?: CompanionSquadMode;
+	autoTagIn?: boolean;
 	autoZenDuringFocus: boolean;
 	activeCompanionId: CompanionId;
+	secondaryCompanionId?: CompanionId;
 	companionAnchor: CompanionAnchor | null;
 	companionBondXp: Partial<Record<CompanionId, number>>;
 	unlockedTrophyIds: string[];

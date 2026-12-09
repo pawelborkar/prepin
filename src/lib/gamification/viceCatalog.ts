@@ -37,6 +37,12 @@ export const COMPANIONS: Record<CompanionId, CompanionProfile> = {
 		tagline: 'Sunset pace, sharp execution — never let the crew lose a week.',
 		accentHex: '#ff3d9a',
 		glowHex: 'rgba(255, 61, 154, 0.38)',
+		audioNotes: [440, 554.37, 659.25],
+		duoReplies: [
+			'Copy that — bankroll’s climbing and the night is still ours.',
+			'Smooth execution. Keep the heat steady, not frantic.'
+		],
+		tagInLine: 'Sol on point — let’s keep the daily momentum rolling.',
 		sprites: makeSprites('latina'),
 		dialogue: {
 			greeting: [
@@ -94,6 +100,12 @@ export const COMPANIONS: Record<CompanionId, CompanionProfile> = {
 		tagline: 'Cold precision under neon lights — every trade-off mapped.',
 		accentHex: '#00e5c3',
 		glowHex: 'rgba(0, 229, 195, 0.36)',
+		audioNotes: [392, 493.88, 587.33],
+		duoReplies: [
+			'Confirmed on telemetry. Architecture holds clean under load.',
+			'Solid trade-off. Keep the latency low and the invariants sharp.'
+		],
+		tagInLine: 'Systems floor active — Valkyrie taking point.',
 		sprites: makeSprites('european'),
 		dialogue: {
 			greeting: [
@@ -151,6 +163,12 @@ export const COMPANIONS: Record<CompanionId, CompanionProfile> = {
 		tagline: 'Sharp patterns, zero brute-force panic — every edge case covered.',
 		accentHex: '#ffb84d',
 		glowHex: 'rgba(255, 184, 77, 0.38)',
+		audioNotes: [523.25, 659.25, 783.99],
+		duoReplies: [
+			'Clean O(1) synergy — edge cases didn’t stand a chance.',
+			'Pattern locked in! Now watch how fast the next one falls.'
+		],
+		tagInLine: 'DSA & Patterns up — Nova tagging in to spot the invariant.',
 		sprites: makeSprites('indian'),
 		dialogue: {
 			greeting: [
@@ -208,6 +226,12 @@ export const COMPANIONS: Record<CompanionId, CompanionProfile> = {
 		tagline: 'Truthful odds, icy composure — never bluff your own recall.',
 		accentHex: '#34d399',
 		glowHex: 'rgba(52, 211, 153, 0.36)',
+		audioNotes: [493.88, 622.25, 739.99],
+		duoReplies: [
+			'Zero bluff, pure signal. That Brier curve is looking lethal.',
+			'Measured and accurate — that’s how mastery compounds.'
+		],
+		tagInLine: 'Jade on comms — keep your confidence calls honest.',
 		sprites: makeSprites('chinese'),
 		dialogue: {
 			greeting: [
@@ -265,6 +289,12 @@ export const COMPANIONS: Record<CompanionId, CompanionProfile> = {
 		tagline: 'Neon tempo, deep focus — turn 25-minute blocks into momentum.',
 		accentHex: '#a78bfa',
 		glowHex: 'rgba(167, 139, 250, 0.38)',
+		audioNotes: [466.16, 587.33, 698.46],
+		duoReplies: [
+			'Flow tempo locked! Catch that wave straight into the next sprint.',
+			'Synth’s synced — nobody breaks this focus groove.'
+		],
+		tagInLine: 'Kitsune dropping into the sprint — timer’s primed.',
 		sprites: makeSprites('asian'),
 		dialogue: {
 			greeting: [
@@ -322,6 +352,12 @@ export const COMPANIONS: Record<CompanionId, CompanionProfile> = {
 		tagline: 'Quiet craft, relentless refinement — turn weak spots into blades.',
 		accentHex: '#38bdf8',
 		glowHex: 'rgba(56, 189, 248, 0.36)',
+		audioNotes: [349.23, 440, 523.25],
+		duoReplies: [
+			'Quiet precision. One strong note saves ten future lapses.',
+			'Craft over speed — that’s how leeches stay repaired.'
+		],
+		tagInLine: 'Notes & Repair desk — Shogun tagging in.',
 		sprites: makeSprites('japanese'),
 		dialogue: {
 			greeting: [
@@ -379,6 +415,12 @@ export const COMPANIONS: Record<CompanionId, CompanionProfile> = {
 		tagline: 'Strategic patience — play the 90-day game and own the skyline.',
 		accentHex: '#f59e0b',
 		glowHex: 'rgba(245, 158, 11, 0.38)',
+		audioNotes: [415.3, 523.25, 622.25],
+		duoReplies: [
+			'Long-game cadence stays golden. Another solid step on the skyline.',
+			'Calm, steady, unstoppable across the whole week.'
+		],
+		tagInLine: 'Mirage scanning the long-term dashboard telemetry.',
 		sprites: makeSprites('arabic'),
 		dialogue: {
 			greeting: [
@@ -436,6 +478,12 @@ export const COMPANIONS: Record<CompanionId, CompanionProfile> = {
 		tagline: 'Vice Beach energy — hype every comeback and stack clean wins.',
 		accentHex: '#fb7185',
 		glowHex: 'rgba(251, 113, 133, 0.38)',
+		audioNotes: [587.33, 739.99, 880],
+		duoReplies: [
+			'Heck yes! Vice Beach crew stays undefeated today!',
+			'Big energy! Keep stacking those clean wins!'
+		],
+		tagInLine: 'Starlight jumping in — let’s crush this frontend & JS run!',
 		sprites: makeSprites('american'),
 		dialogue: {
 			greeting: [
@@ -485,6 +533,40 @@ export const COMPANIONS: Record<CompanionId, CompanionProfile> = {
 		}
 	}
 };
+
+export function resolveSpecialistForRoute(pathname: string): CompanionId | null {
+	const p = pathname.toLowerCase();
+	if (
+		p.startsWith('/dsa') ||
+		p.startsWith('/blind-75') ||
+		p.startsWith('/neetcode-150') ||
+		p.startsWith('/patterns') ||
+		p.startsWith('/data-structures')
+	) {
+		return 'indian';
+	}
+	if (
+		p.startsWith('/system-design') ||
+		p.startsWith('/systems') ||
+		p.startsWith('/postgresql-redis') ||
+		p.startsWith('/backend')
+	) {
+		return 'european';
+	}
+	if (p.startsWith('/notes')) {
+		return 'japanese';
+	}
+	if (p.startsWith('/dashboard')) {
+		return 'arabic';
+	}
+	if (p.startsWith('/javascript') || p.startsWith('/react') || p.startsWith('/machine-coding')) {
+		return 'american';
+	}
+	if (p.startsWith('/python') || p.startsWith('/applied-ai') || p.startsWith('/ai')) {
+		return 'latina';
+	}
+	return null;
+}
 
 export const CREW_RANKS: readonly CrewRank[] = [
 	{ level: 1, title: 'Street Coder', minRp: 0, badge: 'Lv 1' },
