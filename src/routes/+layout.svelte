@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
 	import { afterNavigate, beforeNavigate } from '$app/navigation';
-	import { updated } from '$app/state';
+	import { page, updated } from '$app/state';
 	import 'highlight.js/styles/github-dark.css';
 	import '$lib/styles/shared-tools.css';
 	import '$lib/styles/vice-theme.css';
@@ -53,6 +53,10 @@
 			notes_count: studyStore.noteCount,
 			completed_questions_count: roadmapStore.sidebarDone
 		});
+	});
+
+	$effect(() => {
+		viceStore.handleRouteVisit(page.url.pathname);
 	});
 
 	onMount(() => {
