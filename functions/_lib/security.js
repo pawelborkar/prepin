@@ -10,6 +10,7 @@ const JSON_REQUIRED_PATHS = new Set([
 	'/api/sync',
 	'/api/auth/token',
 	'/api/auth/exchange',
+	'/api/auth/delete',
 	'/api/accountability/opt-in',
 	'/api/accountability/pacts',
 	'/api/accountability/pacts/join',

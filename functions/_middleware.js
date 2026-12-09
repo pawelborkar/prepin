@@ -20,6 +20,7 @@ const AUTH_RATE_LIMITED_PATHS = new Set([
 	'/api/auth/google',
 	'/api/auth/google/callback',
 	'/api/auth/logout',
+	'/api/auth/delete',
 	'/api/notion/connect-intent',
 	'/api/notion/connect',
 	'/api/notion/callback',

@@ -433,6 +433,20 @@ export async function logoutD1Session(): Promise<void> {
 	clearD1SyncState();
 }
 
+export async function deleteD1Account(): Promise<void> {
+	const res = await apiFetch('/api/auth/delete', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ confirm: true })
+	});
+	if (res.status === 401) throw new SyncAuthError('Session expired. Please sign in again.');
+	if (!res.ok) {
+		const errBody = (await res.json().catch(() => ({}))) as { error?: string };
+		throw new Error(errBody.error || `Account deletion failed (${res.status}).`);
+	}
+	clearD1SyncState();
+}
+
 export function resolveNoteMerge(
 	localNote: NoteRecord | undefined,
 	localDeletedAt: number | undefined,

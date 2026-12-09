@@ -18,6 +18,7 @@
 	let dialogEl: HTMLDialogElement | undefined = $state();
 	let authMsg = $state('');
 	let authIsError = $state(false);
+	let confirmDeleteOpen = $state(false);
 	let seenRevision = syncStore.revision;
 	let notionPickerOpen = $state(false);
 	let notionTargetMode = $state<'create_in_page' | 'existing_database'>('create_in_page');
@@ -37,6 +38,7 @@
 	$effect(() => {
 		if (!dialogEl) return;
 		if (open && !dialogEl.open) {
+			confirmDeleteOpen = false;
 			sheet.resetOnOpen(dialogEl);
 			void studyStore.ensureLoaded();
 			void syncStore.ensureUserLoaded().then(() => notionStore.refreshStatus());
@@ -128,7 +130,19 @@
 	async function signOutCloud() {
 		authMsg = '';
 		authIsError = false;
+		confirmDeleteOpen = false;
 		await syncStore.disconnect();
+	}
+
+	async function deleteCloudAccount() {
+		authMsg = '';
+		authIsError = false;
+		const ok = await syncStore.deleteCloudAccount();
+		if (ok) {
+			confirmDeleteOpen = false;
+		} else {
+			authIsError = true;
+		}
 	}
 
 	const cloudFeedbackMsg = $derived(authMsg || syncStore.statusMessage);
@@ -258,6 +272,41 @@
 						>
 							Download
 						</button>
+					</div>
+					<div class="ap-override-row">
+						<div>
+							<div class="ap-row-title">Delete Cloud Account</div>
+							<div class="ap-row-sub">Permanently erase cloud sync &amp; account data</div>
+						</div>
+						{#if confirmDeleteOpen}
+							<div class="ap-delete-confirm">
+								<button
+									type="button"
+									class="ap-btn ap-btn--subtle"
+									disabled={syncStore.syncing}
+									onclick={() => (confirmDeleteOpen = false)}
+								>
+									Cancel
+								</button>
+								<button
+									type="button"
+									class="ap-btn ap-btn--danger"
+									disabled={syncStore.syncing}
+									onclick={deleteCloudAccount}
+								>
+									Confirm
+								</button>
+							</div>
+						{:else}
+							<button
+								type="button"
+								class="ap-btn ap-btn--danger-ghost"
+								disabled={syncStore.syncing}
+								onclick={() => (confirmDeleteOpen = true)}
+							>
+								Delete
+							</button>
+						{/if}
 					</div>
 				</div>
 			</details>
@@ -478,6 +527,11 @@
 			{:else}
 				<p class="ap-hint">Cloud sign-in is currently unavailable.</p>
 			{/if}
+
+			<p class="ap-legal-note">
+				By continuing, you agree to our <a href="/terms">Terms of Service</a> and{' '}
+				<a href="/privacy">Privacy Policy</a>.
+			</p>
 		{/if}
 
 		{#if cloudFeedbackMsg}
@@ -613,6 +667,47 @@
 		margin: 0;
 		font-size: 0.8rem;
 		color: var(--ap-ink-tertiary);
+	}
+
+	.ap-legal-note {
+		margin: 0;
+		font-size: 0.74rem;
+		line-height: 1.45;
+		text-align: center;
+		color: var(--ap-ink-tertiary);
+	}
+
+	.ap-legal-note a {
+		color: var(--ap-ink-secondary);
+		text-decoration: underline;
+		text-underline-offset: 2px;
+	}
+
+	.ap-delete-confirm {
+		display: flex;
+		gap: 0.35rem;
+		align-items: center;
+	}
+
+	.ap-btn--danger-ghost {
+		background: transparent;
+		border-color: var(--ap-error-border);
+		color: var(--ap-error-ink);
+	}
+
+	.ap-btn--danger-ghost:hover:not(:disabled) {
+		background: var(--ap-error-bg);
+	}
+
+	.ap-btn--danger {
+		background: #cf222e;
+		border-color: rgba(248, 81, 73, 0.45);
+		color: #ffffff;
+		font-weight: 600;
+	}
+
+	.ap-btn--danger:hover:not(:disabled) {
+		background: #e5484d;
 	}
 
 	.ap-btn--auth {

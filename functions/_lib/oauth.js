@@ -151,6 +151,9 @@ function redirectTauriDeepLink(params, extraCookies = []) {
  */
 function resolveSafeOrigin(request, env) {
 	const url = new URL(request.url);
+	if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') {
+		return url.origin;
+	}
 	const rawAllowed = String(env?.ALLOWED_ORIGINS ?? '').trim();
 	if (!rawAllowed) return url.origin;
 	const allowed = parseAllowedOrigins(env);
@@ -179,6 +182,12 @@ export async function handleOAuthStart(providerName, { request, env }) {
 
 	const url = new URL(request.url);
 	const safeOrigin = resolveSafeOrigin(request, env);
+	const isLocalRequest = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+	if (!isLocalRequest && url.origin !== safeOrigin) {
+		const canonicalStart = new URL(`${url.pathname}${url.search}`, safeOrigin);
+		return Response.redirect(canonicalStart.toString(), 302);
+	}
+
 	const returnTo = sanitizeReturnTo(url.searchParams.get('returnTo'));
 	const platform = url.searchParams.get('platform') === 'tauri' ? 'tauri' : 'web';
 	const redirectUri = `${safeOrigin}/api/auth/${cfg.name}/callback`;
@@ -196,6 +205,9 @@ export async function handleOAuthStart(providerName, { request, env }) {
 	authUrl.searchParams.set('state', state);
 	authUrl.searchParams.set('code_challenge', codeChallenge);
 	authUrl.searchParams.set('code_challenge_method', 'S256');
+	if (cfg.name === 'google') {
+		authUrl.searchParams.set('prompt', 'select_account');
+	}
 	if (nonce) {
 		authUrl.searchParams.set('nonce', nonce);
 	}
@@ -298,7 +310,7 @@ export async function handleOAuthCallback(providerName, { request, env }, option
 			}
 			let name = typeof claims.name === 'string' ? claims.name : undefined;
 			let email =
-				claims.email_verified !== false && typeof claims.email === 'string'
+				claims.email_verified === true && typeof claims.email === 'string'
 					? claims.email
 					: undefined;
 			let picture = typeof claims.picture === 'string' ? claims.picture : undefined;
@@ -320,7 +332,7 @@ export async function handleOAuthCallback(providerName, { request, env }, option
 					name = name || (typeof info.name === 'string' ? info.name : undefined);
 					email =
 						email ||
-						(info.email_verified !== false && typeof info.email === 'string'
+						(info.email_verified === true && typeof info.email === 'string'
 							? info.email
 							: undefined);
 					picture = picture || (typeof info.picture === 'string' ? info.picture : undefined);
