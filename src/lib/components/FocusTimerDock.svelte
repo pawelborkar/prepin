@@ -410,7 +410,7 @@
 	oncancel={handleConflictCancel}
 >
 	<div class="pf-conflict-body">
-		<h1 id="pf-conflict-title" class="pf-conflict-title">A focus timer is already running</h1>
+		<h2 id="pf-conflict-title" class="pf-conflict-title">A focus timer is already running</h2>
 		<p class="pf-conflict-desc">
 			You have an active session on
 			<strong>{active?.taskLabel ?? 'the current item'}</strong>

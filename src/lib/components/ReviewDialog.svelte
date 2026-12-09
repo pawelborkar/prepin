@@ -665,7 +665,7 @@
 	<div class="os-dialog-head os-anki-head">
 		<div class="os-anki-head-left">
 			<div class="os-anki-title-row">
-				<h1 id="os-srs-dialog-title">Daily Review</h1>
+				<h2 id="os-srs-dialog-title">Daily Review</h2>
 				<span
 					class="os-fsrs-pill"
 					title="Powered by FSRS (Free Spaced Repetition Scheduler) — intervals adapt to your recall"
