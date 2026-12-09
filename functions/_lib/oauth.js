@@ -277,6 +277,30 @@ export async function handleOAuthCallback(providerName, { request, env }, option
 			}
 		);
 
+		const tokenBodyPreview = await tokenResponse
+			.clone()
+			.json()
+			.catch(() => null);
+		if (tokenBodyPreview && typeof tokenBodyPreview.error === 'string') {
+			console.error('[oauth] token endpoint error', {
+				provider: cfg.name,
+				status: tokenResponse.status,
+				error: tokenBodyPreview.error
+			});
+			const mapped =
+				tokenBodyPreview.error === 'bad_verification_code'
+					? 'GitHub sign-in code expired or was already used. Please try again.'
+					: tokenBodyPreview.error === 'redirect_uri_mismatch'
+						? 'OAuth redirect URL mismatch on server configuration.'
+						: tokenBodyPreview.error === 'incorrect_client_credentials'
+							? 'OAuth client credentials are invalid on server configuration.'
+							: 'OAuth sign-in failed. Please try again.';
+			if (savedState.platform === 'tauri') {
+				return redirectTauriDeepLink({ auth_error: mapped }, [clearState]);
+			}
+			return redirectWithQuery(safeOrigin, returnTo, 'auth_error', mapped, [clearState]);
+		}
+
 		const tokenResult = await oauth.processAuthorizationCodeResponse(
 			cfg.as,
 			client,
@@ -382,6 +406,11 @@ export async function handleOAuthCallback(providerName, { request, env }, option
 			sessionResult.cookieHeader
 		]);
 	} catch (err) {
+		console.error('[oauth] callback failed', {
+			provider: cfg.name,
+			name: err instanceof Error ? err.name : 'Error',
+			message: err instanceof Error ? err.message : String(err)
+		});
 		const message =
 			err instanceof oauth.AuthorizationResponseError
 				? err.error_description || `Sign-in cancelled (${err.error}).`
