@@ -289,7 +289,7 @@ dialog.os-dialog.os-apple-sheet.os-sheet-card {
 	gap: 0.4rem;
 }
 
-.ap-editorial-head h1 {
+.ap-editorial-head :is(h1, h2) {
 	margin: 0;
 	font-size: 1.42rem;
 	font-weight: 600;

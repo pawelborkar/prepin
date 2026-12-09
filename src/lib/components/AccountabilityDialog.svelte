@@ -263,7 +263,7 @@
 >
 	<div class="os-acc-head">
 		<div>
-			<h1 id="os-acc-title">Habit Contract &amp; Peers</h1>
+			<h2 id="os-acc-title">Habit Contract &amp; Peers</h2>
 			<p class="ap-row-sub">Autonomy-preserving commitments, earned shields &amp; cooperative pacts</p>
 		</div>
 		<button
@@ -592,7 +592,7 @@
 		padding: 1.15rem 1.45rem 0.65rem;
 	}
 
-	.os-acc-head h1 {
+	.os-acc-head h2 {
 		margin: 0 0 0.2rem;
 		font-size: 1.15rem;
 		font-weight: 600;

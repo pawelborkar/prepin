@@ -193,9 +193,9 @@
 	<div class="ap-sheet-card-body">
 		{#if syncStore.user}
 			<div class="ap-editorial-head">
-				<h1 id="os-backup-dialog-title">
+				<h2 id="os-backup-dialog-title">
 					{syncStore.user.name || (syncStore.user.provider === 'google' ? syncStore.user.login : `@${syncStore.user.login}`)}
-				</h1>
+				</h2>
 				<p class="ap-editorial-copy">
 					{syncStore.user.provider === 'google' ? 'Google' : 'GitHub'} · {formatSyncStatus(syncStore.lastSyncedAt, syncStore.syncing)}
 				</p>
@@ -486,7 +486,7 @@
 			{/if}
 		{:else}
 			<div class="ap-editorial-head">
-				<h1 id="os-backup-dialog-title">Cloud Backup</h1>
+				<h2 id="os-backup-dialog-title">Cloud Backup</h2>
 				<p class="ap-editorial-copy">
 					Your notes, flashcards, and progress stay automatically backed up and synced across every device.
 				</p>

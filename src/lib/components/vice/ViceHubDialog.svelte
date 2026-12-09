@@ -74,7 +74,7 @@
 			/>
 			<div>
 				<div class="vice-hub-kicker">LEONIDA SYNDICATE · {snap.weekKey}</div>
-				<h1 id="vice-hub-title" class="vice-hub-title">Vice City Command Hub</h1>
+				<h2 id="vice-hub-title" class="vice-hub-title">Vice City Command Hub</h2>
 			</div>
 		</div>
 		<button
