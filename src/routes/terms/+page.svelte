@@ -2,7 +2,7 @@
 	import AppShell from '$lib/components/AppShell.svelte';
 	import SeoHead from '$lib/components/SeoHead.svelte';
 
-	const lastUpdated = 'December 9, 2026';
+	const lastUpdated = 'December 10, 2026';
 </script>
 
 <SeoHead
