@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
+	import { page } from '$app/state';
 	import { trackEvent } from '$lib/analytics/posthog';
 	import AccountabilityDialog from '$lib/components/AccountabilityDialog.svelte';
 	import BackupSyncDialog from '$lib/components/BackupSyncDialog.svelte';
@@ -105,6 +106,12 @@
 			notesDrawerOpen = false;
 		}
 	});
+
+	const currentPath = $derived(page.url.pathname || activePath);
+	const showTopicOverview = $derived(
+		!currentPath.startsWith('/questions/') &&
+			!['/about', '/privacy', '/terms', '/dashboard', '/notes'].includes(currentPath)
+	);
 
 	const starterCandidates = buildStarterDeckCandidates();
 
@@ -922,30 +929,32 @@
 					scrollEl
 				})}
 
-				<section class="cr-tech-overview" aria-labelledby="cr-tech-heading">
-					<h2 id="cr-tech-heading">Technologies &amp; Interview Topics Covered</h2>
-					<p>
-						Switch between short-term interview tracks and long-term 80/20 engineering depth to
-						practice JavaScript internals, React rendering and hooks, timed frontend machine
-						coding UI challenges, MeetaPro FG300, Blind 75 &amp; NeetCode 150 DSA patterns,
-						Python &amp; FastAPI APIs, PostgreSQL query optimization &amp; MVCC, Redis caching,
-						Applied AI RAG pipelines &amp; evaluations, and distributed system design.
-					</p>
-					<nav class="cr-tech-tags" aria-label="Interview topic hubs">
-						<a class="cr-tag cr-tag--link" href="/javascript">JavaScript &amp; Event Loop</a>
-						<a class="cr-tag cr-tag--link" href="/react">React Hooks &amp; Reconciliation</a>
-						<a class="cr-tag cr-tag--link" href="/machine-coding">Machine Coding UI LLD</a>
-						<a class="cr-tag cr-tag--link" href="/dsa">DSA · MeetaPro FG300</a>
-						<a class="cr-tag cr-tag--link" href="/blind-75">Blind 75</a>
-						<a class="cr-tag cr-tag--link" href="/neetcode-150">NeetCode 150</a>
-						<a class="cr-tag cr-tag--link" href="/patterns">DSA Patterns</a>
-						<a class="cr-tag cr-tag--link" href="/data-structures">Data Structures</a>
-						<a class="cr-tag cr-tag--link" href="/python">Python &amp; FastAPI</a>
-						<a class="cr-tag cr-tag--link" href="/postgresql-redis">PostgreSQL &amp; Redis</a>
-						<a class="cr-tag cr-tag--link" href="/applied-ai">Applied AI, LLMs &amp; RAG</a>
-						<a class="cr-tag cr-tag--link" href="/system-design">System Design &amp; SLOs</a>
-					</nav>
-				</section>
+				{#if showTopicOverview}
+					<section class="cr-tech-overview" aria-labelledby="cr-tech-heading">
+						<h2 id="cr-tech-heading">Technologies &amp; Interview Topics Covered</h2>
+						<p>
+							Switch between short-term interview tracks and long-term 80/20 engineering depth to
+							practice JavaScript internals, React rendering and hooks, timed frontend machine
+							coding UI challenges, MeetAPro FG 300, Blind 75 &amp; NeetCode 150 DSA patterns,
+							Python &amp; FastAPI APIs, PostgreSQL query optimization &amp; MVCC, Redis caching,
+							Applied AI RAG pipelines &amp; evaluations, and distributed system design.
+						</p>
+						<nav class="cr-tech-tags" aria-label="Interview topic hubs">
+							<a class="cr-tag cr-tag--link" href="/javascript">JavaScript &amp; Event Loop</a>
+							<a class="cr-tag cr-tag--link" href="/react">React Hooks &amp; Reconciliation</a>
+							<a class="cr-tag cr-tag--link" href="/machine-coding">Machine Coding UI LLD</a>
+							<a class="cr-tag cr-tag--link" href="/dsa">DSA · MeetAPro FG 300</a>
+							<a class="cr-tag cr-tag--link" href="/blind-75">Blind 75</a>
+							<a class="cr-tag cr-tag--link" href="/neetcode-150">NeetCode 150</a>
+							<a class="cr-tag cr-tag--link" href="/patterns">DSA Patterns</a>
+							<a class="cr-tag cr-tag--link" href="/data-structures">Data Structures</a>
+							<a class="cr-tag cr-tag--link" href="/python">Python &amp; FastAPI</a>
+							<a class="cr-tag cr-tag--link" href="/postgresql-redis">PostgreSQL &amp; Redis</a>
+							<a class="cr-tag cr-tag--link" href="/applied-ai">Applied AI, LLMs &amp; RAG</a>
+							<a class="cr-tag cr-tag--link" href="/system-design">System Design &amp; SLOs</a>
+						</nav>
+					</section>
+				{/if}
 
 				<footer class="cr-bottom-info">
 					<span
@@ -958,8 +967,10 @@
 						<a href="/questions">All Questions</a>
 						<a href="/patterns">DSA Patterns</a>
 						<a href="/data-structures">Data Structures</a>
+						<a href="/about">About</a>
 						<a href="/privacy">Privacy Policy</a>
 						<a href="/terms">Terms of Service</a>
+						<a href="/llms.txt">llms.txt</a>
 						<a href="https://os.pawel.in/" target="_blank" rel="noopener noreferrer">OS Trackers</a>
 						<a
 							href="https://os.pawel.in/ai-product-engineer.html"

@@ -5,7 +5,7 @@ export const SITE_URL = 'https://prepin.pawel.in';
 export const SITE_NAME = 'Prepin';
 export const DEFAULT_OG_IMAGE = `${SITE_URL}/assets/og/og-interview-questions.png`;
 export const DATE_PUBLISHED = '2026-11-25';
-export const LAST_MODIFIED = '2026-12-04';
+export const LAST_MODIFIED = '2026-12-10';
 
 export interface CategoryRouteMeta {
 	slug: string;
@@ -322,6 +322,7 @@ export interface QuestionSeoEntry {
 	pKey: string;
 	item: FlattenedQuestion;
 	isDsa: boolean;
+	indexable: boolean;
 	primaryCategory: CategoryRouteMeta;
 	appearances: QuestionAppearance[];
 	lists: string[];
@@ -413,6 +414,7 @@ function buildQuestionEntries(): QuestionSeoEntry[] {
 			pKey: rec.item.pKey,
 			item: rec.item,
 			isDsa: Boolean(rec.item.slug),
+			indexable: Boolean(rec.item.answer?.trim()),
 			primaryCategory: primaryCat,
 			appearances: sortedAppearances,
 			lists: [...rec.lists],

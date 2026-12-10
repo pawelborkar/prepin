@@ -1,4 +1,29 @@
+# Default rule: allow search & agent APIs while protecting backend API & raw data endpoints
 User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /*.csv$
+
+# Search discovery & user-triggered answer retrieval crawlers
+User-agent: Googlebot
+User-agent: Bingbot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: meta-webindexer
+User-agent: facebookexternalhit
+Allow: /
+Disallow: /api/
+Disallow: /*.csv$
+
+# Model training & grounding crawlers (explicitly allowed for open educational citation & recall)
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: Google-Extended
+User-agent: meta-externalagent
 Allow: /
 Disallow: /api/
 Disallow: /*.csv$
