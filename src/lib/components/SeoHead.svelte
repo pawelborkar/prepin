@@ -26,12 +26,11 @@
 		ogImage = DEFAULT_OG_IMAGE,
 		ogImageAlt = 'Prepin — Technical Interview Prep',
 		noindex = false,
-		keywords = [],
 		jsonLd
 	}: Props = $props();
 
 	const canonical = $derived(buildCanonical(path));
-	const clampedDescription = $derived(clampDescription(description, 152));
+	const clampedDescription = $derived(clampDescription(description, 160));
 	const robotsContent = $derived(
 		noindex
 			? 'noindex,follow'
@@ -45,9 +44,6 @@
 <svelte:head>
 	<title>{title}</title>
 	<meta name="description" content={clampedDescription} />
-	{#if keywords.length > 0}
-		<meta name="keywords" content={keywords.join(', ')} />
-	{/if}
 	<meta name="author" content="Pawel" />
 	<meta name="robots" content={robotsContent} />
 	<meta name="theme-color" content="#0d1117" />
