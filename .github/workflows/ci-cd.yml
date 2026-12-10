@@ -1,0 +1,338 @@
+name: CI/CD — Cloudflare Pages
+
+on:
+  pull_request:
+    branches: [main, staging]
+  push:
+    branches: [main, staging]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Deployment target (staging only, or staging -> production)
+        required: true
+        default: staging
+        type: choice
+        options:
+          - staging
+          - production
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cf-pages-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  CF_PAGES_PROJECT: prepin
+  D1_DATABASE_NAME: prepin-sync
+
+jobs:
+  ci:
+    name: Typecheck, Test & Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Run SvelteKit sync & typecheck
+        run: bun run check
+
+      - name: Run unit tests
+        run: bun run test
+
+      - name: Build static bundle
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://prepin.pawel.in' }}
+          VITE_POSTHOG_KEY: ${{ vars.VITE_POSTHOG_KEY }}
+          VITE_POSTHOG_HOST: ${{ vars.VITE_POSTHOG_HOST }}
+        run: bun run build
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cf-pages-build-${{ github.sha }}
+          path: build
+          retention-days: 7
+          if-no-files-found: error
+
+  deploy-preview:
+    name: Deploy PR Preview
+    if: github.event_name == 'pull_request'
+    needs: [ci]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    environment:
+      name: preview
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - name: Check Cloudflare credentials
+        id: creds
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CF_API_TOKEN" ] || [ -z "$CF_ACCOUNT_ID" ]; then
+            echo "has_creds=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Skipping PR preview deploy (Cloudflare secrets unavailable, e.g. fork PR)."
+          else
+            echo "has_creds=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.creds.outputs.has_creds == 'true'
+
+      - uses: oven-sh/setup-bun@v2
+        if: steps.creds.outputs.has_creds == 'true'
+
+      - name: Install dependencies
+        if: steps.creds.outputs.has_creds == 'true'
+        run: bun install --frozen-lockfile
+
+      - name: Download build artifact
+        if: steps.creds.outputs.has_creds == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: cf-pages-build-${{ github.sha }}
+          path: build
+
+      - name: Deploy PR preview to Cloudflare Pages
+        id: deploy
+        if: steps.creds.outputs.has_creds == 'true'
+        uses: ./.github/actions/deploy-cf-pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        with:
+          project-name: ${{ env.CF_PAGES_PROJECT }}
+          branch: pr-${{ github.event.pull_request.number }}
+          directory: build
+          commit-hash: ${{ github.event.pull_request.head.sha }}
+          commit-message: ${{ github.event.pull_request.title }}
+
+      - name: Smoke test PR preview
+        if: steps.creds.outputs.has_creds == 'true'
+        run: node .github/scripts/smoke-test.mjs "${{ steps.deploy.outputs.url }}"
+
+      - name: Comment preview URL on PR
+        if: steps.creds.outputs.has_creds == 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const marker = '<!-- prepin-cf-pages-preview -->';
+            const branchAlias = `https://pr-${context.payload.pull_request.number}.${process.env.CF_PAGES_PROJECT}.pages.dev`;
+            const deployUrl = '${{ steps.deploy.outputs.url }}';
+            const body = [
+              marker,
+              '### Cloudflare Pages Preview Ready',
+              '',
+              `- **Branch Preview URL:** ${branchAlias}`,
+              `- **Immutable Deployment:** ${deployUrl}`,
+              `- **Commit:** \`${context.payload.pull_request.head.sha.slice(0, 7)}\``,
+              '- **Checks:** `check`, `test`, `build`, and live smoke tests passed.'
+            ].join('\n');
+
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.payload.pull_request.number
+            });
+            const existing = comments.find((c) => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.payload.pull_request.number,
+                body
+              });
+            }
+
+  deploy-staging:
+    name: Deploy & Verify Staging (Pre-Prod)
+    if: |
+      (github.event_name == 'push' && (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main')) ||
+      github.event_name == 'workflow_dispatch'
+    needs: [ci]
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: ${{ steps.deploy.outputs.url }}
+    outputs:
+      staging_url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Verify Cloudflare credentials
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CF_API_TOKEN" ] || [ -z "$CF_ACCOUNT_ID" ]; then
+            echo "::error::Missing CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID repository secret."
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Download verified build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: cf-pages-build-${{ github.sha }}
+          path: build
+
+      - name: Apply optional staging D1 migrations
+        if: vars.STAGING_D1_DATABASE_NAME != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          STAGING_DB: ${{ vars.STAGING_D1_DATABASE_NAME }}
+        run: bunx wrangler d1 migrations apply "$STAGING_DB" --remote -y
+
+      - name: Deploy build to Cloudflare Pages staging slot
+        id: deploy
+        uses: ./.github/actions/deploy-cf-pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        with:
+          project-name: ${{ vars.STAGING_PAGES_PROJECT || env.CF_PAGES_PROJECT }}
+          branch: staging
+          directory: build
+          commit-hash: ${{ github.sha }}
+          commit-message: ${{ github.event.head_commit.message || 'manual staging deploy' }}
+
+      - name: Run live smoke tests on staging
+        run: node .github/scripts/smoke-test.mjs "${{ steps.deploy.outputs.url }}"
+
+  deploy-production:
+    name: Promote to Production (Blue/Green Switch)
+    if: |
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && inputs.target == 'production')
+    needs: [ci, deploy-staging]
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ vars.PRODUCTION_URL || 'https://prepin.pawel.in' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Verify Cloudflare credentials
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CF_API_TOKEN" ] || [ -z "$CF_ACCOUNT_ID" ]; then
+            echo "::error::Missing CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID repository secret."
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Download verified build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: cf-pages-build-${{ github.sha }}
+          path: build
+
+      - name: Check pending remote D1 migrations
+        id: d1_check
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          LIST_OUT="$(bunx wrangler d1 migrations list "$D1_DATABASE_NAME" --remote 2>&1)"
+          echo "$LIST_OUT"
+          if echo "$LIST_OUT" | grep -qi "Migrations to be applied"; then
+            echo "pending=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "pending=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Backup D1 before applying migrations
+        if: steps.d1_check.outputs.pending == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          mkdir -p backups
+          STAMP="$(date -u +%Y%m%d-%H%M%SZ)"
+          SQL_FILE="backups/pre-deploy-${STAMP}.sql"
+          bunx wrangler d1 export "$D1_DATABASE_NAME" --remote -y --output="$SQL_FILE"
+          gzip -9 "$SQL_FILE"
+
+      - name: Upload pre-migration D1 backup artifact
+        if: steps.d1_check.outputs.pending == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: d1-pre-migrate-${{ github.run_number }}
+          path: backups/pre-deploy-*.sql.gz
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Apply pending D1 migrations
+        if: steps.d1_check.outputs.pending == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: bunx wrangler d1 migrations apply "$D1_DATABASE_NAME" --remote -y
+
+      - name: Promote verified build to Cloudflare Pages production
+        id: deploy
+        uses: ./.github/actions/deploy-cf-pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        with:
+          project-name: ${{ env.CF_PAGES_PROJECT }}
+          branch: main
+          directory: build
+          commit-hash: ${{ github.sha }}
+          commit-message: ${{ github.event.head_commit.message || 'manual production deploy' }}
+
+      - name: Smoke test immutable production deployment
+        run: node .github/scripts/smoke-test.mjs "${{ steps.deploy.outputs.url }}"
+
+      - name: Smoke test production domain
+        env:
+          PROD_URL: ${{ vars.PRODUCTION_URL || 'https://prepin.pawel.in' }}
+        run: node .github/scripts/smoke-test.mjs "$PROD_URL"
+
+      - name: Write deployment summary
+        env:
+          STAGING_URL: ${{ needs.deploy-staging.outputs.staging_url }}
+          PROD_DEPLOY_URL: ${{ steps.deploy.outputs.url }}
+          PROD_URL: ${{ vars.PRODUCTION_URL || 'https://prepin.pawel.in' }}
+          D1_MIGRATED: ${{ steps.d1_check.outputs.pending }}
+        run: |
+          {
+            echo "## Cloudflare Pages Production Deployment"
+            echo ""
+            echo "| Stage | Target | Status |"
+            echo "| --- | --- | --- |"
+            echo "| Staging (Pre-Prod) | ${STAGING_URL} | Verified |"
+            echo "| Production (Immutable) | ${PROD_DEPLOY_URL} | Live |"
+            echo "| Production (Custom Domain) | ${PROD_URL} | Verified |"
+            echo ""
+            echo "- **Commit:** \`${GITHUB_SHA}\`"
+            echo "- **D1 Migrations Applied:** \`${D1_MIGRATED}\`"
+            echo "- **Rollback:** Cloudflare Pages keeps prior deployments immutable; roll back via Cloudflare Dashboard -> Workers & Pages -> \`${CF_PAGES_PROJECT}\` -> Deployments."
+          } >> "$GITHUB_STEP_SUMMARY"
