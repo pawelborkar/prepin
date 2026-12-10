@@ -9,8 +9,8 @@
 	const indexablePatterns = PATTERN_ENTRIES.filter((p) => p.indexable);
 	const nichePatterns = PATTERN_ENTRIES.filter((p) => !p.indexable);
 
-	const title = 'DSA Patterns & Algorithms — Interview Problem Hubs | Prepin';
-	const description = `Explore ${indexablePatterns.length} core DSA interview patterns (Dynamic Programming, DFS, BFS, Two Pointers, Binary Search, Sliding Window, Backtracking, Union Find) with problem counts and difficulty breakdowns.`;
+	const title = 'DSA Patterns & Algorithms — Problem Hubs | Prepin';
+	const description = `Explore ${indexablePatterns.length} DSA interview patterns (Dynamic Programming, DFS, BFS, Two Pointers, Binary Search, Sliding Window) with difficulty breakdowns.`;
 
 	const jsonLd = buildTaxonomyIndexJsonLd({
 		path: '/patterns',
