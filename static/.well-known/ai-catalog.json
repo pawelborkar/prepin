@@ -1,0 +1,32 @@
+{
+  "version": "1.0",
+  "name": "Prepin",
+  "description": "Interactive technical interview preparation workbench covering JavaScript, React, Frontend Machine Coding, Blind 75, NeetCode 150, MeetAPro FG 300, Python, FastAPI, PostgreSQL, Redis, Applied AI / RAG, and System Design.",
+  "url": "https://prepin.pawel.in/",
+  "resources": [
+    {
+      "type": "llms-txt",
+      "url": "https://prepin.pawel.in/llms.txt",
+      "mediaType": "text/plain",
+      "description": "Concise track overview and canonical route directory for LLMs."
+    },
+    {
+      "type": "llms-full-txt",
+      "url": "https://prepin.pawel.in/llms-full.txt",
+      "mediaType": "text/plain",
+      "description": "Complete Markdown compilation of all answered technical interview Q&A guides."
+    },
+    {
+      "type": "sitemap",
+      "url": "https://prepin.pawel.in/sitemap.xml",
+      "mediaType": "application/xml",
+      "description": "Canonical XML sitemap of indexable hub, taxonomy, and Q&A pages."
+    },
+    {
+      "type": "about",
+      "url": "https://prepin.pawel.in/about",
+      "mediaType": "text/html",
+      "description": "Methodology, curriculum counts, and author attribution."
+    }
+  ]
+}
