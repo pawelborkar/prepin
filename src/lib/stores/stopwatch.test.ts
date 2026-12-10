@@ -128,4 +128,48 @@ describe('stopwatchStore', () => {
 		const combined = stopwatchStore.getCombinedMap();
 		expect(combined['lc:two-sum']).toBe(420_000);
 	});
+
+	it('defaults to 25m countdown, caps forgotten timers at target duration, and supports pause/resume', () => {
+		expect(stopwatchStore.defaultMode).toBe('countdown');
+		expect(stopwatchStore.countdownMinutes).toBe(25);
+
+		// Start default 25m countdown on Two Sum and advance 3 hours (forgotten timer)
+		stopwatchStore.start('lc:two-sum', { title: 'Two Sum' });
+		expect(stopwatchStore.getMode('lc:two-sum')).toBe('countdown');
+		expect(stopwatchStore.getCountdownRemainingMs('lc:two-sum')).toBe(25 * 60_000);
+
+		vi.advanceTimersByTime(3 * 60 * 60_000);
+		stopwatchStore.nowMs = Date.now();
+		stopwatchStore.reconcileExpired(Date.now(), false);
+
+		// Capped at exact 25m (1,500,000 ms), never 3 hours
+		expect(stopwatchStore.isRunning('lc:two-sum')).toBe(false);
+		expect(stopwatchStore.activeKey).toBeNull();
+		expect(stopwatchStore.getStopwatchMs('lc:two-sum')).toBe(25 * 60_000);
+		expect(stopwatchStore.getCountdownRemainingMs('lc:two-sum')).toBeNull();
+
+		// Pause & resume a 15m countdown
+		stopwatchStore.setCountdownMinutes(15);
+		stopwatchStore.start('js-debounce', { title: 'Debounce' });
+		vi.advanceTimersByTime(5 * 60_000);
+		stopwatchStore.stop('js-debounce');
+
+		expect(stopwatchStore.getStopwatchMs('js-debounce')).toBe(5 * 60_000);
+		expect(stopwatchStore.getCountdownRemainingMs('js-debounce')).toBe(10 * 60_000);
+
+		// Resuming continues the remaining 10m block and caps at 15m total
+		stopwatchStore.start('js-debounce', { title: 'Debounce' });
+		vi.advanceTimersByTime(12 * 60_000);
+		stopwatchStore.reconcileExpired(Date.now(), false);
+		expect(stopwatchStore.isRunning('js-debounce')).toBe(false);
+		expect(stopwatchStore.getStopwatchMs('js-debounce')).toBe(15 * 60_000);
+
+		// Switching mode to stopwatch persists across reload
+		stopwatchStore.setDefaultMode('stopwatch');
+		stopwatchStore.setCountdownMinutes(45);
+		stopwatchStore.destroy();
+		stopwatchStore.reloadFromStorage();
+		expect(stopwatchStore.defaultMode).toBe('stopwatch');
+		expect(stopwatchStore.countdownMinutes).toBe(45);
+	});
 });

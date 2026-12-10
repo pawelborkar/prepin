@@ -4,12 +4,18 @@ import {
 	type SrsCardRecord,
 	type SrsRevlogRecord
 } from '$lib/db/dexie';
-import { KEY_ITEM_TIMERS, mergeItemTimerMaps } from '$lib/focus/protocol';
+import {
+	KEY_ITEM_TIMERS,
+	KEY_TIMER_PREFS,
+	mergeItemTimerMaps,
+	sanitizeItemTimerPrefs
+} from '$lib/focus/protocol';
 
 export const LOCAL_STORAGE_KEYS = [
 	'cr-roadmap-checks-v1',
 	'cr-roadmap-activity-v1',
 	KEY_ITEM_TIMERS,
+	KEY_TIMER_PREFS,
 	'cr-roadmap-theme-v1',
 	'cr-roadmap-sidebar-v1',
 	'cr-roadmap-concept-queue-v1',
@@ -250,6 +256,11 @@ export async function mergeWorkspaceSnapshot(
 export function mergeLocalStorageKey(key: string, localVal: unknown, remoteVal: unknown): unknown {
 	if (key === KEY_ITEM_TIMERS) {
 		return mergeItemTimerMaps(localVal, remoteVal);
+	}
+	if (key === KEY_TIMER_PREFS) {
+		const l = sanitizeItemTimerPrefs(localVal);
+		const r = sanitizeItemTimerPrefs(remoteVal);
+		return r.updatedAt >= l.updatedAt ? r : l;
 	}
 	if (!isPlainObject(localVal)) return remoteVal;
 	if (!isPlainObject(remoteVal)) return localVal;

@@ -2,15 +2,29 @@ import { trackEvent } from '$lib/analytics/posthog';
 import { allQuestions } from '$lib/data/interviewQuestions';
 import type { Track } from '$lib/data/types';
 import {
+	clampCountdownMinutes,
+	DEFAULT_COUNTDOWN_MINUTES,
+	formatFocusDuration,
 	KEY_ITEM_TIMERS,
+	KEY_TIMER_PREFS,
 	sanitizeItemTimerMap,
+	sanitizeItemTimerPrefs,
 	type ItemTimerEntry,
-	type ItemTimerMap
+	type ItemTimerMap,
+	type ItemTimerMode
 } from '$lib/focus/protocol';
 import { focusStore } from '$lib/stores/focus.svelte';
-import { storage } from '$lib/stores/roadmap.svelte';
+import { roadmapStore, storage } from '$lib/stores/roadmap.svelte';
 
-export { KEY_ITEM_TIMERS, sanitizeItemTimerMap, type ItemTimerEntry, type ItemTimerMap };
+export {
+	KEY_ITEM_TIMERS,
+	KEY_TIMER_PREFS,
+	sanitizeItemTimerMap,
+	sanitizeItemTimerPrefs,
+	type ItemTimerEntry,
+	type ItemTimerMap,
+	type ItemTimerMode
+};
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const isDsaCategory = (cat: string) =>
@@ -47,9 +61,51 @@ const categoryKeysIndex = (() => {
 	return map;
 })();
 
+const titleByKey = new Map<string, string>(allQuestions.map((q) => [q.pKey, q.title]));
+
+function playTimerDoneChime(): void {
+	if (typeof window === 'undefined') return;
+	try {
+		const AudioCtor =
+			window.AudioContext ||
+			(window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+		if (!AudioCtor) return;
+		const ctx = new AudioCtor();
+		const notes = [880, 1174.66];
+		notes.forEach((freq, idx) => {
+			const delay = idx * 0.14;
+			const osc = ctx.createOscillator();
+			const gain = ctx.createGain();
+			osc.type = 'sine';
+			osc.frequency.setValueAtTime(freq, ctx.currentTime + delay);
+			gain.gain.setValueAtTime(0.18, ctx.currentTime + delay);
+			gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + 0.28);
+			osc.connect(gain);
+			gain.connect(ctx.destination);
+			osc.start(ctx.currentTime + delay);
+			osc.stop(ctx.currentTime + delay + 0.3);
+		});
+		window.setTimeout(() => {
+			void ctx.close().catch(() => {});
+		}, 700);
+	} catch {
+		// Ignore Web Audio restrictions in headless or muted environments
+	}
+}
+
+export interface StartTimerMeta {
+	category?: string;
+	moduleId?: string;
+	title?: string;
+	mode?: ItemTimerMode;
+	minutes?: number;
+}
+
 class StopwatchStore {
 	timers = $state<ItemTimerMap>({});
 	nowMs = $state(Date.now());
+	defaultMode = $state<ItemTimerMode>('countdown');
+	countdownMinutes = $state<number>(DEFAULT_COUNTDOWN_MINUTES);
 
 	private initialized = false;
 	private worker: Worker | null = null;
@@ -57,6 +113,7 @@ class StopwatchStore {
 	private fallbackInterval: ReturnType<typeof setInterval> | null = null;
 	private storageHandler: ((e: StorageEvent) => void) | null = null;
 	private syncRestoredHandler: (() => void) | null = null;
+	private activeTitles = new Map<string, string>();
 
 	readonly activeKey = $derived.by<string | null>(() => {
 		for (const [key, entry] of Object.entries(this.timers)) {
@@ -82,7 +139,7 @@ class StopwatchStore {
 		this.initialized = true;
 
 		this.storageHandler = (e: StorageEvent) => {
-			if (e.key === KEY_ITEM_TIMERS) {
+			if (e.key === KEY_ITEM_TIMERS || e.key === KEY_TIMER_PREFS) {
 				this.reloadFromStorage();
 			}
 		};
@@ -109,14 +166,117 @@ class StopwatchStore {
 	}
 
 	reloadFromStorage(): void {
+		const rawPrefs = storage.get<unknown>(KEY_TIMER_PREFS, null);
+		const prefs = sanitizeItemTimerPrefs(rawPrefs);
+		this.defaultMode = prefs.mode;
+		this.countdownMinutes = prefs.countdownMinutes;
+
 		const raw = storage.get<unknown>(KEY_ITEM_TIMERS, {});
 		this.timers = sanitizeItemTimerMap(raw);
 		this.nowMs = Date.now();
+		this.reconcileExpired(this.nowMs, false);
 		this.syncTicker();
 	}
 
 	private persist(): void {
 		storage.set(KEY_ITEM_TIMERS, this.timers);
+	}
+
+	private persistPrefs(): void {
+		storage.set(KEY_TIMER_PREFS, {
+			mode: this.defaultMode,
+			countdownMinutes: this.countdownMinutes,
+			updatedAt: Date.now()
+		});
+	}
+
+	setDefaultMode(mode: ItemTimerMode): void {
+		if (this.defaultMode === mode) return;
+		this.defaultMode = mode;
+		this.persistPrefs();
+		trackEvent('item_timer_mode_changed', { mode });
+	}
+
+	setCountdownMinutes(minutes: number): void {
+		const clamped = clampCountdownMinutes(minutes);
+		if (this.countdownMinutes === clamped) return;
+		this.countdownMinutes = clamped;
+		this.persistPrefs();
+		trackEvent('item_timer_duration_changed', { countdown_minutes: clamped });
+	}
+
+	private settleRunningEntry(entry: ItemTimerEntry, now: number): ItemTimerEntry {
+		if (entry.startedAt === null) return entry;
+		const mode: ItemTimerMode = entry.mode ?? 'stopwatch';
+		const rawElapsed = Math.max(0, now - entry.startedAt);
+		if (mode === 'countdown') {
+			const target = entry.runTargetMs ?? this.countdownMinutes * 60_000;
+			const credited = Math.min(target, rawElapsed);
+			const remaining = Math.max(0, target - credited);
+			if (remaining === 0) {
+				return {
+					totalMs: entry.totalMs + credited,
+					startedAt: null,
+					updatedAt: entry.startedAt + target
+				};
+			}
+			return {
+				totalMs: entry.totalMs + credited,
+				startedAt: null,
+				updatedAt: now,
+				mode: 'countdown',
+				runTargetMs: target,
+				remainingMs: remaining
+			};
+		}
+		return {
+			totalMs: entry.totalMs + rawElapsed,
+			startedAt: null,
+			updatedAt: now
+		};
+	}
+
+	/**
+	 * Finalizes any running countdown whose target duration has elapsed so forgotten
+	 * timers never accumulate time beyond their scheduled countdown block.
+	 */
+	reconcileExpired(now = Date.now(), notify = true): void {
+		let changed = false;
+		const completedKeys: Array<{ key: string; targetMs: number }> = [];
+		const next: ItemTimerMap = { ...this.timers };
+
+		for (const [key, entry] of Object.entries(next)) {
+			if (entry.startedAt === null || entry.mode !== 'countdown') continue;
+			const target = entry.runTargetMs ?? this.countdownMinutes * 60_000;
+			if (now - entry.startedAt >= target) {
+				next[key] = this.settleRunningEntry(entry, now);
+				changed = true;
+				completedKeys.push({ key, targetMs: target });
+			}
+		}
+
+		if (!changed) return;
+		this.timers = next;
+		this.persist();
+		this.syncTicker();
+
+		for (const { key, targetMs } of completedKeys) {
+			const label = this.activeTitles.get(key) ?? titleByKey.get(key) ?? 'Item';
+			trackEvent('item_timer_completed', {
+				question_key: key,
+				target_ms: targetMs
+			});
+			if (notify) {
+				playTimerDoneChime();
+				roadmapStore.showToast(`⏱ ${formatFocusDuration(targetMs)} timer complete · ${label}`);
+			}
+		}
+	}
+
+	private onTick(): void {
+		const now = Date.now();
+		this.nowMs = now;
+		this.reconcileExpired(now, true);
 	}
 
 	private syncTicker(): void {
@@ -131,8 +291,6 @@ class StopwatchStore {
 		if (this.worker || this.fallbackInterval) return;
 		if (typeof window === 'undefined') return;
 
-		// Use a Blob Web Worker (matching os.pawel.in/workout.html) so ticks stay
-		// responsive when tabs are throttled, falling back cleanly to setInterval.
 		if (
 			typeof Worker === 'function' &&
 			typeof Blob === 'function' &&
@@ -155,7 +313,7 @@ class StopwatchStore {
 				this.workerUrl = URL.createObjectURL(blob);
 				const worker = new Worker(this.workerUrl);
 				worker.onmessage = () => {
-					this.nowMs = Date.now();
+					this.onTick();
 				};
 				worker.postMessage('start');
 				this.worker = worker;
@@ -166,7 +324,7 @@ class StopwatchStore {
 		}
 
 		this.fallbackInterval = setInterval(() => {
-			this.nowMs = Date.now();
+			this.onTick();
 		}, 500);
 	}
 
@@ -202,11 +360,38 @@ class StopwatchStore {
 		return this.timers[pKey]?.startedAt != null;
 	}
 
+	getMode(pKey: string): ItemTimerMode {
+		const entry = this.timers[pKey];
+		if (entry?.startedAt != null && entry.mode) return entry.mode;
+		if (entry?.mode === 'countdown' && entry.remainingMs && entry.remainingMs > 0) {
+			return 'countdown';
+		}
+		return this.defaultMode;
+	}
+
+	getCountdownRemainingMs(pKey: string): number | null {
+		const entry = this.timers[pKey];
+		if (!entry || entry.mode !== 'countdown') return null;
+		if (entry.startedAt !== null) {
+			const target = entry.runTargetMs ?? this.countdownMinutes * 60_000;
+			return Math.max(0, target - Math.max(0, this.nowMs - entry.startedAt));
+		}
+		if (entry.remainingMs != null && entry.remainingMs > 0) {
+			return entry.remainingMs;
+		}
+		return null;
+	}
+
 	getStopwatchMs(pKey: string): number {
 		const entry = this.timers[pKey];
 		if (!entry) return 0;
-		const live = entry.startedAt !== null ? Math.max(0, this.nowMs - entry.startedAt) : 0;
-		return entry.totalMs + live;
+		if (entry.startedAt === null) return entry.totalMs;
+		const rawElapsed = Math.max(0, this.nowMs - entry.startedAt);
+		if (entry.mode === 'countdown') {
+			const target = entry.runTargetMs ?? this.countdownMinutes * 60_000;
+			return entry.totalMs + Math.min(target, rawElapsed);
+		}
+		return entry.totalMs + rawElapsed;
 	}
 
 	getTotalMs(pKey: string): number {
@@ -278,33 +463,53 @@ class StopwatchStore {
 		return out;
 	}
 
-	start(pKey: string, meta?: { category?: string; moduleId?: string }): void {
+	start(pKey: string, meta?: StartTimerMeta): void {
 		if (!pKey || FORBIDDEN_KEYS.has(pKey)) return;
 		const now = Date.now();
 		this.nowMs = now;
+		this.reconcileExpired(now, false);
 
 		const current = this.timers[pKey];
 		if (current?.startedAt != null) return;
 
+		if (meta?.title) {
+			this.activeTitles.set(pKey, meta.title);
+		}
+
 		const next: ItemTimerMap = { ...this.timers };
-		// Single-active rule: settle any other running stopwatch before starting this one.
+		// Single-active rule: settle any other running timer before starting this one.
 		for (const [k, entry] of Object.entries(next)) {
 			if (k !== pKey && entry.startedAt !== null) {
-				const delta = Math.max(0, now - entry.startedAt);
-				next[k] = {
-					totalMs: entry.totalMs + delta,
-					startedAt: null,
-					updatedAt: now
-				};
+				next[k] = this.settleRunningEntry(entry, now);
 			}
 		}
 
+		const mode: ItemTimerMode = meta?.mode ?? this.defaultMode;
 		const prevTotal = current?.totalMs ?? 0;
-		next[pKey] = {
-			totalMs: prevTotal,
-			startedAt: now,
-			updatedAt: now
-		};
+
+		if (mode === 'countdown') {
+			const resumeRemaining =
+				current?.mode === 'countdown' && current.remainingMs && current.remainingMs > 0
+					? current.remainingMs
+					: null;
+			const targetMs =
+				resumeRemaining ??
+				clampCountdownMinutes(meta?.minutes ?? this.countdownMinutes) * 60_000;
+			next[pKey] = {
+				totalMs: prevTotal,
+				startedAt: now,
+				updatedAt: now,
+				mode: 'countdown',
+				runTargetMs: targetMs
+			};
+		} else {
+			next[pKey] = {
+				totalMs: prevTotal,
+				startedAt: now,
+				updatedAt: now,
+				mode: 'stopwatch'
+			};
+		}
 
 		this.timers = next;
 		this.persist();
@@ -313,6 +518,7 @@ class StopwatchStore {
 			question_key: pKey,
 			category: meta?.category ?? null,
 			module_id: meta?.moduleId ?? null,
+			mode,
 			prior_ms: prevTotal
 		});
 	}
@@ -323,21 +529,17 @@ class StopwatchStore {
 
 		const now = Date.now();
 		this.nowMs = now;
-		const delta = Math.max(0, now - current.startedAt);
-		const totalMs = current.totalMs + delta;
+		const settled = this.settleRunningEntry(current, now);
+		const delta = Math.max(0, settled.totalMs - current.totalMs);
 
-		if (totalMs === 0) {
+		if (settled.totalMs === 0 && !settled.remainingMs) {
 			const next = { ...this.timers };
 			delete next[pKey];
 			this.timers = next;
 		} else {
 			this.timers = {
 				...this.timers,
-				[pKey]: {
-					totalMs,
-					startedAt: null,
-					updatedAt: now
-				}
+				[pKey]: settled
 			};
 		}
 
@@ -347,12 +549,13 @@ class StopwatchStore {
 			question_key: pKey,
 			category: meta?.category ?? null,
 			module_id: meta?.moduleId ?? null,
+			mode: current.mode ?? 'stopwatch',
 			session_ms: delta,
-			total_ms: totalMs
+			total_ms: settled.totalMs
 		});
 	}
 
-	toggle(pKey: string, meta?: { category?: string; moduleId?: string }): void {
+	toggle(pKey: string, meta?: StartTimerMeta): void {
 		if (this.isRunning(pKey)) {
 			this.stop(pKey, meta);
 		} else {
@@ -378,10 +581,14 @@ class StopwatchStore {
 	clearAllForTest(): void {
 		this.stopTicker();
 		this.timers = {};
+		this.defaultMode = 'countdown';
+		this.countdownMinutes = DEFAULT_COUNTDOWN_MINUTES;
 		this.nowMs = Date.now();
+		this.activeTitles.clear();
 		if (typeof window !== 'undefined') {
 			try {
 				window.localStorage.removeItem(KEY_ITEM_TIMERS);
+				window.localStorage.removeItem(KEY_TIMER_PREFS);
 			} catch {
 				// Ignore storage errors
 			}

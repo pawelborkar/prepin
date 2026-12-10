@@ -504,5 +504,13 @@ describe('D1 Delta Sync & Tombstone Resolution', () => {
 			updatedAt: 2000
 		});
 		expect(Object.prototype.hasOwnProperty.call(mergedTimers, '__proto__')).toBe(false);
+
+		expect(
+			mergeLocalStorageKey(
+				'cr-roadmap-timer-prefs-v1',
+				{ mode: 'countdown', countdownMinutes: 25, updatedAt: 1000 },
+				{ mode: 'stopwatch', countdownMinutes: 45, updatedAt: 2000 }
+			)
+		).toEqual({ mode: 'stopwatch', countdownMinutes: 45, updatedAt: 2000 });
 	});
 });

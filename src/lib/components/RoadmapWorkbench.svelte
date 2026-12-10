@@ -6,8 +6,10 @@
 	import EnrollButton from '$lib/components/EnrollButton.svelte';
 	import ItemStopwatch from '$lib/components/ItemStopwatch.svelte';
 	import NoteEditor from '$lib/components/NoteEditor.svelte';
+	import QuestionCardMenu from '$lib/components/QuestionCardMenu.svelte';
 	import SectionInfoTip from '$lib/components/SectionInfoTip.svelte';
 	import SeoHead from '$lib/components/SeoHead.svelte';
+	import TimerModeControls from '$lib/components/TimerModeControls.svelte';
 	import { computeHeatmapTooltipCoords } from '$lib/utils/heatmapTooltip';
 	import {
 		allQuestions,
@@ -924,11 +926,17 @@
 				</div>
 				<div class="cr-stat-note" class:cr-stat-note--accent={statTimeRunning}>
 					{#if statTimeRunning}
-						Timer running now
+						{stopwatchStore.activeKey && stopwatchStore.getCountdownRemainingMs(stopwatchStore.activeKey) !== null
+							? 'Countdown running'
+							: 'Stopwatch running'}
 					{:else if statTimedCount > 0}
-						{statTimedCount} item{statTimedCount === 1 ? '' : 's'} timed
+						{statTimedCount} item{statTimedCount === 1 ? '' : 's'} timed · {stopwatchStore.defaultMode === 'countdown'
+							? `${stopwatchStore.countdownMinutes}m default`
+							: 'Stopwatch'}
 					{:else}
-						Start ▶ on any item
+						Default: {stopwatchStore.defaultMode === 'countdown'
+							? `${stopwatchStore.countdownMinutes}m countdown`
+							: 'Stopwatch'}
 					{/if}
 				</div>
 			</div>
@@ -1344,6 +1352,10 @@
 				</span>
 			</search>
 
+			<div class="cr-timer-toolbar">
+				<TimerModeControls />
+			</div>
+
 			<div class="cr-module-stack" aria-label="Coding modules">
 				{#if visibleRows.length === 0}
 					<div class="cr-empty cr-glass">
@@ -1511,6 +1523,39 @@
 																</span>
 															{/if}
 														</span>
+													</div>
+													<QuestionCardMenu
+														menuId={`cr-more-${item.id}`}
+														title={item.title}
+														href={qHref}
+														extHref={item.ref}
+														extLabel={`Solve ${item.title} on LeetCode`}
+														{hasNote}
+														{noteSnippet}
+														onOpenNote={() =>
+															openNotesDrawer({
+																noteKey: itemNoteKey,
+																scope: 'item',
+																page: 'interview-questions',
+																title: item.title,
+																href: qHref,
+																subtitle: mod.name
+															})}
+														showDetailsToggle={true}
+														detailsOpen={isOpen}
+														onToggleDetails={() => toggleQuestion(item.id)}
+														metaSummary={[...(item.tech || []), ...(item.ds || [])].join(' · ')}
+														listBadges={(item.lists || [])
+															.filter((n) => n !== activeListName)
+															.map((n) => listDisplayLabel[n] || n)}
+														enrolledSeed={questionToCardSeed(item)}
+														onOpenReview={(k) => openReviewDialog('review', k)}
+														onReviewToggled={(added) =>
+															roadmapStore.showToast(
+																added ? 'Added to Daily Review' : 'Removed from Daily Review'
+															)}
+													/>
+													<div class="cr-q-foot">
 														<span class="cr-q-meta">
 															{#each (item.lists || []).filter((n) => n !== activeListName) as name}
 																<span class="cr-tag cr-tag--list" title={`Also in ${name}`}>
@@ -1530,55 +1575,55 @@
 																</span>
 															{/if}
 														</span>
-													</div>
-													<div class="cr-row-actions">
-														<ItemStopwatch
-															pKey={item.pKey}
-															title={item.title}
-															category={item.category}
-															moduleId={mod.id}
-														/>
-														<button
-															type="button"
-															class="cr-note-btn cr-note-btn--icon"
-															class:cr-note-btn--filled={hasNote}
-															aria-pressed={activeNoteKey === itemNoteKey}
-															title={noteSnippet
-																? `Note: ${noteSnippet}`
-																: `Add personal note for ${item.title}`}
-															aria-label={hasNote
-																? `Edit personal note for ${item.title}`
-																: `Add personal note for ${item.title}`}
-															onclick={() =>
-																openNotesDrawer({
-																	noteKey: itemNoteKey,
-																	scope: 'item',
-																	page: 'interview-questions',
-																	title: item.title,
-																	href: qHref,
-																	subtitle: mod.name
-																})}
-														>
-															<svg class="cr-ico cr-ico--xs" aria-hidden="true"
-																><use href="#cr-i-note" /></svg
+														<div class="cr-row-actions">
+															<ItemStopwatch
+																pKey={item.pKey}
+																title={item.title}
+																category={item.category}
+																moduleId={mod.id}
+															/>
+															<button
+																type="button"
+																class="cr-note-btn cr-note-btn--icon cr-action--secondary"
+																class:cr-note-btn--filled={hasNote}
+																aria-pressed={activeNoteKey === itemNoteKey}
+																title={noteSnippet
+																	? `Note: ${noteSnippet}`
+																	: `Add personal note for ${item.title}`}
+																aria-label={hasNote
+																	? `Edit personal note for ${item.title}`
+																	: `Add personal note for ${item.title}`}
+																onclick={() =>
+																	openNotesDrawer({
+																		noteKey: itemNoteKey,
+																		scope: 'item',
+																		page: 'interview-questions',
+																		title: item.title,
+																		href: qHref,
+																		subtitle: mod.name
+																	})}
 															>
-														</button>
-														<EnrollButton
-															seed={questionToCardSeed(item)}
-															onOpenReview={(k) => openReviewDialog('review', k)}
-															onToggled={(added) =>
-																roadmapStore.showToast(
-																	added ? 'Added to Daily Review' : 'Removed from Daily Review'
-																)}
-														/>
-														<button
-															type="button"
-															class="cr-note-btn"
-															aria-expanded={isOpen}
-															onclick={() => toggleQuestion(item.id)}
-														>
-															Details
-														</button>
+																<svg class="cr-ico cr-ico--xs" aria-hidden="true"
+																	><use href="#cr-i-note" /></svg
+																>
+															</button>
+															<EnrollButton
+																seed={questionToCardSeed(item)}
+																onOpenReview={(k) => openReviewDialog('review', k)}
+																onToggled={(added) =>
+																	roadmapStore.showToast(
+																		added ? 'Added to Daily Review' : 'Removed from Daily Review'
+																	)}
+															/>
+															<button
+																type="button"
+																class="cr-note-btn cr-action--secondary"
+																aria-expanded={isOpen}
+																onclick={() => toggleQuestion(item.id)}
+															>
+																Details
+															</button>
+														</div>
 													</div>
 												{:else}
 													<button
@@ -1591,6 +1636,38 @@
 														<span class="cr-q-title" class:cr-completed={completed}
 															>{item.title}</span
 														>
+														<span class="cr-q-chevron">
+															<svg class="cr-ico cr-ico--sm" aria-hidden="true"
+																><use href="#cr-i-chevron" /></svg
+															>
+														</span>
+													</button>
+													<QuestionCardMenu
+														menuId={`cr-more-${item.id}`}
+														title={item.title}
+														href={qHref}
+														{hasNote}
+														{noteSnippet}
+														onOpenNote={() =>
+															openNotesDrawer({
+																noteKey: itemNoteKey,
+																scope: 'item',
+																page: 'interview-questions',
+																title: item.title,
+																href: qHref,
+																subtitle: mod.name
+															})}
+														showDetailsToggle={true}
+														detailsOpen={isOpen}
+														onToggleDetails={() => toggleQuestion(item.id)}
+														enrolledSeed={questionToCardSeed(item)}
+														onOpenReview={(k) => openReviewDialog('review', k)}
+														onReviewToggled={(added) =>
+															roadmapStore.showToast(
+																added ? 'Added to Daily Review' : 'Removed from Daily Review'
+															)}
+													/>
+													<div class="cr-q-foot">
 														<span class="cr-q-meta">
 															<span class="cr-tag" class:cr-tag--p0={item.priority === 'P0'}
 																>{item.priority}</span
@@ -1599,57 +1676,52 @@
 																>{item.difficulty}</span
 															>
 														</span>
-														<span class="cr-q-chevron">
-															<svg class="cr-ico cr-ico--sm" aria-hidden="true"
-																><use href="#cr-i-chevron" /></svg
+														<div class="cr-row-actions">
+															<a
+																class="cr-note-btn cr-detail-link cr-action--secondary"
+																href={qHref}
+																title={`Open full page for ${item.title}`}
 															>
-														</span>
-													</button>
-													<div class="cr-row-actions">
-														<a
-															class="cr-note-btn cr-detail-link"
-															href={qHref}
-															title={`Open full page for ${item.title}`}
-														>
-															Guide
-														</a>
-														<EnrollButton
-															seed={questionToCardSeed(item)}
-															onOpenReview={(k) => openReviewDialog('review', k)}
-															onToggled={(added) =>
-																roadmapStore.showToast(
-																	added ? 'Added to Daily Review' : 'Removed from Daily Review'
-																)}
-														/>
-														<ItemStopwatch
-															pKey={item.pKey}
-															title={item.title}
-															category={item.category}
-															moduleId={mod.id}
-														/>
-														<button
-															type="button"
-															class="cr-note-btn"
-															class:cr-note-btn--filled={hasNote}
-															aria-pressed={activeNoteKey === itemNoteKey}
-															title={noteSnippet
-																? `Note: ${noteSnippet}`
-																: `Add personal note for ${item.title}`}
-															onclick={() =>
-																openNotesDrawer({
-																	noteKey: itemNoteKey,
-																	scope: 'item',
-																	page: 'interview-questions',
-																	title: item.title,
-																	href: qHref,
-																	subtitle: mod.name
-																})}
-														>
-															<svg class="cr-ico cr-ico--xs" aria-hidden="true"
-																><use href="#cr-i-note" /></svg
+																Guide
+															</a>
+															<EnrollButton
+																seed={questionToCardSeed(item)}
+																onOpenReview={(k) => openReviewDialog('review', k)}
+																onToggled={(added) =>
+																	roadmapStore.showToast(
+																		added ? 'Added to Daily Review' : 'Removed from Daily Review'
+																	)}
+															/>
+															<ItemStopwatch
+																pKey={item.pKey}
+																title={item.title}
+																category={item.category}
+																moduleId={mod.id}
+															/>
+															<button
+																type="button"
+																class="cr-note-btn cr-action--secondary"
+																class:cr-note-btn--filled={hasNote}
+																aria-pressed={activeNoteKey === itemNoteKey}
+																title={noteSnippet
+																	? `Note: ${noteSnippet}`
+																	: `Add personal note for ${item.title}`}
+																onclick={() =>
+																	openNotesDrawer({
+																		noteKey: itemNoteKey,
+																		scope: 'item',
+																		page: 'interview-questions',
+																		title: item.title,
+																		href: qHref,
+																		subtitle: mod.name
+																	})}
 															>
-															<span>{hasNote ? 'Note •' : 'Note'}</span>
-														</button>
+																<svg class="cr-ico cr-ico--xs" aria-hidden="true"
+																	><use href="#cr-i-note" /></svg
+																>
+																<span>{hasNote ? 'Note •' : 'Note'}</span>
+															</button>
+														</div>
 													</div>
 												{/if}
 											</div>
