@@ -4,6 +4,7 @@
 	import { trackEvent } from '$lib/analytics/posthog';
 	import AppShell from '$lib/components/AppShell.svelte';
 	import EnrollButton from '$lib/components/EnrollButton.svelte';
+	import ItemStopwatch from '$lib/components/ItemStopwatch.svelte';
 	import NoteEditor from '$lib/components/NoteEditor.svelte';
 	import SectionInfoTip from '$lib/components/SectionInfoTip.svelte';
 	import SeoHead from '$lib/components/SeoHead.svelte';
@@ -28,10 +29,10 @@
 	} from '$lib/seo/catalog';
 	import { buildCategoryJsonLd } from '$lib/seo/head';
 	import { getNoteSnippet } from '$lib/markdown/render';
-	import { formatFocusDuration, trackGroupForCategory } from '$lib/focus/protocol';
-	import { focusStore } from '$lib/stores/focus.svelte';
+	import { formatFocusDuration, formatStopwatch } from '$lib/focus/protocol';
 	import { QUEUE_KEY, localDateKey, roadmapStore, storage } from '$lib/stores/roadmap.svelte';
 	import { gamificationStore } from '$lib/stores/gamification.svelte';
+	import { stopwatchStore } from '$lib/stores/stopwatch.svelte';
 	import { studyStore } from '$lib/stores/study.svelte';
 	import { viceStore } from '$lib/stores/vice.svelte';
 	import { COMPANION_ORDER, COMPANIONS } from '$lib/gamification/viceCatalog';
@@ -294,6 +295,9 @@
 		statItems.filter((item) => item.priority === 'P0' && !isChecked(item)).length
 	);
 	const statPct = $derived(pct(statDone, statItems.length));
+	const statTimeMs = $derived(stopwatchStore.getItemsTotalMs(statItems));
+	const statTimeRunning = $derived(stopwatchStore.hasRunningInItems(statItems));
+	const statTimedCount = $derived(stopwatchStore.getTimedItemsCount(statItems));
 	const habitLedger = $derived(gamificationStore.ledger);
 	const habitContract = $derived(gamificationStore.contract);
 	const calSummary = $derived(gamificationStore.calibrationSummary);
@@ -910,6 +914,24 @@
 					<span style="width:{statPct}%"></span>
 				</div>
 			</div>
+			<div class="cr-stat cr-glass">
+				<div class="cr-stat-label">
+					<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-timer" /></svg> Time
+					spent
+				</div>
+				<div class="cr-stat-number">
+					{statTimeRunning ? formatStopwatch(statTimeMs) : formatFocusDuration(statTimeMs)}
+				</div>
+				<div class="cr-stat-note" class:cr-stat-note--accent={statTimeRunning}>
+					{#if statTimeRunning}
+						Timer running now
+					{:else if statTimedCount > 0}
+						{statTimedCount} item{statTimedCount === 1 ? '' : 's'} timed
+					{:else}
+						Start ▶ on any item
+					{/if}
+				</div>
+			</div>
 		</div>
 
 		{#if roadmapStore.resolvedTheme === 'vice' || viceStore.hudEnabled}
@@ -1336,6 +1358,11 @@
 					{#each visibleRows as { mod, items }}
 						{@const total = mod.items.length}
 						{@const done = mod.items.filter(isChecked).length}
+						{@const modItemsWithKeys = mod.items.map((i) => ({
+							pKey: progressKey(i)
+						}))}
+						{@const modTimeMs = stopwatchStore.getItemsTotalMs(modItemsWithKeys)}
+						{@const modRunning = stopwatchStore.hasRunningInItems(modItemsWithKeys)}
 						{@const expanded = moduleOverrides[mod.id] ?? true}
 						{@const modNoteKey = `mod:${mod.id}`}
 						{@const modHasNote = studyStore.hasNote(modNoteKey)}
@@ -1388,7 +1415,18 @@
 									<span>{modHasNote ? 'Topic Notes •' : 'Topic Notes'}</span>
 								</button>
 								<div class="cr-module-progress">
-									<div class="cr-module-count">{done}/{total} done</div>
+									<div class="cr-module-count">
+										{#if modTimeMs > 0 || modRunning}
+											<span
+												class="cr-module-time"
+												class:is-running={modRunning}
+												title="Time spent on this section"
+											>
+												⏱ {modRunning ? formatStopwatch(modTimeMs) : formatFocusDuration(modTimeMs)}
+											</span>
+										{/if}
+										<span>{done}/{total} done</span>
+									</div>
 									<div class="cr-progress">
 										<span style="width:{pct(done, total)}%"></span>
 									</div>
@@ -1416,9 +1454,6 @@
 											? getNoteSnippet(studyStore.getNote(itemNoteKey)?.markdown ?? '')
 											: ''}
 										{@const qHref = `/questions/${questionSlug(item)}`}
-										{@const qFocusMs = focusStore.getQuestionFocusMs(item.pKey)}
-										{@const qTaskId = `${item.pKey}:solve`}
-										{@const qFocusing = focusStore.isContextActive(qTaskId)}
 
 										<div class="cr-question" id={`cr-q-${item.id}`} data-open={isOpen}>
 											<div class="cr-question-row">
@@ -1485,11 +1520,6 @@
 															<span class={`cr-tag ${diffClass(item.difficulty)}`}
 																>{item.difficulty}</span
 															>
-															{#if qFocusMs > 0}
-																<span class="cr-tag cr-tag--focus" title="Focus time spent on this question">
-																	⏱ {formatFocusDuration(qFocusMs)}
-																</span>
-															{/if}
 															{#if item.stars}
 																<span
 																	class="cr-stars"
@@ -1502,32 +1532,12 @@
 														</span>
 													</div>
 													<div class="cr-row-actions">
-														<button
-															type="button"
-															class="cr-note-btn"
-															class:cr-note-btn--focus={qFocusing}
-															aria-pressed={qFocusing}
-															title={qFocusing
-																? `Focusing on ${item.title}`
-																: `Start Pomodoro focus timer on ${item.title}`}
-															onclick={() =>
-																focusStore.requestFocus({
-																	source: 'prepin',
-																	trackGroup: trackGroupForCategory(item.category),
-																	topicId: item.category,
-																	topicLabel: routeMeta.navLabel,
-																	questionKey: item.pKey,
-																	questionTitle: item.title,
-																	taskId: qTaskId,
-																	taskKind: 'solve',
-																	taskLabel: item.title
-																})}
-														>
-															<svg class="cr-ico cr-ico--xs" aria-hidden="true"
-																><use href="#cr-i-timer" /></svg
-															>
-															<span>{qFocusing ? focusStore.formattedRemaining : 'Focus'}</span>
-														</button>
+														<ItemStopwatch
+															pKey={item.pKey}
+															title={item.title}
+															category={item.category}
+															moduleId={mod.id}
+														/>
 														<button
 															type="button"
 															class="cr-note-btn cr-note-btn--icon"
@@ -1588,11 +1598,6 @@
 															<span class={`cr-tag ${diffClass(item.difficulty)}`}
 																>{item.difficulty}</span
 															>
-															{#if qFocusMs > 0}
-																<span class="cr-tag cr-tag--focus" title="Focus time spent on this question">
-																	⏱ {formatFocusDuration(qFocusMs)}
-																</span>
-															{/if}
 														</span>
 														<span class="cr-q-chevron">
 															<svg class="cr-ico cr-ico--sm" aria-hidden="true"
@@ -1616,32 +1621,12 @@
 																	added ? 'Added to Daily Review' : 'Removed from Daily Review'
 																)}
 														/>
-														<button
-															type="button"
-															class="cr-note-btn"
-															class:cr-note-btn--focus={qFocusing}
-															aria-pressed={qFocusing}
-															title={qFocusing
-																? `Focusing on ${item.title}`
-																: `Start Pomodoro focus timer on ${item.title}`}
-															onclick={() =>
-																focusStore.requestFocus({
-																	source: 'prepin',
-																	trackGroup: trackGroupForCategory(item.category),
-																	topicId: item.category,
-																	topicLabel: routeMeta.navLabel,
-																	questionKey: item.pKey,
-																	questionTitle: item.title,
-																	taskId: qTaskId,
-																	taskKind: 'solve',
-																	taskLabel: item.title
-																})}
-														>
-															<svg class="cr-ico cr-ico--xs" aria-hidden="true"
-																><use href="#cr-i-timer" /></svg
-															>
-															<span>{qFocusing ? focusStore.formattedRemaining : 'Focus'}</span>
-														</button>
+														<ItemStopwatch
+															pKey={item.pKey}
+															title={item.title}
+															category={item.category}
+															moduleId={mod.id}
+														/>
 														<button
 															type="button"
 															class="cr-note-btn"

@@ -3,6 +3,7 @@
 	import { trackEvent } from '$lib/analytics/posthog';
 	import AppShell from '$lib/components/AppShell.svelte';
 	import EnrollButton from '$lib/components/EnrollButton.svelte';
+	import ItemStopwatch from '$lib/components/ItemStopwatch.svelte';
 	import SectionInfoTip from '$lib/components/SectionInfoTip.svelte';
 	import SeoHead from '$lib/components/SeoHead.svelte';
 	import StarRating from '$lib/components/StarRating.svelte';
@@ -15,9 +16,9 @@
 		type TaxonomyEntry
 	} from '$lib/seo/catalog';
 	import { buildTaxonomyJsonLd } from '$lib/seo/head';
-	import { formatFocusDuration, trackGroupForCategory } from '$lib/focus/protocol';
-	import { focusStore } from '$lib/stores/focus.svelte';
+	import { formatFocusDuration, formatStopwatch } from '$lib/focus/protocol';
 	import { roadmapStore } from '$lib/stores/roadmap.svelte';
+	import { stopwatchStore } from '$lib/stores/stopwatch.svelte';
 	import { studyStore } from '$lib/stores/study.svelte';
 	import {
 		matchesDifficulty,
@@ -119,6 +120,9 @@
 	const completedCount = $derived(
 		entry.problems.filter((p) => roadmapStore.isChecked(p.item)).length
 	);
+	const taxItems = $derived(entry.problems.map((p) => p.item));
+	const taxTimeMs = $derived(stopwatchStore.getItemsTotalMs(taxItems));
+	const taxRunning = $derived(stopwatchStore.hasRunningInItems(taxItems));
 	const pct = (done: number, total: number) => (total ? Math.round((done / total) * 100) : 0);
 	const diffClass = (d: string) =>
 		d === 'Easy' ? 'cr-diff--easy' : d === 'Medium' ? 'cr-diff--medium' : d === 'Hard' ? 'cr-diff--hard' : '';
@@ -265,7 +269,18 @@
 						<div class="cr-module-desc">Ranked by interview frequency score across top tech companies</div>
 					</div>
 					<div class="cr-module-progress">
-						<div class="cr-module-count">{completedCount}/{entry.problems.length} done</div>
+						<div class="cr-module-count">
+							{#if taxTimeMs > 0 || taxRunning}
+								<span
+									class="cr-module-time"
+									class:is-running={taxRunning}
+									title="Time spent on this topic"
+								>
+									⏱ {taxRunning ? formatStopwatch(taxTimeMs) : formatFocusDuration(taxTimeMs)}
+								</span>
+							{/if}
+							<span>{completedCount}/{entry.problems.length} done</span>
+						</div>
 						<div class="cr-progress">
 							<span style="width:{pct(completedCount, entry.problems.length)}%"></span>
 						</div>
@@ -275,9 +290,6 @@
 				<div class="cr-question-list">
 					{#each filteredProblems as prob (prob.slug)}
 						{@const completed = roadmapStore.isChecked(prob.item)}
-						{@const qFocusMs = focusStore.getQuestionFocusMs(prob.item.pKey)}
-						{@const qTaskId = `${prob.item.pKey}:solve`}
-						{@const qFocusing = focusStore.isContextActive(qTaskId)}
 						{@const itemNoteKey = `item:${prob.pKey}`}
 						{@const hasNote = studyStore.hasNote(itemNoteKey)}
 						{@const noteSnippet = hasNote
@@ -337,11 +349,6 @@
 										<span class={`cr-tag ${diffClass(prob.item.difficulty)}`}
 											>{prob.item.difficulty}</span
 										>
-										{#if qFocusMs > 0}
-											<span class="cr-tag cr-tag--focus" title="Focus time spent on this problem">
-												⏱ {formatFocusDuration(qFocusMs)}
-											</span>
-										{/if}
 										{#if prob.item.stars}
 											<span class="cr-stars" title={`Frequency ${prob.item.stars}/5`}>
 												<span class="cr-stars-on">{'★'.repeat(prob.item.stars)}</span>
@@ -383,30 +390,11 @@
 												added ? 'Added to Daily Review' : 'Removed from Daily Review'
 											)}
 									/>
-									<button
-										type="button"
-										class="cr-note-btn"
-										class:cr-note-btn--focus={qFocusing}
-										aria-pressed={qFocusing}
-										title={qFocusing
-											? `Focusing on ${prob.item.title}`
-											: `Start Pomodoro focus timer on ${prob.item.title}`}
-										onclick={() =>
-											focusStore.requestFocus({
-												source: 'prepin',
-												trackGroup: trackGroupForCategory(prob.item.category),
-												topicId: prob.item.category,
-												topicLabel: entry.name,
-												questionKey: prob.item.pKey,
-												questionTitle: prob.item.title,
-												taskId: qTaskId,
-												taskKind: 'solve',
-												taskLabel: prob.item.title
-											})}
-									>
-										<svg class="cr-ico cr-ico--xs" aria-hidden="true"><use href="#cr-i-timer" /></svg>
-										<span>{qFocusing ? focusStore.formattedRemaining : 'Focus'}</span>
-									</button>
+									<ItemStopwatch
+										pKey={prob.item.pKey}
+										title={prob.item.title}
+										category={prob.item.category}
+									/>
 								</div>
 							</div>
 						</div>
