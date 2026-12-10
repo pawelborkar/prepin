@@ -8,6 +8,7 @@ import {
 	computeSessionQuality,
 	formatCountdown,
 	formatFocusDuration,
+	formatStopwatch,
 	isTrustedPomodoroOrigin,
 	parsePomodoroEmbedMessage,
 	POMODORO_EMBED_ORIGIN,
@@ -131,9 +132,13 @@ describe('pomodoro.in embed protocol', () => {
 		expect(parsePomodoroEmbedMessage(untrustedEvent)).toBeNull();
 	});
 
-	it('formats durations, countdowns, and quality scores', () => {
+	it('formats durations, countdowns, stopwatches, and quality scores', () => {
 		expect(formatCountdown(0)).toBe('00:00');
 		expect(formatCountdown(125_000)).toBe('02:05');
+		expect(formatStopwatch(0)).toBe('0:00');
+		expect(formatStopwatch(59_900)).toBe('0:59');
+		expect(formatStopwatch(725_000)).toBe('12:05');
+		expect(formatStopwatch(3_723_000)).toBe('1:02:03');
 		expect(formatFocusDuration(0)).toBe('0m');
 		expect(formatFocusDuration(30_000)).toBe('<1m');
 		expect(formatFocusDuration(45 * 60_000)).toBe('45m');
