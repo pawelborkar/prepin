@@ -1,0 +1,368 @@
+/* GTA VI / Vice City ("Leonida") Art-Deco Sunset Theme Skin & HUD Tokens */
+
+html[data-theme='vice'] {
+	background: #090614;
+	color-scheme: dark;
+}
+
+.cr-app[data-theme='vice'] {
+	--cr-bg: #090614;
+	--cr-surface: rgba(18, 12, 34, 0.8);
+	--cr-sidebar: rgba(13, 8, 26, 0.86);
+	--cr-header: rgba(14, 9, 28, 0.84);
+	--cr-text: #fbf7ff;
+	--cr-secondary: #cbbfe8;
+	--cr-accent: #ff3d9a;
+	--cr-accent-glow: rgba(255, 61, 154, 0.42);
+	--cr-border: rgba(255, 130, 195, 0.22);
+	--cr-border-strong: rgba(255, 184, 77, 0.42);
+	--cr-elevated: rgba(31, 20, 56, 0.88);
+	--cr-subtle: rgba(255, 61, 154, 0.08);
+	--cr-hover: rgba(0, 229, 195, 0.12);
+	--cr-selected: rgba(255, 61, 154, 0.22);
+	--cr-input: rgba(10, 7, 22, 0.86);
+	--cr-shadow: 0 18px 44px -10px rgba(4, 2, 14, 0.78);
+	--cr-glass-inset: inset 0 1px 0 rgba(255, 196, 120, 0.22);
+	--cr-track: rgba(203, 191, 232, 0.18);
+	--cr-good: #00e5c3;
+	--cr-wall-wash: rgba(255, 61, 154, 0.16);
+	--cr-grid-line: rgba(255, 120, 195, 0.04);
+
+	--cr-vice-pink: #ff3d9a;
+	--cr-vice-coral: #ff7a59;
+	--cr-vice-gold: #ffb84d;
+	--cr-vice-cyan: #00e5c3;
+	--vice-display: 'Bebas Neue', 'Google Sans Flex', sans-serif;
+	--vice-hud: 'Chakra Petch', 'Google Sans Flex', sans-serif;
+
+	position: relative;
+	isolation: isolate;
+	background-color: #090614;
+	background-image:
+		linear-gradient(
+			180deg,
+			rgba(11, 7, 24, 0.62) 0%,
+			rgba(18, 10, 34, 0.72) 45%,
+			rgba(9, 6, 20, 0.88) 100%
+		),
+		radial-gradient(64rem 30rem at 88% -6%, rgba(255, 61, 154, 0.24), transparent 62%),
+		radial-gradient(54rem 28rem at 12% 102%, rgba(0, 229, 195, 0.18), transparent 62%);
+	color-scheme: dark;
+}
+
+/* Fixed GTA VI Ocean Drive sunset skyline backdrop behind translucent obsidian-glass UI */
+.cr-app[data-theme='vice']::before {
+	content: '';
+	position: fixed;
+	inset: 0;
+	z-index: -1;
+	pointer-events: none;
+	background-image:
+		linear-gradient(
+			180deg,
+			rgba(9, 6, 20, 0.56) 0%,
+			rgba(14, 8, 30, 0.66) 50%,
+			rgba(8, 5, 18, 0.84) 100%
+		),
+		url('/assets/vice/vice-skyline.webp');
+	background-size: cover;
+	background-position: center 38%;
+	background-repeat: no-repeat;
+	opacity: 0.72;
+}
+
+.cr-app[data-theme='vice'] .cr-sidebar {
+	background: linear-gradient(180deg, rgba(16, 10, 32, 0.92), rgba(11, 7, 24, 0.94));
+	border-right: 1px solid rgba(255, 61, 154, 0.25);
+	backdrop-filter: blur(22px) saturate(1.4);
+	-webkit-backdrop-filter: blur(22px) saturate(1.4);
+}
+
+.cr-app[data-theme='vice'] .cr-brand-title {
+	font-family: var(--vice-display);
+	font-size: 1.48rem;
+	letter-spacing: 0.08em;
+	background: linear-gradient(90deg, #ffffff 0%, #ffb84d 52%, #ff3d9a 100%);
+	-webkit-background-clip: text;
+	background-clip: text;
+	color: transparent;
+}
+
+.cr-app[data-theme='vice'] .cr-toolbar {
+	background: linear-gradient(90deg, rgba(16, 10, 32, 0.88), rgba(26, 14, 44, 0.88));
+	border-bottom: 1px solid rgba(255, 61, 154, 0.3);
+	box-shadow:
+		0 10px 30px rgba(4, 2, 14, 0.65),
+		inset 0 -1px 0 rgba(0, 229, 195, 0.16);
+}
+
+.cr-app[data-theme='vice'] .cr-glass,
+.cr-app[data-theme='vice'] .cr-stat,
+.cr-app[data-theme='vice'] .cr-habit-strip,
+.cr-app[data-theme='vice'] .cr-heatmap-card,
+.cr-app[data-theme='vice'] .cr-q-card,
+.cr-app[data-theme='vice'] .cr-sec {
+	backdrop-filter: blur(18px) saturate(1.35);
+	-webkit-backdrop-filter: blur(18px) saturate(1.35);
+	border-color: rgba(255, 110, 185, 0.22);
+	box-shadow:
+		inset 0 1px 0 rgba(255, 184, 77, 0.18),
+		0 14px 36px rgba(4, 2, 14, 0.56);
+}
+
+.cr-app[data-theme='vice'] .cr-hero h1,
+.cr-app[data-theme='vice'] .cr-page-title {
+	font-family: var(--vice-display);
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	background: linear-gradient(95deg, #ffffff 10%, #ffb84d 58%, #ff3d9a 100%);
+	-webkit-background-clip: text;
+	background-clip: text;
+	color: transparent;
+	filter: drop-shadow(0 3px 12px rgba(255, 61, 154, 0.28));
+}
+
+.cr-app[data-theme='vice'] .cr-stat-number {
+	font-family: var(--vice-hud);
+	color: #ffffff;
+	text-shadow: 0 0 18px rgba(0, 229, 195, 0.3);
+}
+
+.cr-app[data-theme='vice'] .cr-progress > span,
+.cr-app[data-theme='vice'] .cr-stat-progress > span {
+	background: linear-gradient(90deg, #ff3d9a, #ff7a59, #ffb84d, #00e5c3);
+	box-shadow: 0 0 12px rgba(255, 61, 154, 0.45);
+}
+
+.cr-app[data-theme='vice'] .cr-nav-item[aria-current='page'] {
+	background: linear-gradient(90deg, rgba(255, 61, 154, 0.24), rgba(0, 229, 195, 0.1));
+	border-color: rgba(255, 61, 154, 0.45);
+	box-shadow: inset 3px 0 0 #ff3d9a;
+}
+
+.cr-app[data-theme='vice'] .cr-theme-toggle button[aria-pressed='true'],
+.cr-app[data-theme='vice'] .cr-pop-theme-btn[aria-pressed='true'] {
+	background: linear-gradient(135deg, #ff3d9a, #ff7a59);
+	color: #ffffff;
+	box-shadow: 0 0 16px rgba(255, 61, 154, 0.45);
+}
+
+.cr-app[data-theme='vice'] .cr-toolbar-popover[popover] {
+	background: linear-gradient(180deg, rgba(20, 12, 38, 0.96), rgba(13, 8, 26, 0.98));
+	border-color: rgba(255, 61, 154, 0.42);
+	box-shadow:
+		0 20px 50px rgba(4, 2, 14, 0.8),
+		0 0 28px rgba(255, 61, 154, 0.18);
+}
+
+/* Native dialogs in Vice theme */
+dialog.os-dialog[data-theme='vice'] {
+	border-color: rgba(255, 61, 154, 0.4);
+	background: linear-gradient(180deg, #17102c, #0f0a20);
+	color: #fbf7ff;
+	color-scheme: dark;
+	box-shadow:
+		0 28px 80px rgba(3, 1, 12, 0.85),
+		0 0 40px rgba(255, 61, 154, 0.2);
+}
+
+dialog.os-dialog.os-apple-sheet[data-theme='vice'] {
+	--ap-surface: rgba(18, 12, 34, 0.94);
+	--ap-surface-card: rgba(34, 22, 62, 0.78);
+	--ap-surface-row-hover: rgba(255, 61, 154, 0.1);
+	--ap-surface-nested: rgba(9, 6, 20, 0.76);
+	--ap-sky-top: rgba(255, 61, 154, 0.3);
+	--ap-sky-mid: rgba(0, 229, 195, 0.12);
+	--ap-cloud-fill: rgba(255, 184, 77, 0.24);
+	--ap-tile-bg: rgba(34, 22, 62, 0.94);
+	--ap-tile-border: rgba(255, 61, 154, 0.36);
+	--ap-tile-left: #ff3d9a;
+	--ap-tile-right: #00e5c3;
+	--ap-medallion-bg: rgba(28, 18, 52, 0.96);
+	--ap-medallion-border: rgba(255, 184, 77, 0.45);
+	--ap-medallion-ink: #fbf7ff;
+	--ap-border: rgba(255, 110, 185, 0.24);
+	--ap-border-subtle: rgba(255, 61, 154, 0.16);
+	--ap-border-hairline: rgba(255, 255, 255, 0.1);
+	--ap-ink: #fbf7ff;
+	--ap-ink-secondary: #cbbfe8;
+	--ap-ink-tertiary: #9689bd;
+	--ap-seg-track: rgba(9, 6, 20, 0.78);
+	--ap-seg-active: #2c1e4f;
+	--ap-feedback-bg: rgba(0, 229, 195, 0.16);
+	--ap-feedback-border: rgba(0, 229, 195, 0.42);
+	--ap-feedback-ink: #9effef;
+	color-scheme: dark;
+}
+
+/* Workbench GTA VI Ocean Drive Banner + 8-Avatar Lineup */
+.vice-workbench-hero {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1rem;
+	padding: 1rem 1.15rem;
+	margin-bottom: 1rem;
+	border-radius: 18px;
+	border: 1px solid rgba(255, 61, 154, 0.42);
+	background-image:
+		linear-gradient(96deg, rgba(11, 7, 24, 0.92) 0%, rgba(20, 11, 38, 0.78) 54%, rgba(12, 8, 26, 0.86) 100%),
+		url('/assets/vice/vice-skyline.webp');
+	background-size: cover;
+	background-position: center 45%;
+	box-shadow:
+		inset 0 1px 0 rgba(255, 184, 77, 0.35),
+		0 18px 42px rgba(4, 2, 14, 0.65);
+}
+
+.vice-wb-left {
+	display: flex;
+	flex-direction: column;
+	gap: 0.35rem;
+	min-width: 240px;
+}
+
+.vice-wb-kicker {
+	font-family: 'Chakra Petch', monospace;
+	font-size: 0.7rem;
+	font-weight: 700;
+	letter-spacing: 0.12em;
+	color: #ffb84d;
+	text-shadow: 0 1px 0 #000;
+}
+
+.vice-wb-title-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.65rem;
+}
+
+.vice-wb-title {
+	margin: 0;
+	font-family: 'Bebas Neue', sans-serif;
+	font-size: 1.75rem;
+	letter-spacing: 0.06em;
+	line-height: 1;
+	background: linear-gradient(90deg, #ffffff 10%, #ffb84d 60%, #ff3d9a 100%);
+	-webkit-background-clip: text;
+	background-clip: text;
+	color: transparent;
+}
+
+.vice-wb-cash {
+	font-family: 'Chakra Petch', monospace;
+	font-size: 1.08rem;
+	font-weight: 700;
+	color: #2ee88a;
+	text-shadow: 0 2px 0 #000;
+}
+
+.vice-wb-stars {
+	color: #ffb84d;
+	font-size: 0.95rem;
+	letter-spacing: 0.06em;
+	text-shadow: 0 2px 0 #000;
+}
+
+.vice-wb-sub {
+	font-size: 0.78rem;
+	color: #dfd5f7;
+}
+
+.vice-wb-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+	margin-top: 0.2rem;
+}
+
+.vice-wb-btn {
+	border: 1px solid rgba(255, 255, 255, 0.22);
+	background: rgba(15, 10, 30, 0.8);
+	color: #fbf7ff;
+	border-radius: 999px;
+	padding: 0.3rem 0.75rem;
+	font-size: 0.74rem;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.vice-wb-btn--primary {
+	border-color: rgba(255, 61, 154, 0.75);
+	background: linear-gradient(90deg, #ff3d9a, #ff7a59);
+	color: #ffffff;
+}
+
+.vice-wb-crew {
+	display: grid;
+	grid-template-columns: repeat(8, minmax(54px, 64px));
+	gap: 0.42rem;
+}
+
+.vice-wb-av-card {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 0.14rem;
+	padding: 0.28rem 0.2rem;
+	border-radius: 12px;
+	border: 1.5px solid rgba(255, 255, 255, 0.18);
+	background: rgba(12, 8, 24, 0.82);
+	color: #fbf7ff;
+	cursor: pointer;
+	transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.vice-wb-av-card:hover {
+	transform: translateY(-2px);
+	border-color: var(--av-accent);
+}
+
+.vice-wb-av-card.is-active {
+	border-color: #ff3d9a;
+	background: rgba(255, 61, 154, 0.22);
+	box-shadow: 0 0 16px rgba(255, 61, 154, 0.45);
+}
+
+.vice-wb-av-card.is-secondary {
+	border-color: #00e5c3;
+	box-shadow: 0 0 12px rgba(0, 229, 195, 0.35);
+}
+
+.vice-wb-av-card img {
+	width: 44px;
+	height: 44px;
+	border-radius: 9px;
+	object-fit: cover;
+	background: #1b1434;
+}
+
+.vice-wb-av-name {
+	font-size: 0.68rem;
+	font-weight: 700;
+	line-height: 1.1;
+}
+
+.vice-wb-av-origin {
+	font-size: 0.58rem;
+	color: #c5b9e6;
+	line-height: 1.1;
+}
+
+@media (max-width: 900px) {
+	.vice-wb-crew {
+		grid-template-columns: repeat(4, minmax(58px, 1fr));
+		width: 100%;
+	}
+}
+
+html[data-theme='vice'] .pf-panel,
+html[data-theme='vice'] .pf-pill {
+	border-color: rgba(255, 61, 154, 0.42);
+	background: rgba(18, 12, 34, 0.92);
+	box-shadow:
+		0 16px 40px rgba(4, 2, 14, 0.78),
+		0 0 28px rgba(255, 61, 154, 0.18);
+}

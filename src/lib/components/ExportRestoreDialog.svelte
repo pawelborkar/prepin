@@ -180,7 +180,7 @@
 
 	<div class="ap-sheet-card-body">
 		<div class="ap-editorial-head">
-			<h1 id="os-export-dialog-title">Export &amp; Restore</h1>
+			<h2 id="os-export-dialog-title">Export &amp; Restore</h2>
 			<p class="ap-editorial-copy ap-export-meta">
 				{studyStore.noteCount} {studyStore.noteCount === 1 ? 'note' : 'notes'} · {studyStore.cardsByKey.size} {studyStore.cardsByKey.size === 1 ? 'flashcard' : 'flashcards'} · {studyStore.dueCount} due
 			</p>

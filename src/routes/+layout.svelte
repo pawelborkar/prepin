@@ -1,10 +1,13 @@
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
 	import { afterNavigate, beforeNavigate } from '$app/navigation';
-	import { updated } from '$app/state';
+	import { page, updated } from '$app/state';
 	import 'highlight.js/styles/github-dark.css';
 	import '$lib/styles/shared-tools.css';
+	import '$lib/styles/vice-theme.css';
 	import FocusTimerDock from '$lib/components/FocusTimerDock.svelte';
+	import CompanionStage from '$lib/components/vice/CompanionStage.svelte';
+	import ViceHudOverlay from '$lib/components/vice/ViceHudOverlay.svelte';
 	import {
 		initPostHog,
 		syncAnalyticsSuperProperties,
@@ -17,8 +20,16 @@
 	import { roadmapStore } from '$lib/stores/roadmap.svelte';
 	import { studyStore } from '$lib/stores/study.svelte';
 	import { syncStore } from '$lib/stores/sync.svelte';
+	import { viceStore } from '$lib/stores/vice.svelte';
 
 	let { children }: { children: Snippet } = $props();
+	let viceHubMounted = $state(false);
+
+	$effect(() => {
+		if (viceStore.hubOpen) {
+			viceHubMounted = true;
+		}
+	});
 
 	beforeNavigate(({ willUnload, to }) => {
 		if (updated.current && !willUnload && to?.url) {
@@ -50,9 +61,15 @@
 		});
 	});
 
+	$effect(() => {
+		viceStore.handleRouteVisit(page.url.pathname);
+	});
+
 	onMount(() => {
 		initPostHog({ appVersion: '1.0.0' });
 		focusStore.init();
+		gamificationStore.init();
+		viceStore.init();
 		trackPageContext(window.location.pathname, {
 			is_authenticated: Boolean(syncStore.user),
 			due_count: studyStore.dueCount,
@@ -80,6 +97,14 @@
 				theme_preference: roadmapStore.themePreference
 			});
 		});
+
+		const onGlobalKeyDown = (e: KeyboardEvent) => {
+			if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'v' || e.key === 'V')) {
+				e.preventDefault();
+				viceStore.toggleCompanion();
+			}
+		};
+		window.addEventListener('keydown', onGlobalKeyDown);
 
 		const onVisibility = () => {
 			if (document.visibilityState === 'hidden') {
@@ -112,6 +137,7 @@
 
 		return () => {
 			focusStore.destroy();
+			window.removeEventListener('keydown', onGlobalKeyDown);
 			window.clearInterval(pollTimer);
 			document.removeEventListener('visibilitychange', onVisibility);
 			window.removeEventListener('focus', onFocus);
@@ -124,6 +150,17 @@
 {@render children()}
 
 <FocusTimerDock />
+<ViceHudOverlay />
+<CompanionStage />
+{#if viceHubMounted}
+	{#await import('$lib/components/vice/ViceHubDialog.svelte') then { default: ViceHubDialog }}
+		<ViceHubDialog
+			open={viceStore.hubOpen}
+			initialTab={viceStore.hubTab}
+			onClose={() => viceStore.closeHub()}
+		/>
+	{/await}
+{/if}
 
 {#if syncStore.toastMessage}
 	<div

@@ -28,6 +28,7 @@
 	import { gamificationStore } from '$lib/stores/gamification.svelte';
 	import { roadmapStore } from '$lib/stores/roadmap.svelte';
 	import { studyStore, type ReviewUndoEntry } from '$lib/stores/study.svelte';
+	import { viceStore } from '$lib/stores/vice.svelte';
 	import { createSheetDialogController } from '$lib/utils/dialogSheet';
 	import type { NoteDrawerTarget } from '$lib/components/NotesDrawer.svelte';
 	import '$lib/styles/apple-sheet.css';
@@ -397,6 +398,11 @@
 			sessionCounts = { ...sessionCounts, easy: Math.max(0, sessionCounts.easy + delta) };
 	}
 
+	$effect(() => {
+		viceStore.setActiveRecallBusy(open && activeTab === 'review' && !flipped && Boolean(currentCard));
+		return () => viceStore.setActiveRecallBusy(false);
+	});
+
 	async function gradeCurrent(grade: Grade) {
 		if (!currentCard) return;
 		const key = currentCard.key;
@@ -431,8 +437,12 @@
 					const pts = brierToCalibrationPoints(sample.brierScore);
 					feedback = `Calibrated ${pts}/100 Brier${grade === Rating.Again && bet >= 0.7 ? ' · Overconfidence logged' : ''}`;
 				}
-			} else if (suspectSpeed) {
-				feedback = 'Fast click (<1.5s) — take a beat to actively recall.';
+				viceStore.onReviewRecorded(sample);
+			} else {
+				if (suspectSpeed) {
+					feedback = 'Fast click (<1.5s) — take a beat to actively recall.';
+				}
+				viceStore.onReviewRecorded(null, suspectSpeed);
 			}
 
 			undoStack = [...undoStack.slice(-29), { ...res.undoEntry, calibrationReviewAt }];
@@ -735,7 +745,7 @@
 	<div class="os-dialog-head os-anki-head">
 		<div class="os-anki-head-left">
 			<div class="os-anki-title-row">
-				<h1 id="os-srs-dialog-title">Daily Review</h1>
+				<h2 id="os-srs-dialog-title">Daily Review</h2>
 				<span
 					class="os-fsrs-pill"
 					title="Powered by FSRS (Free Spaced Repetition Scheduler) — intervals adapt to your recall"

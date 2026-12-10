@@ -33,6 +33,8 @@
 	import { QUEUE_KEY, localDateKey, roadmapStore, storage } from '$lib/stores/roadmap.svelte';
 	import { gamificationStore } from '$lib/stores/gamification.svelte';
 	import { studyStore } from '$lib/stores/study.svelte';
+	import { viceStore } from '$lib/stores/vice.svelte';
+	import { COMPANION_ORDER, COMPANIONS } from '$lib/gamification/viceCatalog';
 	import {
 		matchesDifficulty,
 		sortByQuestionOrder,
@@ -296,6 +298,7 @@
 	const habitContract = $derived(gamificationStore.contract);
 	const calSummary = $derived(gamificationStore.calibrationSummary);
 	const activeRepairQuests = $derived(gamificationStore.activeRepairQuests);
+	const viceSnap = $derived(viceStore.snapshot);
 
 	const statEasy = $derived(statItems.filter((i) => i.difficulty === 'Easy'));
 	const statMed = $derived(statItems.filter((i) => i.difficulty === 'Medium'));
@@ -909,6 +912,68 @@
 			</div>
 		</div>
 
+		{#if roadmapStore.resolvedTheme === 'vice' || viceStore.hudEnabled}
+			<section class="vice-workbench-hero" aria-label="Vice City Crew and Heist Status">
+				<div class="vice-wb-left">
+					<div class="vice-wb-kicker">LEONIDA // OCEAN DRIVE · {viceSnap.weekKey}</div>
+					<div class="vice-wb-title-row">
+						<h2 class="vice-wb-title">{viceSnap.rank.title}</h2>
+						<span class="vice-wb-cash">${viceSnap.cash.toLocaleString()}</span>
+						<span class="vice-wb-stars" aria-label={`${viceSnap.heatStars} of 5 heat stars`}>
+							{'★'.repeat(viceSnap.heatStars)}{'☆'.repeat(5 - viceSnap.heatStars)}
+						</span>
+					</div>
+					<div class="vice-wb-sub">
+						Heist Cut <strong>{viceSnap.weeklyHeist.cutPct}%</strong> ({viceSnap.weeklyHeist.completedStages}/5)
+						· {viceSnap.respect.toLocaleString()} RP
+						· {viceSnap.unlockedTrophiesCount}/{viceSnap.trophies.length} Trophies
+					</div>
+					<div class="vice-wb-actions">
+						<button type="button" class="vice-wb-btn vice-wb-btn--primary" onclick={() => viceStore.openHub('heist')}>
+							Command Hub
+						</button>
+						<button type="button" class="vice-wb-btn" onclick={() => viceStore.toggleCompanion()}>
+							{viceStore.companionEnabled ? 'Hide Companion (Alt+V)' : 'Show Companion (Alt+V)'}
+						</button>
+						<button
+							type="button"
+							class="vice-wb-btn"
+							onclick={() => {
+								viceStore.setSquadMode(viceStore.squadMode === 'duo' ? 'solo' : 'duo');
+								if (!viceStore.companionEnabled) viceStore.setCompanionEnabled(true);
+							}}
+						>
+							{viceStore.squadMode === 'duo' ? 'Squad: Duo' : 'Squad: Solo'}
+						</button>
+					</div>
+				</div>
+
+				<div class="vice-wb-crew" role="group" aria-label="Choose from 8 regional companions">
+					{#each COMPANION_ORDER as cid (cid)}
+						{@const prof = COMPANIONS[cid]}
+						{@const isActive = viceStore.activeCompanionId === cid}
+						{@const isSecondary = viceStore.squadMode === 'duo' && viceStore.secondaryCompanion.id === cid}
+						<button
+							type="button"
+							class="vice-wb-av-card"
+							class:is-active={isActive}
+							class:is-secondary={isSecondary}
+							style="--av-accent: {prof.accentHex};"
+							onclick={() => {
+								viceStore.setActiveCompanion(cid);
+								if (!viceStore.companionEnabled) viceStore.setCompanionEnabled(true);
+							}}
+							title={`${prof.name} · ${prof.specialty}`}
+						>
+							<img src={prof.sprites.avatar} alt={prof.codename} width="46" height="46" />
+							<span class="vice-wb-av-name">{prof.codename}</span>
+							<span class="vice-wb-av-origin">{prof.originLabel}</span>
+						</button>
+					{/each}
+				</div>
+			</section>
+		{/if}
+
 		<section class="cr-habit-strip cr-glass" aria-label="Habit contract and cognitive calibration">
 			<div class="cr-habit-metrics">
 				<div class="cr-habit-metric">
@@ -981,6 +1046,14 @@
 					onclick={() => openAccountabilityDialog('peers')}
 				>
 					Study Pacts
+				</button>
+				<button
+					type="button"
+					class="cr-btn cr-btn--sm"
+					onclick={() => viceStore.openHub('heist')}
+					title="Open Vice City Command Hub"
+				>
+					★{viceSnap.heatStars} Vice ({viceSnap.weeklyHeist.cutPct}%)
 				</button>
 			</div>
 		</section>

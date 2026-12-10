@@ -1,4 +1,5 @@
 import { isTauri } from '@tauri-apps/api/core';
+import type { ResolvedTheme, ThemePreference } from '$lib/gamification/viceTypes';
 import { CATEGORY_ROUTES } from '$lib/seo/catalog';
 
 function detectTauriRuntime(): boolean {
@@ -43,7 +44,7 @@ export interface RouteContextInfo {
 export interface AnalyticsPersonTraits {
 	auth_provider?: 'google' | 'github';
 	runtime?: AnalyticsRuntime;
-	theme_preference?: 'light' | 'dark' | 'system';
+	theme_preference?: ThemePreference;
 	enrolled_cards_count?: number;
 	due_cards_count?: number;
 	notes_count?: number;
@@ -64,8 +65,8 @@ export interface AnalyticsSuperProps {
 	app_name: string;
 	app_version: string;
 	runtime: AnalyticsRuntime;
-	theme_preference?: 'light' | 'dark' | 'system';
-	resolved_theme?: 'light' | 'dark';
+	theme_preference?: ThemePreference;
+	resolved_theme?: ResolvedTheme;
 	is_authenticated?: boolean;
 	auth_provider?: 'google' | 'github' | null;
 	notion_connected?: boolean;

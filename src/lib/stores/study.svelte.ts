@@ -192,6 +192,13 @@ class StudyStore {
 			is_new_note: !prev,
 			deleted: false
 		});
+		if (typeof window !== 'undefined' && trimmed.trim().length >= 20) {
+			window.dispatchEvent(
+				new CustomEvent('os:vice-event', {
+					detail: { type: 'note_saved', key: params.key }
+				})
+			);
+		}
 	}
 
 	hasCard(key: string): boolean {
