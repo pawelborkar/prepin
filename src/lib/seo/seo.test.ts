@@ -15,8 +15,12 @@ import {
 	buildCategoryJsonLd,
 	buildQuestionJsonLd,
 	clampDescription,
+	formatQuestionDescription,
+	formatQuestionTitle,
 	serializeJsonLd
 } from '$lib/seo/head';
+import { GET as getLlmsFull } from '../../routes/llms-full.txt/+server';
+import { GET as getSitemap } from '../../routes/sitemap.xml/+server';
 
 describe('SEO Catalog & pSEO Route Generation', () => {
 	it('defines 11 unique category routes with valid SEO metadata lengths', () => {
@@ -72,7 +76,8 @@ describe('SEO Catalog & pSEO Route Generation', () => {
 });
 
 describe('Technical SEO Canonical, Clamping & JSON-LD Builders', () => {
-	it('normalizes canonical URLs without trailing slashes except root', () => {
+	it('normalizes canonical URLs without trailing slashes except root and uses prepin.pawel.in', () => {
+		expect(SITE_URL).toBe('https://prepin.pawel.in');
 		expect(buildCanonical('/')).toBe(`${SITE_URL}/`);
 		expect(buildCanonical('/blind-75')).toBe(`${SITE_URL}/blind-75`);
 		expect(buildCanonical('questions/two-sum/')).toBe(`${SITE_URL}/questions/two-sum`);
@@ -89,18 +94,59 @@ describe('Technical SEO Canonical, Clamping & JSON-LD Builders', () => {
 		expect(clamped.endsWith('…')).toBe(true);
 	});
 
-	it('emits QAPage JSON-LD for answered questions and LearningResource for DSA/coding prompts', () => {
+	it('emits LearningResource + FAQPage + Organization JSON-LD for answered questions and gates stub indexability', () => {
+		const indexableCount = QUESTION_ENTRIES.filter((e) => e.indexable).length;
+		const stubCount = QUESTION_ENTRIES.filter((e) => !e.indexable).length;
+		expect(indexableCount).toBe(159);
+		expect(stubCount).toBe(432);
+
 		const answered = questionEntryBySlug('asyncio-concurrency-and-the-gil')!;
-		const qaLd = buildQuestionJsonLd(answered, answered.item.title, answered.item.brief);
+		expect(answered.indexable).toBe(true);
+		const title = formatQuestionTitle(answered);
+		const desc = formatQuestionDescription(answered);
+		expect(title.length).toBeLessThanOrEqual(60);
+		expect(desc.length).toBeLessThanOrEqual(158);
+		const qaLd = buildQuestionJsonLd(answered, title, desc);
 		const qaTypes = (qaLd['@graph'] as Array<{ '@type': string }>).map((n) => n['@type']);
-		expect(qaTypes).toContain('QAPage');
+		expect(qaTypes).toContain('LearningResource');
+		expect(qaTypes).toContain('FAQPage');
+		expect(qaTypes).toContain('Organization');
+		expect(qaTypes).toContain('Person');
 		expect(qaTypes).toContain('BreadcrumbList');
+		expect(qaTypes).not.toContain('QAPage');
 
 		const dsa = questionEntryBySlug('two-sum')!;
-		const lrLd = buildQuestionJsonLd(dsa, dsa.item.title, dsa.item.brief);
+		expect(dsa.indexable).toBe(false);
+		const dsaTitle = formatQuestionTitle(dsa);
+		const dsaDesc = formatQuestionDescription(dsa);
+		expect(dsaTitle.length).toBeLessThanOrEqual(60);
+		expect(dsaDesc.length).toBeLessThanOrEqual(158);
+		expect(dsaDesc.endsWith('…')).toBe(false);
+		const lrLd = buildQuestionJsonLd(dsa, dsaTitle, dsaDesc);
 		const lrTypes = (lrLd['@graph'] as Array<{ '@type': string }>).map((n) => n['@type']);
 		expect(lrTypes).toContain('LearningResource');
-		expect(lrTypes).not.toContain('QAPage');
+		expect(lrTypes).not.toContain('FAQPage');
+	});
+
+	it('generates sitemap.xml with only indexable URLs and trust routes', async () => {
+		const res = await getSitemap({} as Parameters<typeof getSitemap>[0]);
+		const xml = await res.text();
+		const locs = [...xml.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]);
+		expect(locs).toHaveLength(218);
+		expect(locs).toContain(`${SITE_URL}/`);
+		expect(locs).toContain(`${SITE_URL}/about`);
+		expect(locs).toContain(`${SITE_URL}/privacy`);
+		expect(locs).toContain(`${SITE_URL}/terms`);
+		expect(locs).toContain(`${SITE_URL}/questions/asyncio-concurrency-and-the-gil`);
+		expect(locs).not.toContain(`${SITE_URL}/questions/two-sum`);
+	});
+
+	it('generates llms-full.txt with all 159 answered Q&As and excludes answerless stubs', async () => {
+		const res = await getLlmsFull({} as Parameters<typeof getLlmsFull>[0]);
+		const text = await res.text();
+		expect(text).toContain('Total answered Q&A guides: 159');
+		expect(text).toContain(`${SITE_URL}/questions/asyncio-concurrency-and-the-gil`);
+		expect(text).not.toContain(`${SITE_URL}/questions/two-sum`);
 	});
 
 	it('emits CollectionPage + FAQPage for Q&A-rich categories and escapes script tags in JSON-LD', () => {
