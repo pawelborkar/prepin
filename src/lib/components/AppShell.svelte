@@ -9,10 +9,12 @@
 	} from '$lib/data/interviewQuestions';
 	import type { Track } from '$lib/data/types';
 	import { DATA_STRUCTURE_ENTRIES, PATTERN_ENTRIES } from '$lib/seo/catalog';
+	import { formatFocusDuration } from '$lib/focus/protocol';
 	import { gamificationStore } from '$lib/stores/gamification.svelte';
 	import { focusStore } from '$lib/stores/focus.svelte';
 	import { notionStore } from '$lib/stores/notion.svelte';
 	import { roadmapStore, uniqueAllQuestions } from '$lib/stores/roadmap.svelte';
+	import { stopwatchStore } from '$lib/stores/stopwatch.svelte';
 	import { studyStore } from '$lib/stores/study.svelte';
 	import { syncStore } from '$lib/stores/sync.svelte';
 	import { viceStore } from '$lib/stores/vice.svelte';
@@ -383,6 +385,27 @@
 	}
 </script>
 
+{#snippet navTrailing(targetTrack: Track, cat: string, countText?: string)}
+	{@const timeMs = stopwatchStore.getCategoryTotalMs(targetTrack, cat)}
+	{@const running = stopwatchStore.hasRunningInCategory(targetTrack, cat)}
+	{#if timeMs > 0 || running || countText}
+		<span class="cr-trailing-group">
+			{#if timeMs > 0 || running}
+				<span
+					class="cr-trailing cr-trailing--time"
+					class:is-running={running}
+					title="Time spent in this category"
+				>
+					{formatFocusDuration(timeMs)}
+				</span>
+			{/if}
+			{#if countText}
+				<span class="cr-trailing">{countText}</span>
+			{/if}
+		</span>
+	{/if}
+{/snippet}
+
 <div
 	class="cr-app"
 	id="cr-app"
@@ -569,7 +592,7 @@
 							onclick={handleNavClick}
 						>
 							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-grid" /></svg> All frontend
-							<span class="cr-trailing">{shortFrontendCount}</span>
+							{@render navTrailing('short', 'all', String(shortFrontendCount))}
 						</a>
 						<a
 							href="/javascript"
@@ -578,6 +601,7 @@
 							onclick={handleNavClick}
 						>
 							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-code" /></svg> JavaScript
+							{@render navTrailing('short', 'javascript')}
 						</a>
 						<a
 							href="/react"
@@ -586,6 +610,7 @@
 							onclick={handleNavClick}
 						>
 							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-layers" /></svg> React
+							{@render navTrailing('short', 'react')}
 						</a>
 						<a
 							href="/machine-coding"
@@ -594,6 +619,7 @@
 							onclick={handleNavClick}
 						>
 							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-terminal" /></svg> Machine coding
+							{@render navTrailing('short', 'machine')}
 						</a>
 					</nav>
 
@@ -606,7 +632,7 @@
 							onclick={handleNavClick}
 						>
 							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-code" /></svg> Python &amp; FastAPI
-							<span class="cr-trailing">{navCounts.python.done}/{navCounts.python.total}</span>
+							{@render navTrailing('long', 'python', `${navCounts.python.done}/${navCounts.python.total}`)}
 						</a>
 						<a
 							href="/postgresql-redis"
@@ -615,7 +641,7 @@
 							onclick={handleNavClick}
 						>
 							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-grid" /></svg> PostgreSQL &amp; Redis
-							<span class="cr-trailing">{navCounts.database.done}/{navCounts.database.total}</span>
+							{@render navTrailing('long', 'database', `${navCounts.database.done}/${navCounts.database.total}`)}
 						</a>
 					</nav>
 
@@ -628,7 +654,7 @@
 							onclick={handleNavClick}
 						>
 							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-activity" /></svg> Applied AI &amp; RAG
-							<span class="cr-trailing">{navCounts.ai.done}/{navCounts.ai.total}</span>
+							{@render navTrailing('long', 'ai', `${navCounts.ai.done}/${navCounts.ai.total}`)}
 						</a>
 					</nav>
 
@@ -641,7 +667,7 @@
 							onclick={handleNavClick}
 						>
 							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-target" /></svg> Blind 75
-							<span class="cr-trailing">{navCounts.blind75.done}/{navCounts.blind75.total}</span>
+							{@render navTrailing('short', 'blind75', `${navCounts.blind75.done}/${navCounts.blind75.total}`)}
 						</a>
 						<a
 							href="/neetcode-150"
@@ -650,9 +676,7 @@
 							onclick={handleNavClick}
 						>
 							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-layers" /></svg> NeetCode 150
-							<span class="cr-trailing"
-								>{navCounts.neetcode150.done}/{navCounts.neetcode150.total}</span
-							>
+							{@render navTrailing('short', 'neetcode150', `${navCounts.neetcode150.done}/${navCounts.neetcode150.total}`)}
 						</a>
 						<a
 							href="/dsa"
@@ -661,7 +685,7 @@
 							onclick={handleNavClick}
 						>
 							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-book" /></svg> MeetAPro FG 300
-							<span class="cr-trailing">{navCounts.dsa.done}/{navCounts.dsa.total}</span>
+							{@render navTrailing('short', 'dsa', `${navCounts.dsa.done}/${navCounts.dsa.total}`)}
 						</a>
 						<a
 							href="/patterns"
@@ -692,7 +716,7 @@
 							onclick={handleNavClick}
 						>
 							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-layers" /></svg> Architecture &amp; scale
-							<span class="cr-trailing">{navCounts.systems.done}/{navCounts.systems.total}</span>
+							{@render navTrailing('long', 'systems', `${navCounts.systems.done}/${navCounts.systems.total}`)}
 						</a>
 						<a
 							href="/questions"

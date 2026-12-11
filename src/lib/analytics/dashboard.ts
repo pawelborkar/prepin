@@ -62,6 +62,7 @@ export interface DashboardInput {
 	cards: SrsCardRecord[];
 	revlogs: SrsRevlogRecord[];
 	notes: NoteRecord[];
+	itemFocusMsByKey?: Record<string, number>;
 	conceptProgress?: ConceptQueueProgress;
 	goals?: Partial<DashboardGoals>;
 	now?: Date;
@@ -80,6 +81,7 @@ export interface TrackRollup {
 	srsEnrolled: number;
 	srsMastered: number;
 	notesCount: number;
+	focusMs: number;
 }
 
 export interface CategoryProgressRow {
@@ -105,6 +107,7 @@ export interface CategoryProgressRow {
 	srsDue: number;
 	srsMastered: number;
 	notesCount: number;
+	focusMs: number;
 }
 
 export interface BreakdownMetric {
@@ -131,6 +134,7 @@ export interface TaxonomyProgressRow {
 	hardTotal: number;
 	avgStars: number;
 	srsEnrolled: number;
+	focusMs: number;
 	indexable: boolean;
 }
 
@@ -284,6 +288,7 @@ export interface DashboardSnapshot {
 		pct: number;
 		remaining: number;
 		undatedSolves: number;
+		focusMs: number;
 	};
 	essential: {
 		done: number;
@@ -593,7 +598,8 @@ export function resolveNoteTitle(note: NoteRecord): string {
 function buildTaxonomyRows(
 	entries: TaxonomyEntry[],
 	checks: Record<string, boolean>,
-	cardsByKey: Map<string, SrsCardRecord>
+	cardsByKey: Map<string, SrsCardRecord>,
+	focusMsForKey: (pKey: string) => number
 ): TaxonomyProgressRow[] {
 	return entries.map((entry) => {
 		let done = 0;
@@ -601,6 +607,7 @@ function buildTaxonomyRows(
 		let mediumDone = 0;
 		let hardDone = 0;
 		let srsEnrolled = 0;
+		let focusMs = 0;
 
 		for (const p of entry.problems) {
 			const checked = Boolean(checks[p.pKey]);
@@ -611,6 +618,7 @@ function buildTaxonomyRows(
 				else hardDone += 1;
 			}
 			if (cardsByKey.has(p.pKey)) srsEnrolled += 1;
+			focusMs += focusMsForKey(p.pKey);
 		}
 
 		return {
@@ -629,6 +637,7 @@ function buildTaxonomyRows(
 			hardTotal: entry.hardCount,
 			avgStars: entry.avgStars,
 			srsEnrolled,
+			focusMs,
 			indexable: entry.indexable
 		};
 	});
@@ -645,6 +654,11 @@ export function computeDashboardSnapshot(input: DashboardInput): DashboardSnapsh
 	const cards = input.cards ?? [];
 	const revlogs = input.revlogs ?? [];
 	const notes = input.notes ?? [];
+	const itemFocusMsByKey = input.itemFocusMsByKey ?? {};
+	const focusMsForKey = (pKey: string): number => {
+		const val = itemFocusMsByKey[pKey];
+		return typeof val === 'number' && Number.isFinite(val) && val > 0 ? val : 0;
+	};
 
 	const cardsByKey = new Map<string, SrsCardRecord>(cards.map((c) => [c.key, c]));
 	const notesByPKey = new Map<string, NoteRecord>();
@@ -656,6 +670,7 @@ export function computeDashboardSnapshot(input: DashboardInput): DashboardSnapsh
 
 	// 1. Overall & Essential Readiness (deduplicated across 591 unique questions)
 	let overallDone = 0;
+	let overallFocusMs = 0;
 	let p0Done = 0;
 	let p0Total = 0;
 	let dsaHighFreqDone = 0;
@@ -682,6 +697,7 @@ export function computeDashboardSnapshot(input: DashboardInput): DashboardSnapsh
 	for (const entry of QUESTION_ENTRIES) {
 		const done = Boolean(checks[entry.pKey]);
 		if (done) overallDone += 1;
+		overallFocusMs += focusMsForKey(entry.pKey);
 
 		if (!entry.isDsa) {
 			const pBucket = prioMap.get(entry.item.priority);
@@ -849,6 +865,7 @@ export function computeDashboardSnapshot(input: DashboardInput): DashboardSnapsh
 			let srsDue = 0;
 			let srsMastered = 0;
 			let notesCount = 0;
+			let focusMs = 0;
 
 			const seenCatKeys = new Set<string>();
 			for (const item of items) {
@@ -856,6 +873,7 @@ export function computeDashboardSnapshot(input: DashboardInput): DashboardSnapsh
 				seenCatKeys.add(item.pKey);
 				const checked = Boolean(checks[item.pKey]);
 				if (checked) done += 1;
+				focusMs += focusMsForKey(item.pKey);
 
 				if (item.difficulty === 'Easy') {
 					easyTotal += 1;
@@ -905,7 +923,8 @@ export function computeDashboardSnapshot(input: DashboardInput): DashboardSnapsh
 				srsEnrolled,
 				srsDue,
 				srsMastered,
-				notesCount
+				notesCount,
+				focusMs
 			};
 		}
 	);
@@ -924,10 +943,12 @@ export function computeDashboardSnapshot(input: DashboardInput): DashboardSnapsh
 		let srsEnrolled = 0;
 		let srsMastered = 0;
 		let notesCount = 0;
+		let focusMs = 0;
 
 		for (const e of entries) {
 			const checked = Boolean(checks[e.pKey]);
 			if (checked) done += 1;
+			focusMs += focusMsForKey(e.pKey);
 			const isEss = e.isDsa ? (e.item.stars ?? 0) >= 4 : e.item.priority === 'P0';
 			if (isEss) {
 				essTotal += 1;
@@ -953,7 +974,8 @@ export function computeDashboardSnapshot(input: DashboardInput): DashboardSnapsh
 			essentialTotal: essTotal,
 			srsEnrolled,
 			srsMastered,
-			notesCount
+			notesCount,
+			focusMs
 		};
 	};
 
@@ -1072,8 +1094,13 @@ export function computeDashboardSnapshot(input: DashboardInput): DashboardSnapsh
 	const conceptReviewed = conceptEntries.filter((e) => Boolean(checks[e.pKey])).length;
 
 	// 8. DSA Patterns & Data Structures
-	const patterns = buildTaxonomyRows(PATTERN_ENTRIES, checks, cardsByKey);
-	const dataStructures = buildTaxonomyRows(DATA_STRUCTURE_ENTRIES, checks, cardsByKey);
+	const patterns = buildTaxonomyRows(PATTERN_ENTRIES, checks, cardsByKey, focusMsForKey);
+	const dataStructures = buildTaxonomyRows(
+		DATA_STRUCTURE_ENTRIES,
+		checks,
+		cardsByKey,
+		focusMsForKey
+	);
 
 	// 9. FSRS Memory, Stability Histogram, 30-day Forecast, Weak Spots & Packs
 	let dueNow = 0;
@@ -1457,7 +1484,8 @@ export function computeDashboardSnapshot(input: DashboardInput): DashboardSnapsh
 			total: QUESTION_ENTRIES.length,
 			pct: pct(overallDone, QUESTION_ENTRIES.length),
 			remaining: Math.max(0, QUESTION_ENTRIES.length - overallDone),
-			undatedSolves
+			undatedSolves,
+			focusMs: overallFocusMs
 		},
 		essential: {
 			done: essentialDone,

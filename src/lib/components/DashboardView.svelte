@@ -25,6 +25,7 @@
 	import { dashboardGoalsStore } from '$lib/stores/dashboardGoals.svelte';
 	import { focusStore } from '$lib/stores/focus.svelte';
 	import { roadmapStore } from '$lib/stores/roadmap.svelte';
+	import { stopwatchStore } from '$lib/stores/stopwatch.svelte';
 	import { studyStore } from '$lib/stores/study.svelte';
 	import '$lib/styles/dashboard.css';
 
@@ -85,6 +86,7 @@
 			cards: [...studyStore.cardsByKey.values()],
 			revlogs: studyStore.revlogs,
 			notes: [...studyStore.notesByKey.values()],
+			itemFocusMsByKey: stopwatchStore.getCombinedMap(),
 			conceptProgress: dashboardGoalsStore.conceptProgress,
 			goals: dashboardGoalsStore.goals
 		})
@@ -342,7 +344,9 @@
 							title="Open Pomodoro.in for deep focus analytics, peak hours, and coach insights"
 						>
 							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-timer" /></svg>
-							{#if focusStore.totalFocusMs > 0}
+							{#if snapshot.overall.focusMs > 0}
+								Study Time ({formatFocusDuration(snapshot.overall.focusMs)}) ↗
+							{:else if focusStore.totalFocusMs > 0}
 								Focus ({formatFocusDuration(focusStore.totalFocusMs)}) ↗
 							{:else}
 								Pomodoro.in Analytics ↗
@@ -757,6 +761,8 @@
 								aria-label={`${tr.label} completion: ${tr.done} of ${tr.total}`}
 							></progress>
 							<div class="cr-track-meta">
+								<span>Time: {formatFocusDuration(tr.focusMs)}</span>
+								<span>·</span>
 								<span>SRS: {tr.srsEnrolled} ({tr.srsMastered} mastered)</span>
 								<span>·</span>
 								<span>Notes: {tr.notesCount}</span>
@@ -780,6 +786,7 @@
 							<tr>
 								<th>Category</th>
 								<th>Progress</th>
+								<th>Time Spent</th>
 								<th>Essential</th>
 								<th>Difficulty Split</th>
 								<th>FSRS Deck</th>
@@ -807,6 +814,9 @@
 												aria-label={`${row.navLabel} progress`}
 											></progress>
 										</div>
+									</td>
+									<td data-label="Time Spent" class="cr-num-cell">
+										{row.focusMs > 0 ? formatFocusDuration(row.focusMs) : '—'}
 									</td>
 									<td data-label="Essential" class="cr-num-cell">
 										{row.essentialDone}/{row.essentialTotal} <small>{row.essentialLabel}</small>
@@ -1024,7 +1034,12 @@
 						<a class="cr-tax-card cr-glass" href={tax.path}>
 							<div class="cr-tax-top">
 								<strong>{tax.name}</strong>
-								<span>{tax.done}/{tax.total} ({tax.pct}%)</span>
+								<span>
+									{#if tax.focusMs > 0}
+										⏱ {formatFocusDuration(tax.focusMs)} ·
+									{/if}
+									{tax.done}/{tax.total} ({tax.pct}%)
+								</span>
 							</div>
 							<progress
 								class="cr-bar-progress"
@@ -1337,7 +1352,7 @@
 											</div>
 										</div>
 									</div>
-									<div style="display:inline-flex;align-items:center;gap:6px;flex-shrink:0;">
+									<div class="cr-dash-actions">
 										<button
 											type="button"
 											class="cr-note-btn cr-note-btn--filled"

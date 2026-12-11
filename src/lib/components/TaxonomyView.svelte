@@ -3,9 +3,12 @@
 	import { trackEvent } from '$lib/analytics/posthog';
 	import AppShell from '$lib/components/AppShell.svelte';
 	import EnrollButton from '$lib/components/EnrollButton.svelte';
+	import ItemStopwatch from '$lib/components/ItemStopwatch.svelte';
+	import QuestionCardMenu from '$lib/components/QuestionCardMenu.svelte';
 	import SectionInfoTip from '$lib/components/SectionInfoTip.svelte';
 	import SeoHead from '$lib/components/SeoHead.svelte';
 	import StarRating from '$lib/components/StarRating.svelte';
+	import TimerModeControls from '$lib/components/TimerModeControls.svelte';
 	import { questionToCardSeed } from '$lib/data/interviewQuestions';
 	import { getNoteSnippet } from '$lib/markdown/render';
 	import {
@@ -15,9 +18,9 @@
 		type TaxonomyEntry
 	} from '$lib/seo/catalog';
 	import { buildTaxonomyJsonLd } from '$lib/seo/head';
-	import { formatFocusDuration, trackGroupForCategory } from '$lib/focus/protocol';
-	import { focusStore } from '$lib/stores/focus.svelte';
+	import { formatFocusDuration, formatStopwatch } from '$lib/focus/protocol';
 	import { roadmapStore } from '$lib/stores/roadmap.svelte';
+	import { stopwatchStore } from '$lib/stores/stopwatch.svelte';
 	import { studyStore } from '$lib/stores/study.svelte';
 	import {
 		matchesDifficulty,
@@ -119,6 +122,9 @@
 	const completedCount = $derived(
 		entry.problems.filter((p) => roadmapStore.isChecked(p.item)).length
 	);
+	const taxItems = $derived(entry.problems.map((p) => p.item));
+	const taxTimeMs = $derived(stopwatchStore.getItemsTotalMs(taxItems));
+	const taxRunning = $derived(stopwatchStore.hasRunningInItems(taxItems));
 	const pct = (done: number, total: number) => (total ? Math.round((done / total) * 100) : 0);
 	const diffClass = (d: string) =>
 		d === 'Easy' ? 'cr-diff--easy' : d === 'Medium' ? 'cr-diff--medium' : d === 'Hard' ? 'cr-diff--hard' : '';
@@ -244,6 +250,10 @@
 			</span>
 		</search>
 
+		<div class="cr-timer-toolbar">
+			<TimerModeControls />
+		</div>
+
 		<div class="cr-module-stack">
 			{#if filteredProblems.length === 0}
 				<div class="cr-empty cr-glass">
@@ -265,7 +275,18 @@
 						<div class="cr-module-desc">Ranked by interview frequency score across top tech companies</div>
 					</div>
 					<div class="cr-module-progress">
-						<div class="cr-module-count">{completedCount}/{entry.problems.length} done</div>
+						<div class="cr-module-count">
+							{#if taxTimeMs > 0 || taxRunning}
+								<span
+									class="cr-module-time"
+									class:is-running={taxRunning}
+									title="Time spent on this topic"
+								>
+									⏱ {taxRunning ? formatStopwatch(taxTimeMs) : formatFocusDuration(taxTimeMs)}
+								</span>
+							{/if}
+							<span>{completedCount}/{entry.problems.length} done</span>
+						</div>
 						<div class="cr-progress">
 							<span style="width:{pct(completedCount, entry.problems.length)}%"></span>
 						</div>
@@ -275,9 +296,6 @@
 				<div class="cr-question-list">
 					{#each filteredProblems as prob (prob.slug)}
 						{@const completed = roadmapStore.isChecked(prob.item)}
-						{@const qFocusMs = focusStore.getQuestionFocusMs(prob.item.pKey)}
-						{@const qTaskId = `${prob.item.pKey}:solve`}
-						{@const qFocusing = focusStore.isContextActive(qTaskId)}
 						{@const itemNoteKey = `item:${prob.pKey}`}
 						{@const hasNote = studyStore.hasNote(itemNoteKey)}
 						{@const noteSnippet = hasNote
@@ -322,6 +340,44 @@
 											<span class="cr-q-sub">{prob.item.freqSummary}</span>
 										{/if}
 									</span>
+								</div>
+
+								<QuestionCardMenu
+									menuId={`cr-tax-more-${prob.item.id}`}
+									title={prob.item.title}
+									href={prob.path}
+									extHref={prob.item.ref}
+									extLabel={`Solve ${prob.item.title} on LeetCode`}
+									{hasNote}
+									{noteSnippet}
+									onOpenNote={() =>
+										openNotesDrawer({
+											noteKey: itemNoteKey,
+											scope: 'item',
+											page: 'interview-questions',
+											title: prob.item.title,
+											href: prob.path,
+											subtitle: entry.name
+										})}
+									metaSummary={prob.item.freqSummary || ''}
+									listBadges={prob.lists.map((listName) => {
+										const catKey =
+											listName === 'Blind 75'
+												? 'blind75'
+												: listName === 'NeetCode 150'
+													? 'neetcode150'
+													: 'dsa';
+										return categoryRouteByCategory(catKey).navLabel;
+									})}
+									enrolledSeed={questionToCardSeed(prob.item)}
+									onOpenReview={(k) => openReviewDialog('review', k)}
+									onReviewToggled={(added) =>
+										roadmapStore.showToast(
+											added ? 'Added to Daily Review' : 'Removed from Daily Review'
+										)}
+								/>
+
+								<div class="cr-q-foot">
 									<span class="cr-q-meta">
 										{#each prob.lists as listName}
 											{@const catKey =
@@ -337,11 +393,6 @@
 										<span class={`cr-tag ${diffClass(prob.item.difficulty)}`}
 											>{prob.item.difficulty}</span
 										>
-										{#if qFocusMs > 0}
-											<span class="cr-tag cr-tag--focus" title="Focus time spent on this problem">
-												⏱ {formatFocusDuration(qFocusMs)}
-											</span>
-										{/if}
 										{#if prob.item.stars}
 											<span class="cr-stars" title={`Frequency ${prob.item.stars}/5`}>
 												<span class="cr-stars-on">{'★'.repeat(prob.item.stars)}</span>
@@ -349,64 +400,45 @@
 											</span>
 										{/if}
 									</span>
-								</div>
 
-								<div class="cr-row-actions">
-									<button
-										type="button"
-										class="cr-note-btn cr-note-btn--icon"
-										class:cr-note-btn--filled={hasNote}
-										aria-pressed={activeNoteKey === itemNoteKey}
-										title={noteSnippet
-											? `Note: ${noteSnippet}`
-											: `Add personal note for ${prob.item.title}`}
-										aria-label={hasNote
-											? `Edit personal note for ${prob.item.title}`
-											: `Add personal note for ${prob.item.title}`}
-										onclick={() =>
-											openNotesDrawer({
-												noteKey: itemNoteKey,
-												scope: 'item',
-												page: 'interview-questions',
-												title: prob.item.title,
-												href: prob.path,
-												subtitle: entry.name
-											})}
-									>
-										<svg class="cr-ico cr-ico--xs" aria-hidden="true"><use href="#cr-i-note" /></svg>
-									</button>
-									<EnrollButton
-										seed={questionToCardSeed(prob.item)}
-										onOpenReview={(k) => openReviewDialog('review', k)}
-										onToggled={(added) =>
-											roadmapStore.showToast(
-												added ? 'Added to Daily Review' : 'Removed from Daily Review'
-											)}
-									/>
-									<button
-										type="button"
-										class="cr-note-btn"
-										class:cr-note-btn--focus={qFocusing}
-										aria-pressed={qFocusing}
-										title={qFocusing
-											? `Focusing on ${prob.item.title}`
-											: `Start Pomodoro focus timer on ${prob.item.title}`}
-										onclick={() =>
-											focusStore.requestFocus({
-												source: 'prepin',
-												trackGroup: trackGroupForCategory(prob.item.category),
-												topicId: prob.item.category,
-												topicLabel: entry.name,
-												questionKey: prob.item.pKey,
-												questionTitle: prob.item.title,
-												taskId: qTaskId,
-												taskKind: 'solve',
-												taskLabel: prob.item.title
-											})}
-									>
-										<svg class="cr-ico cr-ico--xs" aria-hidden="true"><use href="#cr-i-timer" /></svg>
-										<span>{qFocusing ? focusStore.formattedRemaining : 'Focus'}</span>
-									</button>
+									<div class="cr-row-actions">
+										<button
+											type="button"
+											class="cr-note-btn cr-note-btn--icon cr-action--secondary"
+											class:cr-note-btn--filled={hasNote}
+											aria-pressed={activeNoteKey === itemNoteKey}
+											title={noteSnippet
+												? `Note: ${noteSnippet}`
+												: `Add personal note for ${prob.item.title}`}
+											aria-label={hasNote
+												? `Edit personal note for ${prob.item.title}`
+												: `Add personal note for ${prob.item.title}`}
+											onclick={() =>
+												openNotesDrawer({
+													noteKey: itemNoteKey,
+													scope: 'item',
+													page: 'interview-questions',
+													title: prob.item.title,
+													href: prob.path,
+													subtitle: entry.name
+												})}
+										>
+											<svg class="cr-ico cr-ico--xs" aria-hidden="true"><use href="#cr-i-note" /></svg>
+										</button>
+										<EnrollButton
+											seed={questionToCardSeed(prob.item)}
+											onOpenReview={(k) => openReviewDialog('review', k)}
+											onToggled={(added) =>
+												roadmapStore.showToast(
+													added ? 'Added to Daily Review' : 'Removed from Daily Review'
+												)}
+										/>
+										<ItemStopwatch
+											pKey={prob.item.pKey}
+											title={prob.item.title}
+											category={prob.item.category}
+										/>
+									</div>
 								</div>
 							</div>
 						</div>

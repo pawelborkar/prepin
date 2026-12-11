@@ -18,6 +18,7 @@
 	import { gamificationStore } from '$lib/stores/gamification.svelte';
 	import { notionStore } from '$lib/stores/notion.svelte';
 	import { roadmapStore } from '$lib/stores/roadmap.svelte';
+	import { stopwatchStore } from '$lib/stores/stopwatch.svelte';
 	import { studyStore } from '$lib/stores/study.svelte';
 	import { syncStore } from '$lib/stores/sync.svelte';
 	import { viceStore } from '$lib/stores/vice.svelte';
@@ -68,6 +69,7 @@
 	onMount(() => {
 		initPostHog({ appVersion: '1.0.0' });
 		focusStore.init();
+		stopwatchStore.init();
 		gamificationStore.init();
 		viceStore.init();
 		trackPageContext(window.location.pathname, {
@@ -137,6 +139,7 @@
 
 		return () => {
 			focusStore.destroy();
+			stopwatchStore.destroy();
 			window.removeEventListener('keydown', onGlobalKeyDown);
 			window.clearInterval(pollTimer);
 			document.removeEventListener('visibilitychange', onVisibility);
@@ -179,13 +182,13 @@
 <style>
 	.os-sync-toast {
 		position: fixed;
-		right: 1rem;
-		bottom: 1rem;
+		right: max(1rem, env(safe-area-inset-right, 0px));
+		bottom: max(1rem, env(safe-area-inset-bottom, 0px));
 		z-index: 9999;
 		display: inline-flex;
 		align-items: center;
 		gap: 0.65rem;
-		max-width: min(26rem, calc(100vw - 2rem));
+		max-width: min(26rem, calc(100dvw - 2rem));
 		padding: 0.65rem 0.9rem;
 		border-radius: 12px;
 		border: 1px solid rgba(88, 166, 255, 0.45);
@@ -213,5 +216,15 @@
 
 	.os-sync-toast button:hover {
 		opacity: 1;
+	}
+
+	@media (max-width: 600px) {
+		.os-sync-toast {
+			left: max(0.75rem, env(safe-area-inset-left, 0px));
+			right: max(0.75rem, env(safe-area-inset-right, 0px));
+			bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+			max-width: none;
+			justify-content: space-between;
+		}
 	}
 </style>

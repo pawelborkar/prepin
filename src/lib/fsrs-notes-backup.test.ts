@@ -480,5 +480,37 @@ describe('D1 Delta Sync & Tombstone Resolution', () => {
 			'lc:two-sum': true,
 			'lc:valid-anagram': true
 		});
+
+		const remoteTimers = JSON.parse(
+			'{"lc:two-sum":{"totalMs":180000,"startedAt":null,"updatedAt":1500},"__proto__":{"totalMs":999999,"startedAt":null,"updatedAt":9999}}'
+		);
+		const mergedTimers = mergeLocalStorageKey(
+			'cr-roadmap-timers-v1',
+			{
+				'lc:two-sum': { totalMs: 120_000, startedAt: null, updatedAt: 1000 },
+				'js-debounce': { totalMs: 30_000, startedAt: 2000, updatedAt: 2000 }
+			},
+			remoteTimers
+		) as Record<string, { totalMs: number; startedAt: number | null; updatedAt: number }>;
+
+		expect(mergedTimers['lc:two-sum']).toEqual({
+			totalMs: 180_000,
+			startedAt: null,
+			updatedAt: 1500
+		});
+		expect(mergedTimers['js-debounce']).toEqual({
+			totalMs: 30_000,
+			startedAt: 2000,
+			updatedAt: 2000
+		});
+		expect(Object.prototype.hasOwnProperty.call(mergedTimers, '__proto__')).toBe(false);
+
+		expect(
+			mergeLocalStorageKey(
+				'cr-roadmap-timer-prefs-v1',
+				{ mode: 'countdown', countdownMinutes: 25, updatedAt: 1000 },
+				{ mode: 'stopwatch', countdownMinutes: 45, updatedAt: 2000 }
+			)
+		).toEqual({ mode: 'stopwatch', countdownMinutes: 45, updatedAt: 2000 });
 	});
 });

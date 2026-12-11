@@ -4,9 +4,12 @@
 	import { trackEvent } from '$lib/analytics/posthog';
 	import AppShell from '$lib/components/AppShell.svelte';
 	import EnrollButton from '$lib/components/EnrollButton.svelte';
+	import ItemStopwatch from '$lib/components/ItemStopwatch.svelte';
 	import NoteEditor from '$lib/components/NoteEditor.svelte';
+	import QuestionCardMenu from '$lib/components/QuestionCardMenu.svelte';
 	import SectionInfoTip from '$lib/components/SectionInfoTip.svelte';
 	import SeoHead from '$lib/components/SeoHead.svelte';
+	import TimerModeControls from '$lib/components/TimerModeControls.svelte';
 	import { computeHeatmapTooltipCoords } from '$lib/utils/heatmapTooltip';
 	import {
 		allQuestions,
@@ -28,10 +31,10 @@
 	} from '$lib/seo/catalog';
 	import { buildCategoryJsonLd } from '$lib/seo/head';
 	import { getNoteSnippet } from '$lib/markdown/render';
-	import { formatFocusDuration, trackGroupForCategory } from '$lib/focus/protocol';
-	import { focusStore } from '$lib/stores/focus.svelte';
+	import { formatFocusDuration, formatStopwatch } from '$lib/focus/protocol';
 	import { QUEUE_KEY, localDateKey, roadmapStore, storage } from '$lib/stores/roadmap.svelte';
 	import { gamificationStore } from '$lib/stores/gamification.svelte';
+	import { stopwatchStore } from '$lib/stores/stopwatch.svelte';
 	import { studyStore } from '$lib/stores/study.svelte';
 	import { viceStore } from '$lib/stores/vice.svelte';
 	import { COMPANION_ORDER, COMPANIONS } from '$lib/gamification/viceCatalog';
@@ -294,6 +297,9 @@
 		statItems.filter((item) => item.priority === 'P0' && !isChecked(item)).length
 	);
 	const statPct = $derived(pct(statDone, statItems.length));
+	const statTimeMs = $derived(stopwatchStore.getItemsTotalMs(statItems));
+	const statTimeRunning = $derived(stopwatchStore.hasRunningInItems(statItems));
+	const statTimedCount = $derived(stopwatchStore.getTimedItemsCount(statItems));
 	const habitLedger = $derived(gamificationStore.ledger);
 	const habitContract = $derived(gamificationStore.contract);
 	const calSummary = $derived(gamificationStore.calibrationSummary);
@@ -910,6 +916,30 @@
 					<span style="width:{statPct}%"></span>
 				</div>
 			</div>
+			<div class="cr-stat cr-glass">
+				<div class="cr-stat-label">
+					<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-timer" /></svg> Time
+					spent
+				</div>
+				<div class="cr-stat-number">
+					{statTimeRunning ? formatStopwatch(statTimeMs) : formatFocusDuration(statTimeMs)}
+				</div>
+				<div class="cr-stat-note" class:cr-stat-note--accent={statTimeRunning}>
+					{#if statTimeRunning}
+						{stopwatchStore.activeKey && stopwatchStore.getCountdownRemainingMs(stopwatchStore.activeKey) !== null
+							? 'Countdown running'
+							: 'Stopwatch running'}
+					{:else if statTimedCount > 0}
+						{statTimedCount} item{statTimedCount === 1 ? '' : 's'} timed · {stopwatchStore.defaultMode === 'countdown'
+							? `${stopwatchStore.countdownMinutes}m default`
+							: 'Stopwatch'}
+					{:else}
+						Default: {stopwatchStore.defaultMode === 'countdown'
+							? `${stopwatchStore.countdownMinutes}m countdown`
+							: 'Stopwatch'}
+					{/if}
+				</div>
+			</div>
 		</div>
 
 		{#if roadmapStore.resolvedTheme === 'vice' || viceStore.hudEnabled}
@@ -1322,6 +1352,10 @@
 				</span>
 			</search>
 
+			<div class="cr-timer-toolbar">
+				<TimerModeControls />
+			</div>
+
 			<div class="cr-module-stack" aria-label="Coding modules">
 				{#if visibleRows.length === 0}
 					<div class="cr-empty cr-glass">
@@ -1336,6 +1370,11 @@
 					{#each visibleRows as { mod, items }}
 						{@const total = mod.items.length}
 						{@const done = mod.items.filter(isChecked).length}
+						{@const modItemsWithKeys = mod.items.map((i) => ({
+							pKey: progressKey(i)
+						}))}
+						{@const modTimeMs = stopwatchStore.getItemsTotalMs(modItemsWithKeys)}
+						{@const modRunning = stopwatchStore.hasRunningInItems(modItemsWithKeys)}
 						{@const expanded = moduleOverrides[mod.id] ?? true}
 						{@const modNoteKey = `mod:${mod.id}`}
 						{@const modHasNote = studyStore.hasNote(modNoteKey)}
@@ -1388,7 +1427,18 @@
 									<span>{modHasNote ? 'Topic Notes •' : 'Topic Notes'}</span>
 								</button>
 								<div class="cr-module-progress">
-									<div class="cr-module-count">{done}/{total} done</div>
+									<div class="cr-module-count">
+										{#if modTimeMs > 0 || modRunning}
+											<span
+												class="cr-module-time"
+												class:is-running={modRunning}
+												title="Time spent on this section"
+											>
+												⏱ {modRunning ? formatStopwatch(modTimeMs) : formatFocusDuration(modTimeMs)}
+											</span>
+										{/if}
+										<span>{done}/{total} done</span>
+									</div>
 									<div class="cr-progress">
 										<span style="width:{pct(done, total)}%"></span>
 									</div>
@@ -1416,9 +1466,6 @@
 											? getNoteSnippet(studyStore.getNote(itemNoteKey)?.markdown ?? '')
 											: ''}
 										{@const qHref = `/questions/${questionSlug(item)}`}
-										{@const qFocusMs = focusStore.getQuestionFocusMs(item.pKey)}
-										{@const qTaskId = `${item.pKey}:solve`}
-										{@const qFocusing = focusStore.isContextActive(qTaskId)}
 
 										<div class="cr-question" id={`cr-q-${item.id}`} data-open={isOpen}>
 											<div class="cr-question-row">
@@ -1476,6 +1523,39 @@
 																</span>
 															{/if}
 														</span>
+													</div>
+													<QuestionCardMenu
+														menuId={`cr-more-${item.id}`}
+														title={item.title}
+														href={qHref}
+														extHref={item.ref}
+														extLabel={`Solve ${item.title} on LeetCode`}
+														{hasNote}
+														{noteSnippet}
+														onOpenNote={() =>
+															openNotesDrawer({
+																noteKey: itemNoteKey,
+																scope: 'item',
+																page: 'interview-questions',
+																title: item.title,
+																href: qHref,
+																subtitle: mod.name
+															})}
+														showDetailsToggle={true}
+														detailsOpen={isOpen}
+														onToggleDetails={() => toggleQuestion(item.id)}
+														metaSummary={[...(item.tech || []), ...(item.ds || [])].join(' · ')}
+														listBadges={(item.lists || [])
+															.filter((n) => n !== activeListName)
+															.map((n) => listDisplayLabel[n] || n)}
+														enrolledSeed={questionToCardSeed(item)}
+														onOpenReview={(k) => openReviewDialog('review', k)}
+														onReviewToggled={(added) =>
+															roadmapStore.showToast(
+																added ? 'Added to Daily Review' : 'Removed from Daily Review'
+															)}
+													/>
+													<div class="cr-q-foot">
 														<span class="cr-q-meta">
 															{#each (item.lists || []).filter((n) => n !== activeListName) as name}
 																<span class="cr-tag cr-tag--list" title={`Also in ${name}`}>
@@ -1485,11 +1565,6 @@
 															<span class={`cr-tag ${diffClass(item.difficulty)}`}
 																>{item.difficulty}</span
 															>
-															{#if qFocusMs > 0}
-																<span class="cr-tag cr-tag--focus" title="Focus time spent on this question">
-																	⏱ {formatFocusDuration(qFocusMs)}
-																</span>
-															{/if}
 															{#if item.stars}
 																<span
 																	class="cr-stars"
@@ -1500,75 +1575,55 @@
 																</span>
 															{/if}
 														</span>
-													</div>
-													<div class="cr-row-actions">
-														<button
-															type="button"
-															class="cr-note-btn"
-															class:cr-note-btn--focus={qFocusing}
-															aria-pressed={qFocusing}
-															title={qFocusing
-																? `Focusing on ${item.title}`
-																: `Start Pomodoro focus timer on ${item.title}`}
-															onclick={() =>
-																focusStore.requestFocus({
-																	source: 'prepin',
-																	trackGroup: trackGroupForCategory(item.category),
-																	topicId: item.category,
-																	topicLabel: routeMeta.navLabel,
-																	questionKey: item.pKey,
-																	questionTitle: item.title,
-																	taskId: qTaskId,
-																	taskKind: 'solve',
-																	taskLabel: item.title
-																})}
-														>
-															<svg class="cr-ico cr-ico--xs" aria-hidden="true"
-																><use href="#cr-i-timer" /></svg
+														<div class="cr-row-actions">
+															<ItemStopwatch
+																pKey={item.pKey}
+																title={item.title}
+																category={item.category}
+																moduleId={mod.id}
+															/>
+															<button
+																type="button"
+																class="cr-note-btn cr-note-btn--icon cr-action--secondary"
+																class:cr-note-btn--filled={hasNote}
+																aria-pressed={activeNoteKey === itemNoteKey}
+																title={noteSnippet
+																	? `Note: ${noteSnippet}`
+																	: `Add personal note for ${item.title}`}
+																aria-label={hasNote
+																	? `Edit personal note for ${item.title}`
+																	: `Add personal note for ${item.title}`}
+																onclick={() =>
+																	openNotesDrawer({
+																		noteKey: itemNoteKey,
+																		scope: 'item',
+																		page: 'interview-questions',
+																		title: item.title,
+																		href: qHref,
+																		subtitle: mod.name
+																	})}
 															>
-															<span>{qFocusing ? focusStore.formattedRemaining : 'Focus'}</span>
-														</button>
-														<button
-															type="button"
-															class="cr-note-btn cr-note-btn--icon"
-															class:cr-note-btn--filled={hasNote}
-															aria-pressed={activeNoteKey === itemNoteKey}
-															title={noteSnippet
-																? `Note: ${noteSnippet}`
-																: `Add personal note for ${item.title}`}
-															aria-label={hasNote
-																? `Edit personal note for ${item.title}`
-																: `Add personal note for ${item.title}`}
-															onclick={() =>
-																openNotesDrawer({
-																	noteKey: itemNoteKey,
-																	scope: 'item',
-																	page: 'interview-questions',
-																	title: item.title,
-																	href: qHref,
-																	subtitle: mod.name
-																})}
-														>
-															<svg class="cr-ico cr-ico--xs" aria-hidden="true"
-																><use href="#cr-i-note" /></svg
+																<svg class="cr-ico cr-ico--xs" aria-hidden="true"
+																	><use href="#cr-i-note" /></svg
+																>
+															</button>
+															<EnrollButton
+																seed={questionToCardSeed(item)}
+																onOpenReview={(k) => openReviewDialog('review', k)}
+																onToggled={(added) =>
+																	roadmapStore.showToast(
+																		added ? 'Added to Daily Review' : 'Removed from Daily Review'
+																	)}
+															/>
+															<button
+																type="button"
+																class="cr-note-btn cr-action--secondary"
+																aria-expanded={isOpen}
+																onclick={() => toggleQuestion(item.id)}
 															>
-														</button>
-														<EnrollButton
-															seed={questionToCardSeed(item)}
-															onOpenReview={(k) => openReviewDialog('review', k)}
-															onToggled={(added) =>
-																roadmapStore.showToast(
-																	added ? 'Added to Daily Review' : 'Removed from Daily Review'
-																)}
-														/>
-														<button
-															type="button"
-															class="cr-note-btn"
-															aria-expanded={isOpen}
-															onclick={() => toggleQuestion(item.id)}
-														>
-															Details
-														</button>
+																Details
+															</button>
+														</div>
 													</div>
 												{:else}
 													<button
@@ -1581,6 +1636,38 @@
 														<span class="cr-q-title" class:cr-completed={completed}
 															>{item.title}</span
 														>
+														<span class="cr-q-chevron">
+															<svg class="cr-ico cr-ico--sm" aria-hidden="true"
+																><use href="#cr-i-chevron" /></svg
+															>
+														</span>
+													</button>
+													<QuestionCardMenu
+														menuId={`cr-more-${item.id}`}
+														title={item.title}
+														href={qHref}
+														{hasNote}
+														{noteSnippet}
+														onOpenNote={() =>
+															openNotesDrawer({
+																noteKey: itemNoteKey,
+																scope: 'item',
+																page: 'interview-questions',
+																title: item.title,
+																href: qHref,
+																subtitle: mod.name
+															})}
+														showDetailsToggle={true}
+														detailsOpen={isOpen}
+														onToggleDetails={() => toggleQuestion(item.id)}
+														enrolledSeed={questionToCardSeed(item)}
+														onOpenReview={(k) => openReviewDialog('review', k)}
+														onReviewToggled={(added) =>
+															roadmapStore.showToast(
+																added ? 'Added to Daily Review' : 'Removed from Daily Review'
+															)}
+													/>
+													<div class="cr-q-foot">
 														<span class="cr-q-meta">
 															<span class="cr-tag" class:cr-tag--p0={item.priority === 'P0'}
 																>{item.priority}</span
@@ -1588,83 +1675,53 @@
 															<span class={`cr-tag ${diffClass(item.difficulty)}`}
 																>{item.difficulty}</span
 															>
-															{#if qFocusMs > 0}
-																<span class="cr-tag cr-tag--focus" title="Focus time spent on this question">
-																	⏱ {formatFocusDuration(qFocusMs)}
-																</span>
-															{/if}
 														</span>
-														<span class="cr-q-chevron">
-															<svg class="cr-ico cr-ico--sm" aria-hidden="true"
-																><use href="#cr-i-chevron" /></svg
+														<div class="cr-row-actions">
+															<a
+																class="cr-note-btn cr-detail-link cr-action--secondary"
+																href={qHref}
+																title={`Open full page for ${item.title}`}
 															>
-														</span>
-													</button>
-													<div class="cr-row-actions">
-														<a
-															class="cr-note-btn cr-detail-link"
-															href={qHref}
-															title={`Open full page for ${item.title}`}
-														>
-															Guide
-														</a>
-														<EnrollButton
-															seed={questionToCardSeed(item)}
-															onOpenReview={(k) => openReviewDialog('review', k)}
-															onToggled={(added) =>
-																roadmapStore.showToast(
-																	added ? 'Added to Daily Review' : 'Removed from Daily Review'
-																)}
-														/>
-														<button
-															type="button"
-															class="cr-note-btn"
-															class:cr-note-btn--focus={qFocusing}
-															aria-pressed={qFocusing}
-															title={qFocusing
-																? `Focusing on ${item.title}`
-																: `Start Pomodoro focus timer on ${item.title}`}
-															onclick={() =>
-																focusStore.requestFocus({
-																	source: 'prepin',
-																	trackGroup: trackGroupForCategory(item.category),
-																	topicId: item.category,
-																	topicLabel: routeMeta.navLabel,
-																	questionKey: item.pKey,
-																	questionTitle: item.title,
-																	taskId: qTaskId,
-																	taskKind: 'solve',
-																	taskLabel: item.title
-																})}
-														>
-															<svg class="cr-ico cr-ico--xs" aria-hidden="true"
-																><use href="#cr-i-timer" /></svg
+																Guide
+															</a>
+															<EnrollButton
+																seed={questionToCardSeed(item)}
+																onOpenReview={(k) => openReviewDialog('review', k)}
+																onToggled={(added) =>
+																	roadmapStore.showToast(
+																		added ? 'Added to Daily Review' : 'Removed from Daily Review'
+																	)}
+															/>
+															<ItemStopwatch
+																pKey={item.pKey}
+																title={item.title}
+																category={item.category}
+																moduleId={mod.id}
+															/>
+															<button
+																type="button"
+																class="cr-note-btn cr-action--secondary"
+																class:cr-note-btn--filled={hasNote}
+																aria-pressed={activeNoteKey === itemNoteKey}
+																title={noteSnippet
+																	? `Note: ${noteSnippet}`
+																	: `Add personal note for ${item.title}`}
+																onclick={() =>
+																	openNotesDrawer({
+																		noteKey: itemNoteKey,
+																		scope: 'item',
+																		page: 'interview-questions',
+																		title: item.title,
+																		href: qHref,
+																		subtitle: mod.name
+																	})}
 															>
-															<span>{qFocusing ? focusStore.formattedRemaining : 'Focus'}</span>
-														</button>
-														<button
-															type="button"
-															class="cr-note-btn"
-															class:cr-note-btn--filled={hasNote}
-															aria-pressed={activeNoteKey === itemNoteKey}
-															title={noteSnippet
-																? `Note: ${noteSnippet}`
-																: `Add personal note for ${item.title}`}
-															onclick={() =>
-																openNotesDrawer({
-																	noteKey: itemNoteKey,
-																	scope: 'item',
-																	page: 'interview-questions',
-																	title: item.title,
-																	href: qHref,
-																	subtitle: mod.name
-																})}
-														>
-															<svg class="cr-ico cr-ico--xs" aria-hidden="true"
-																><use href="#cr-i-note" /></svg
-															>
-															<span>{hasNote ? 'Note •' : 'Note'}</span>
-														</button>
+																<svg class="cr-ico cr-ico--xs" aria-hidden="true"
+																	><use href="#cr-i-note" /></svg
+																>
+																<span>{hasNote ? 'Note •' : 'Note'}</span>
+															</button>
+														</div>
 													</div>
 												{/if}
 											</div>
