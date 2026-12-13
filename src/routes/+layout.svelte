@@ -1,15 +1,18 @@
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
-	import { afterNavigate, beforeNavigate } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { page, updated } from '$app/state';
 	import 'highlight.js/styles/github-dark.css';
 	import '$lib/styles/shared-tools.css';
+	import '$lib/styles/interview-questions.css';
 	import '$lib/styles/vice-theme.css';
 	import FocusTimerDock from '$lib/components/FocusTimerDock.svelte';
 	import CompanionStage from '$lib/components/vice/CompanionStage.svelte';
 	import ViceHudOverlay from '$lib/components/vice/ViceHudOverlay.svelte';
 	import {
+		identifyUser,
 		initPostHog,
+		resolvePostHogConfig,
 		syncAnalyticsSuperProperties,
 		trackEvent,
 		trackPageContext
@@ -39,6 +42,9 @@
 
 	afterNavigate(({ to }) => {
 		if (to?.url) {
+			if (!page.error) {
+				roadmapStore.recordVisitedSection(to.url.pathname);
+			}
 			trackPageContext(to.url.pathname, {
 				is_authenticated: Boolean(syncStore.user),
 				due_count: studyStore.dueCount,
@@ -62,14 +68,56 @@
 	});
 
 	$effect(() => {
+		const user = syncStore.user;
+		if (!user) return;
+		identifyUser(user.id, {
+			auth_provider: user.provider,
+			runtime: resolvePostHogConfig().runtime,
+			theme_preference: roadmapStore.themePreference,
+			enrolled_cards_count: studyStore.enrolledCount,
+			due_cards_count: studyStore.dueCount,
+			notes_count: studyStore.noteCount,
+			completed_questions_count: roadmapStore.sidebarDone,
+			focus_sessions_count: focusStore.focusSessionsOnly.length,
+			total_focus_minutes: Math.round(focusStore.totalFocusMs / 60_000),
+			notion_connected: notionStore.connected,
+			notion_has_target: Boolean(notionStore.connection?.targetDatabaseId),
+			daily_review_floor: gamificationStore.contract.dailyReviewFloor,
+			daily_solve_floor: gamificationStore.contract.dailySolveFloor,
+			weekly_active_days_target: gamificationStore.contract.weeklyActiveDaysTarget,
+			strict_calibration_mode: gamificationStore.contract.strictCalibrationMode,
+			shields_count: gamificationStore.ledger.shields,
+			streak_days: gamificationStore.ledger.effectiveStreakDays
+		});
+	});
+
+	$effect(() => {
+		if (typeof document === 'undefined') return;
+		const theme = roadmapStore.resolvedTheme;
+		document.documentElement.dataset.theme = theme;
+		document.documentElement.style.colorScheme = theme === 'light' ? 'light' : 'dark';
+	});
+
+	$effect(() => {
 		viceStore.handleRouteVisit(page.url.pathname);
 	});
 
 	onMount(() => {
 		initPostHog({ appVersion: '1.0.0' });
+		roadmapStore.init();
 		focusStore.init();
 		gamificationStore.init();
 		viceStore.init();
+		const initialSectionTarget = roadmapStore.consumeInitialSectionRedirect(
+			window.location.pathname,
+			window.location.search,
+			window.location.hash
+		);
+		if (initialSectionTarget) {
+			void goto(initialSectionTarget, { replaceState: true });
+		} else if (!page.error) {
+			roadmapStore.recordVisitedSection(window.location.pathname);
+		}
 		trackPageContext(window.location.pathname, {
 			is_authenticated: Boolean(syncStore.user),
 			due_count: studyStore.dueCount,
@@ -82,6 +130,7 @@
 			focusStore.ensureLoaded(),
 			syncStore.init().then(() => notionStore.init())
 		]).then(() => {
+			gamificationStore.syncConsumedShieldTelemetry();
 			trackEvent('app_initialized', {
 				is_authenticated: Boolean(syncStore.user),
 				auth_provider: syncStore.user?.provider ?? null,

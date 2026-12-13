@@ -31,7 +31,7 @@ export const GET: RequestHandler = () => {
 	}
 
 	for (const route of CATEGORY_ROUTES) {
-		if (route.slug === '') continue;
+		if (route.slug === '' || route.category === 'all') continue;
 		const entries = byCategory.get(route.category);
 		if (!entries || entries.length === 0) continue;
 

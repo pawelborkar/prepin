@@ -830,7 +830,9 @@ export function computeDashboardSnapshot(input: DashboardInput): DashboardSnapsh
 	}
 
 	// 4. Category Breakdown (all 10 concrete categories)
-	const byCategory: CategoryProgressRow[] = CATEGORY_ROUTES.filter((r) => r.slug !== '').map(
+	const byCategory: CategoryProgressRow[] = CATEGORY_ROUTES.filter(
+		(r) => r.slug !== '' && r.category !== 'all'
+	).map(
 		(route) => {
 			const items = allQuestions.filter(
 				(q) => q.track === route.track && q.category === route.category
@@ -968,14 +970,14 @@ export function computeDashboardSnapshot(input: DashboardInput): DashboardSnapsh
 	);
 
 	const tracks: TrackRollup[] = [
-		computeRollup('frontend', 'Frontend', 'JS, React & Machine Coding', '/', frontendEntries),
 		computeRollup(
 			'dsa',
 			'DSA (Unique)',
 			'Blind 75, NeetCode 150 & FG 300',
-			'/dsa',
+			'/',
 			dsaUniqueEntries
 		),
+		computeRollup('frontend', 'Frontend', 'JS, React & Machine Coding', '/frontend', frontendEntries),
 		computeRollup('backend', 'Backend (80/20)', 'Python, FastAPI, Postgres & Redis', '/python', backendEntries),
 		computeRollup('ai-systems', 'AI & System Design', 'Applied AI, RAG & Architecture', '/applied-ai', aiSystemsEntries)
 	];

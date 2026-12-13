@@ -102,6 +102,7 @@ export interface PostHogClientLike {
 
 const DEFAULT_US_INGEST = 'https://us.i.posthog.com';
 const DEFAULT_EU_INGEST = 'https://eu.i.posthog.com';
+export const KEY_ANALYTICS_OPT_OUT = 'prepin-analytics-opt-out';
 const SENSITIVE_QUERY_KEYS = new Set([
 	'token',
 	'ticket',
@@ -123,15 +124,39 @@ let clientReady = false;
 let initialized = false;
 let enabled = false;
 let currentIdentifiedId: string | null = null;
+let lastSyncedPersonProps: Record<string, unknown> = {};
+let optedOutState = false;
 let lastPageviewSignature = '';
 let pendingOps: Array<() => void> = [];
+
+function readStoredOptOut(): boolean {
+	if (typeof window === 'undefined') return false;
+	try {
+		return window.localStorage?.getItem(KEY_ANALYTICS_OPT_OUT) === '1';
+	} catch {
+		return false;
+	}
+}
+
+function writeStoredOptOut(optOut: boolean): void {
+	if (typeof window === 'undefined') return;
+	try {
+		if (optOut) {
+			window.localStorage?.setItem(KEY_ANALYTICS_OPT_OUT, '1');
+		} else {
+			window.localStorage?.removeItem(KEY_ANALYTICS_OPT_OUT);
+		}
+	} catch {
+		// Ignore storage errors
+	}
+}
 
 function getClient(): PostHogClientLike | null {
 	return clientOverride ?? loadedClient;
 }
 
 function enqueueOrRun(fn: () => void): void {
-	if (!isAnalyticsEnabled()) return;
+	if (!isAnalyticsEnabled() || optedOutState) return;
 	if (clientReady && getClient()) {
 		fn();
 		return;
@@ -142,6 +167,10 @@ function enqueueOrRun(fn: () => void): void {
 }
 
 function flushPendingOps(): void {
+	if (optedOutState) {
+		pendingOps = [];
+		return;
+	}
 	if (!clientReady || !getClient() || pendingOps.length === 0) return;
 	const ops = pendingOps;
 	pendingOps = [];
@@ -164,6 +193,8 @@ export function _setPostHogClientForTests(mock: PostHogClientLike | null): void 
 	initialized = false;
 	enabled = false;
 	currentIdentifiedId = null;
+	lastSyncedPersonProps = {};
+	optedOutState = false;
 	lastPageviewSignature = '';
 	pendingOps = [];
 }
@@ -328,6 +359,7 @@ export function initPostHog(options?: {
 	const cfg = options?.forceConfig ?? resolvePostHogConfig();
 	initialized = true;
 	enabled = cfg.enabled;
+	optedOutState = readStoredOptOut();
 
 	if (!cfg.enabled) return false;
 
@@ -348,7 +380,8 @@ export function initPostHog(options?: {
 			network_timing: true
 		},
 		person_profiles: 'identified_only',
-		persistence: 'localStorage+cookie',
+		persistence: 'localStorage',
+		opt_out_capturing_by_default: optedOutState,
 		session_recording: {
 			maskAllInputs: true,
 			maskTextSelector: '.os-note-preview, .ph-mask'
@@ -364,6 +397,9 @@ export function initPostHog(options?: {
 
 	if (clientOverride) {
 		clientOverride.init(cfg.apiKey, initOptions);
+		if (optedOutState) {
+			clientOverride.opt_out_capturing();
+		}
 		clientOverride.register(baseSuperProps);
 		clientReady = true;
 		flushPendingOps();
@@ -375,6 +411,9 @@ export function initPostHog(options?: {
 			const client = (mod.default ?? mod.posthog) as unknown as PostHogClientLike;
 			loadedClient = client;
 			client.init(cfg.apiKey, initOptions);
+			if (optedOutState) {
+				client.opt_out_capturing();
+			}
 			client.register(baseSuperProps);
 			clientReady = true;
 			flushPendingOps();
@@ -416,7 +455,7 @@ export function identifyUser(
 	traits?: AnalyticsPersonTraits,
 	onceTraits?: Record<string, unknown>
 ): void {
-	if (!isAnalyticsEnabled() || !userId) return;
+	if (!isAnalyticsEnabled() || optedOutState || !userId) return;
 	const setProps: Record<string, unknown> = {};
 	if (traits) {
 		for (const [k, v] of Object.entries(traits)) {
@@ -426,18 +465,23 @@ export function identifyUser(
 	enqueueOrRun(() => {
 		try {
 			const client = getClient();
-			if (!client) return;
+			if (!client || optedOutState) return;
 			if (currentIdentifiedId !== userId) {
 				currentIdentifiedId = userId;
+				lastSyncedPersonProps = { ...setProps };
 				client.identify(userId, setProps, onceTraits);
-			} else if (
-				Object.keys(setProps).length > 0 ||
-				(onceTraits && Object.keys(onceTraits).length > 0)
-			) {
-				if (typeof client.setPersonProperties === 'function') {
-					client.setPersonProperties(setProps, onceTraits);
-				} else {
-					client.identify(userId, setProps, onceTraits);
+			} else {
+				const changed = Object.entries(setProps).some(
+					([k, v]) => lastSyncedPersonProps[k] !== v
+				);
+				const hasOnce = Boolean(onceTraits && Object.keys(onceTraits).length > 0);
+				if (changed || hasOnce) {
+					lastSyncedPersonProps = { ...lastSyncedPersonProps, ...setProps };
+					if (typeof client.setPersonProperties === 'function') {
+						client.setPersonProperties(setProps, onceTraits);
+					} else {
+						client.identify(userId, setProps, onceTraits);
+					}
 				}
 			}
 		} catch {
@@ -448,6 +492,7 @@ export function identifyUser(
 
 export function resetAnalyticsUser(): void {
 	currentIdentifiedId = null;
+	lastSyncedPersonProps = {};
 	if (!isAnalyticsEnabled()) return;
 	enqueueOrRun(() => {
 		try {
@@ -463,7 +508,7 @@ export function trackPageContext(
 	extra?: Record<string, unknown>
 ): RouteContextInfo {
 	const info = classifyRoute(pathname);
-	if (!isAnalyticsEnabled()) return info;
+	if (!isAnalyticsEnabled() || optedOutState) return info;
 
 	syncAnalyticsSuperProperties({
 		route_group: info.route_group,
@@ -497,7 +542,7 @@ export function captureAnalyticsException(
 }
 
 export function getAnalyticsTracingHeaders(): Record<string, string> {
-	if (!isAnalyticsEnabled() || !clientReady) return {};
+	if (!isAnalyticsEnabled() || optedOutState || !clientReady) return {};
 	try {
 		const client = getClient();
 		if (!client) return {};
@@ -513,20 +558,35 @@ export function getAnalyticsTracingHeaders(): Record<string, string> {
 }
 
 export function setAnalyticsOptOut(optOut: boolean): void {
+	optedOutState = optOut;
+	writeStoredOptOut(optOut);
+	if (optOut) {
+		pendingOps = [];
+	}
 	if (!initialized || !enabled) return;
-	enqueueOrRun(() => {
+	const applyOpt = () => {
 		try {
 			const client = getClient();
 			if (!client) return;
-			if (optOut) client.opt_out_capturing();
-			else client.opt_in_capturing();
+			if (optOut) {
+				client.opt_out_capturing();
+			} else {
+				client.opt_in_capturing();
+				client.capture('analytics_opt_out_changed', { opted_out: false });
+			}
 		} catch {
 			// Ignore
 		}
-	});
+	};
+	if (clientReady && getClient()) {
+		applyOpt();
+	} else if (!optOut) {
+		enqueueOrRun(applyOpt);
+	}
 }
 
 export function isAnalyticsOptedOut(): boolean {
+	if (optedOutState || readStoredOptOut()) return true;
 	if (!initialized || !enabled || !clientReady) return false;
 	try {
 		return Boolean(getClient()?.has_opted_out_capturing());

@@ -23,10 +23,15 @@ import { GET as getLlmsFull } from '../../routes/llms-full.txt/+server';
 import { GET as getSitemap } from '../../routes/sitemap.xml/+server';
 
 describe('SEO Catalog & pSEO Route Generation', () => {
-	it('defines 11 unique category routes with valid SEO metadata lengths', () => {
-		expect(CATEGORY_ROUTES).toHaveLength(11);
+	it('defines 12 unique category routes (DSA first) with valid SEO metadata lengths', () => {
+		expect(CATEGORY_ROUTES).toHaveLength(12);
+		expect(CATEGORY_ROUTES[0].path).toBe('/');
+		expect(CATEGORY_ROUTES[0].group).toBe('dsa');
+		expect(CATEGORY_ROUTES[0].category).toBe('all-dsa');
+		expect(getCategoryItems('all-dsa', 'short')).toHaveLength(338);
+		expect(getCategoryItems('all', 'short')).toHaveLength(158);
 		const paths = CATEGORY_ROUTES.map((r) => r.path);
-		expect(new Set(paths).size).toBe(11);
+		expect(new Set(paths).size).toBe(12);
 
 		for (const route of CATEGORY_ROUTES) {
 			expect(route.title.length).toBeGreaterThan(20);
@@ -132,8 +137,9 @@ describe('Technical SEO Canonical, Clamping & JSON-LD Builders', () => {
 		const res = await getSitemap({} as Parameters<typeof getSitemap>[0]);
 		const xml = await res.text();
 		const locs = [...xml.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]);
-		expect(locs).toHaveLength(218);
+		expect(locs).toHaveLength(219);
 		expect(locs).toContain(`${SITE_URL}/`);
+		expect(locs).toContain(`${SITE_URL}/frontend`);
 		expect(locs).toContain(`${SITE_URL}/about`);
 		expect(locs).toContain(`${SITE_URL}/privacy`);
 		expect(locs).toContain(`${SITE_URL}/terms`);

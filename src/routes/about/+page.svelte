@@ -124,7 +124,8 @@
 					clear privacy and usage terms.
 				</p>
 				<div class="cr-qp-actions">
-					<a class="cr-btn cr-btn--primary" href="/">Frontend Hub</a>
+					<a class="cr-btn cr-btn--primary" href="/">DSA Hub</a>
+					<a class="cr-btn" href="/frontend">Frontend Hub</a>
 					<a class="cr-btn" href="/patterns">DSA Patterns</a>
 					<a class="cr-btn" href="/questions">All Questions</a>
 					<a class="cr-btn" href="/llms.txt">llms.txt</a>

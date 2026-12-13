@@ -1,7 +1,12 @@
 <script lang="ts">
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import { page } from '$app/state';
-	import { trackEvent } from '$lib/analytics/posthog';
+	import {
+		isAnalyticsOptedOut,
+		KEY_ANALYTICS_OPT_OUT,
+		setAnalyticsOptOut,
+		trackEvent
+	} from '$lib/analytics/posthog';
 	import type { NoteDrawerTarget } from '$lib/components/NotesDrawer.svelte';
 	import {
 		allQuestions,
@@ -75,6 +80,7 @@
 	let accountabilityOpen = $state(false);
 	let accountabilityMounted = $state(false);
 	let accountabilityTab = $state<'contract' | 'peers'>('contract');
+	let analyticsOptedOut = $state(false);
 
 	let notesDrawerOpen = $state(false);
 	let notesDrawerMounted = $state(false);
@@ -188,8 +194,15 @@
 		openExportDialog();
 	}
 
+	function toggleAnalyticsOptOut() {
+		const nextOptOut = !analyticsOptedOut;
+		setAnalyticsOptOut(nextOptOut);
+		analyticsOptedOut = nextOptOut;
+		roadmapStore.showToast(nextOptOut ? 'Usage analytics paused' : 'Usage analytics enabled');
+	}
+
 	function isDsaCategory(cat: string) {
-		return cat === 'dsa' || cat === 'blind75' || cat === 'neetcode150';
+		return cat === 'all-dsa' || cat === 'dsa' || cat === 'blind75' || cat === 'neetcode150';
 	}
 
 	function listStats(cat: string, targetTrack: Track = 'short') {
@@ -201,10 +214,25 @@
 	const pct = (done: number, total: number) => (total ? Math.round((done / total) * 100) : 0);
 	const overviewPct = $derived(pct(roadmapStore.sidebarDone, uniqueAllQuestions.length));
 
+	const uniqueDsaItems = (() => {
+		const seen = new Set<string>();
+		const res: typeof allQuestions = [];
+		for (const item of allQuestions) {
+			if (item.track !== 'short' || !isDsaCategory(item.category) || seen.has(item.pKey)) continue;
+			seen.add(item.pKey);
+			res.push(item);
+		}
+		return res;
+	})();
+
 	const shortFrontendCount = allQuestions.filter(
 		(i) => i.track === 'short' && !isDsaCategory(i.category)
 	).length;
 	const navCounts = $derived({
+		allDsa: {
+			done: uniqueDsaItems.filter((i) => roadmapStore.isChecked(i)).length,
+			total: uniqueDsaItems.length
+		},
 		python: listStats('python', 'long'),
 		database: listStats('database', 'long'),
 		ai: listStats('ai', 'long'),
@@ -230,6 +258,13 @@
 	});
 
 	onMount(() => {
+		analyticsOptedOut = isAnalyticsOptedOut();
+		const onStorageOptOut = (e: StorageEvent) => {
+			if (e.key === KEY_ANALYTICS_OPT_OUT) {
+				analyticsOptedOut = isAnalyticsOptedOut();
+			}
+		};
+		window.addEventListener('storage', onStorageOptOut);
 		roadmapStore.init();
 		gamificationStore.init();
 		void studyStore.ensureLoaded().then(async () => {
@@ -289,6 +324,7 @@
 
 		return () => {
 			detachMorePopover();
+			window.removeEventListener('storage', onStorageOptOut);
 			clearTimeout(closeFallbackTimer);
 			window.removeEventListener('keydown', onKeyDown);
 			if (!supportsScrollTimeline && scrollerEl) {
@@ -491,6 +527,9 @@
 			<symbol id="cr-i-more" viewBox="0 0 24 24"
 				><circle cx="5" cy="12" r="1.25" /><circle cx="12" cy="12" r="1.25" /><circle cx="19" cy="12" r="1.25" /></symbol
 			>
+			<symbol id="cr-i-shield" viewBox="0 0 24 24"
+				><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" /></symbol
+			>
 		</defs></svg>
 
 	<div class="cr-drawer-backdrop" aria-hidden="true"></div>
@@ -560,12 +599,72 @@
 						</a>
 					</nav>
 
-					<div class="cr-nav-label">Frontend</div>
-					<nav class="cr-nav" aria-label="Frontend interview categories">
+					<div class="cr-nav-label">DSA</div>
+					<nav class="cr-nav" aria-label="DSA problem lists">
 						<a
 							href="/"
 							class="cr-nav-item"
 							aria-current={activePath === '/' ? 'page' : undefined}
+							onclick={handleNavClick}
+						>
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-grid" /></svg> All DSA
+							<span class="cr-trailing">{navCounts.allDsa.done}/{navCounts.allDsa.total}</span>
+						</a>
+						<a
+							href="/blind-75"
+							class="cr-nav-item"
+							aria-current={activePath === '/blind-75' ? 'page' : undefined}
+							onclick={handleNavClick}
+						>
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-target" /></svg> Blind 75
+							<span class="cr-trailing">{navCounts.blind75.done}/{navCounts.blind75.total}</span>
+						</a>
+						<a
+							href="/neetcode-150"
+							class="cr-nav-item"
+							aria-current={activePath === '/neetcode-150' ? 'page' : undefined}
+							onclick={handleNavClick}
+						>
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-layers" /></svg> NeetCode 150
+							<span class="cr-trailing"
+								>{navCounts.neetcode150.done}/{navCounts.neetcode150.total}</span
+							>
+						</a>
+						<a
+							href="/dsa"
+							class="cr-nav-item"
+							aria-current={activePath === '/dsa' ? 'page' : undefined}
+							onclick={handleNavClick}
+						>
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-book" /></svg> MeetAPro FG 300
+							<span class="cr-trailing">{navCounts.dsa.done}/{navCounts.dsa.total}</span>
+						</a>
+						<a
+							href="/patterns"
+							class="cr-nav-item"
+							aria-current={activePath.startsWith('/patterns') ? 'page' : undefined}
+							onclick={handleNavClick}
+						>
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-activity" /></svg> Patterns &amp; Algos
+							<span class="cr-trailing">{patternHubCount}</span>
+						</a>
+						<a
+							href="/data-structures"
+							class="cr-nav-item"
+							aria-current={activePath.startsWith('/data-structures') ? 'page' : undefined}
+							onclick={handleNavClick}
+						>
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-grid" /></svg> Data Structures
+							<span class="cr-trailing">{dsHubCount}</span>
+						</a>
+					</nav>
+
+					<div class="cr-nav-label">Frontend</div>
+					<nav class="cr-nav" aria-label="Frontend interview categories">
+						<a
+							href="/frontend"
+							class="cr-nav-item"
+							aria-current={activePath === '/frontend' ? 'page' : undefined}
 							onclick={handleNavClick}
 						>
 							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-grid" /></svg> All frontend
@@ -632,57 +731,6 @@
 						</a>
 					</nav>
 
-					<div class="cr-nav-label">DSA</div>
-					<nav class="cr-nav" aria-label="DSA problem lists">
-						<a
-							href="/blind-75"
-							class="cr-nav-item"
-							aria-current={activePath === '/blind-75' ? 'page' : undefined}
-							onclick={handleNavClick}
-						>
-							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-target" /></svg> Blind 75
-							<span class="cr-trailing">{navCounts.blind75.done}/{navCounts.blind75.total}</span>
-						</a>
-						<a
-							href="/neetcode-150"
-							class="cr-nav-item"
-							aria-current={activePath === '/neetcode-150' ? 'page' : undefined}
-							onclick={handleNavClick}
-						>
-							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-layers" /></svg> NeetCode 150
-							<span class="cr-trailing"
-								>{navCounts.neetcode150.done}/{navCounts.neetcode150.total}</span
-							>
-						</a>
-						<a
-							href="/dsa"
-							class="cr-nav-item"
-							aria-current={activePath === '/dsa' ? 'page' : undefined}
-							onclick={handleNavClick}
-						>
-							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-book" /></svg> MeetAPro FG 300
-							<span class="cr-trailing">{navCounts.dsa.done}/{navCounts.dsa.total}</span>
-						</a>
-						<a
-							href="/patterns"
-							class="cr-nav-item"
-							aria-current={activePath.startsWith('/patterns') ? 'page' : undefined}
-							onclick={handleNavClick}
-						>
-							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-activity" /></svg> Patterns &amp; Algos
-							<span class="cr-trailing">{patternHubCount}</span>
-						</a>
-						<a
-							href="/data-structures"
-							class="cr-nav-item"
-							aria-current={activePath.startsWith('/data-structures') ? 'page' : undefined}
-							onclick={handleNavClick}
-						>
-							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-grid" /></svg> Data Structures
-							<span class="cr-trailing">{dsHubCount}</span>
-						</a>
-					</nav>
-
 					<div class="cr-nav-label">System Design &amp; Index</div>
 					<nav class="cr-nav" aria-label="System design and directory">
 						<a
@@ -737,6 +785,20 @@
 						>
 							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-export" /></svg>
 							<span>Export &amp; Restore</span>
+						</button>
+						<button
+							type="button"
+							class="cr-nav-item cr-side-export"
+							role="switch"
+							aria-checked={!analyticsOptedOut}
+							title={analyticsOptedOut
+								? 'Usage analytics paused on this device — click to enable'
+								: 'First-party usage analytics active — click to opt out'}
+							onclick={toggleAnalyticsOptOut}
+						>
+							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-shield" /></svg>
+							<span>Usage Analytics</span>
+							<span class="cr-trailing">{analyticsOptedOut ? 'Off' : 'On'}</span>
 						</button>
 					</div>
 				</div>
@@ -980,6 +1042,15 @@
 							<svg class="cr-ico cr-ico--xs" aria-hidden="true"><use href="#cr-i-monitor" /></svg>
 							<span>System</span>
 						</button>
+						<button
+							type="button"
+							class="cr-pop-theme-btn"
+							aria-pressed={roadmapStore.themePreference === 'vice'}
+							onclick={() => roadmapStore.setTheme('vice')}
+						>
+							<svg class="cr-ico cr-ico--xs" aria-hidden="true"><use href="#cr-i-vice" /></svg>
+							<span>Vice City</span>
+						</button>
 					</div>
 				</div>
 				<button
@@ -1071,14 +1142,16 @@
 							Applied AI RAG pipelines &amp; evaluations, and distributed system design.
 						</p>
 						<nav class="cr-tech-tags" aria-label="Interview topic hubs">
+							<a class="cr-tag cr-tag--link" href="/">All DSA</a>
+							<a class="cr-tag cr-tag--link" href="/blind-75">Blind 75</a>
+							<a class="cr-tag cr-tag--link" href="/neetcode-150">NeetCode 150</a>
+							<a class="cr-tag cr-tag--link" href="/dsa">DSA · MeetAPro FG 300</a>
+							<a class="cr-tag cr-tag--link" href="/patterns">DSA Patterns</a>
+							<a class="cr-tag cr-tag--link" href="/data-structures">Data Structures</a>
+							<a class="cr-tag cr-tag--link" href="/frontend">All Frontend</a>
 							<a class="cr-tag cr-tag--link" href="/javascript">JavaScript &amp; Event Loop</a>
 							<a class="cr-tag cr-tag--link" href="/react">React Hooks &amp; Reconciliation</a>
 							<a class="cr-tag cr-tag--link" href="/machine-coding">Machine Coding UI LLD</a>
-							<a class="cr-tag cr-tag--link" href="/dsa">DSA · MeetAPro FG 300</a>
-							<a class="cr-tag cr-tag--link" href="/blind-75">Blind 75</a>
-							<a class="cr-tag cr-tag--link" href="/neetcode-150">NeetCode 150</a>
-							<a class="cr-tag cr-tag--link" href="/patterns">DSA Patterns</a>
-							<a class="cr-tag cr-tag--link" href="/data-structures">Data Structures</a>
 							<a class="cr-tag cr-tag--link" href="/python">Python &amp; FastAPI</a>
 							<a class="cr-tag cr-tag--link" href="/postgresql-redis">PostgreSQL &amp; Redis</a>
 							<a class="cr-tag cr-tag--link" href="/applied-ai">Applied AI, LLMs &amp; RAG</a>

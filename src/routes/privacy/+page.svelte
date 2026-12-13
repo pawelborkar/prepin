@@ -106,13 +106,23 @@
 			</section>
 
 			<section>
-				<h2>5. Infrastructure, Cookies &amp; Security</h2>
+				<h2>5. Infrastructure, Cookies, Analytics &amp; Security</h2>
 				<p>
 					Prepin runs on Cloudflare Pages, Cloudflare Workers/Functions, and Cloudflare D1.
 					Authentication relies on a single strictly necessary <code>HttpOnly</code>,{' '}
 					<code>SameSite=Lax</code>, <code>Secure</code> session cookie (<code>os_session</code>)
 					and a short-lived OAuth state cookie (<code>os_oauth_state</code>) used solely to prevent
 					CSRF during sign-in. We do not set third-party advertising cookies.
+				</p>
+				<p>
+					<strong>First-Party Product Analytics (PostHog):</strong> Prepin uses PostHog routed
+					through our own <code>/ingest</code> proxy with cookieless <code>localStorage</code>{' '}
+					persistence to measure study flows, reliability, and performance. Person Profiles are
+					created only when you sign in to sync your account; unauthenticated visitors remain
+					anonymous. Session replay masks all inputs and private note previews (<code>.os-note-preview</code>,{' '}
+					<code>.ph-mask</code>), and sensitive OAuth query parameters are redacted before leaving
+					your browser. You can pause or resume analytics on this device at any time using the{' '}
+					<strong>Usage Analytics</strong> toggle at the bottom of the sidebar.
 				</p>
 			</section>
 

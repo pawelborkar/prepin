@@ -8,6 +8,7 @@ import {
 	initPostHog,
 	isAnalyticsEnabled,
 	isAnalyticsOptedOut,
+	KEY_ANALYTICS_OPT_OUT,
 	resetAnalyticsUser,
 	resolvePostHogConfig,
 	sanitizeAnalyticsUrl,
@@ -93,6 +94,12 @@ describe('PostHog client analytics configuration & routing', () => {
 		expect(classifyRoute('/')).toEqual({
 			path: '/',
 			route_group: 'index',
+			category: 'all-dsa',
+			track: 'short'
+		});
+		expect(classifyRoute('/frontend')).toEqual({
+			path: '/frontend',
+			route_group: 'category',
 			category: 'all',
 			track: 'short'
 		});
@@ -159,9 +166,23 @@ describe('PostHog client analytics configuration & routing', () => {
 describe('PostHog client wrapper lifecycle & tracking', () => {
 	const origWindow = globalThis.window;
 
+	function makeStorageMock(initial: Record<string, string> = {}) {
+		const map = new Map<string, string>(Object.entries(initial));
+		return {
+			getItem: (k: string) => map.get(k) ?? null,
+			setItem: (k: string, v: string) => {
+				map.set(k, v);
+			},
+			removeItem: (k: string) => {
+				map.delete(k);
+			}
+		};
+	}
+
 	beforeEach(() => {
 		(globalThis as Record<string, unknown>).window = {
-			location: { host: 'prepin.pawel.in', pathname: '/dashboard' }
+			location: { host: 'prepin.pawel.in', pathname: '/dashboard' },
+			localStorage: makeStorageMock()
 		};
 	});
 
@@ -198,13 +219,17 @@ describe('PostHog client wrapper lifecycle & tracking', () => {
 				capture_pageview: 'history_change',
 				capture_pageleave: true,
 				capture_exceptions: true,
-				person_profiles: 'identified_only'
+				person_profiles: 'identified_only',
+				persistence: 'localStorage',
+				opt_out_capturing_by_default: false
 			})
 		);
 
 		identifyUser('github:42', { auth_provider: 'github', notes_count: 3 });
+		identifyUser('github:42', { auth_provider: 'github', notes_count: 3 });
 		identifyUser('github:42', { notes_count: 4 });
 		expect(mock.identify).toHaveBeenCalledTimes(1);
+		expect(mock.setPersonProperties).toHaveBeenCalledTimes(1);
 		expect(mock.setPersonProperties).toHaveBeenCalledWith({ notes_count: 4 }, undefined);
 
 		syncAnalyticsSuperProperties({ theme_preference: 'dark', is_authenticated: true });
@@ -235,5 +260,51 @@ describe('PostHog client wrapper lifecycle & tracking', () => {
 
 		resetAnalyticsUser();
 		expect(mock.reset).toHaveBeenCalledTimes(1);
+	});
+
+	it('respects stored opt-out across init, suppresses capture/headers, and resumes on opt-in', () => {
+		(globalThis as Record<string, unknown>).window = {
+			location: { host: 'prepin.pawel.in', pathname: '/' },
+			localStorage: makeStorageMock({ [KEY_ANALYTICS_OPT_OUT]: '1' })
+		};
+
+		const mock = createMockClient();
+		_setPostHogClientForTests(mock);
+
+		initPostHog({
+			appVersion: '1.0.0',
+			forceConfig: {
+				enabled: true,
+				apiKey: 'phc_test_123',
+				apiHost: '/ingest',
+				uiHost: 'https://us.posthog.com',
+				runtime: 'web'
+			}
+		});
+
+		expect(isAnalyticsOptedOut()).toBe(true);
+		expect(mock.init).toHaveBeenCalledWith(
+			'phc_test_123',
+			expect.objectContaining({
+				persistence: 'localStorage',
+				opt_out_capturing_by_default: true
+			})
+		);
+		expect(mock.opt_out_capturing).toHaveBeenCalledTimes(1);
+
+		trackEvent('question_completion_toggled', { completed: true });
+		trackPageContext('/dsa');
+		identifyUser('google:99', { streak_days: 5 });
+		expect(mock.capture).not.toHaveBeenCalled();
+		expect(mock.identify).not.toHaveBeenCalled();
+		expect(getAnalyticsTracingHeaders()).toEqual({});
+
+		setAnalyticsOptOut(false);
+		expect(isAnalyticsOptedOut()).toBe(false);
+		expect(mock.opt_in_capturing).toHaveBeenCalledTimes(1);
+		expect(mock.capture).toHaveBeenCalledWith('analytics_opt_out_changed', { opted_out: false });
+
+		trackEvent('srs_card_reviewed', { suspect_speed: false });
+		expect(mock.capture).toHaveBeenCalledWith('srs_card_reviewed', { suspect_speed: false });
 	});
 });

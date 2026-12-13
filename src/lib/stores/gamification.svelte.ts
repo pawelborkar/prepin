@@ -18,6 +18,7 @@ import type { Rating } from 'ts-fsrs';
 
 export const KEY_GAMIFICATION = 'os_gamification_v1';
 export const MAX_CALIBRATION_SAMPLES = 400;
+const KEY_SEEN_SHIELD_CONSUMED = 'prepin-seen-shield-consumed-v1';
 
 function sanitizeContract(raw: Partial<CommitmentContract> | undefined): CommitmentContract {
 	const base = createDefaultContract(0);
@@ -220,20 +221,61 @@ class GamificationStore {
 		elapsedSec: number;
 		reviewAt: number;
 	}): CalibrationSample {
+		const prevShields = this.ledger.shields;
 		const sample = createCalibrationSample(params);
 		this.calibrationSamples = [sample, ...this.calibrationSamples].slice(0, MAX_CALIBRATION_SAMPLES);
 
 		// Latch any newly completed repair quests
-		const completedKeys = this.repairQuests.filter((q) => q.completed).map((q) => q.cardKey);
-		if (completedKeys.length > 0) {
-			const merged = new Set([...this.repairedQuestKeys, ...completedKeys]);
-			if (merged.size !== this.repairedQuestKeys.length) {
-				this.repairedQuestKeys = [...merged];
+		const newlyCompleted = this.repairQuests.filter(
+			(q) => q.completed && !this.repairedQuestKeys.includes(q.cardKey)
+		);
+		if (newlyCompleted.length > 0) {
+			this.repairedQuestKeys = [...this.repairedQuestKeys, ...newlyCompleted.map((q) => q.cardKey)];
+			for (const quest of newlyCompleted) {
+				trackEvent('repair_quest_completed', {
+					card_key: quest.cardKey,
+					category: quest.category,
+					reason: quest.reason,
+					lapses: quest.lapses,
+					total_repaired_count: this.repairedQuestKeys.length
+				});
 			}
+		}
+
+		const nextLedger = this.ledger;
+		if (nextLedger.shields !== prevShields) {
+			const latestEvent = nextLedger.shieldEvents.at(-1);
+			trackEvent('habit_shield_changed', {
+				kind: nextLedger.shields > prevShields ? 'earned' : 'consumed',
+				delta: nextLedger.shields - prevShields,
+				shields_count: nextLedger.shields,
+				reason: latestEvent?.reason ?? 'Calibration & repair mastery'
+			});
 		}
 
 		this.persist(true);
 		return sample;
+	}
+
+	syncConsumedShieldTelemetry(): void {
+		if (typeof window === 'undefined') return;
+		const ledger = this.ledger;
+		const latestConsumed = [...ledger.shieldEvents].reverse().find((e) => e.kind === 'consumed');
+		if (!latestConsumed) return;
+		const sig = `${latestConsumed.dateKey}:${latestConsumed.delta}`;
+		try {
+			if (window.localStorage.getItem(KEY_SEEN_SHIELD_CONSUMED) === sig) return;
+			window.localStorage.setItem(KEY_SEEN_SHIELD_CONSUMED, sig);
+		} catch {
+			return;
+		}
+		trackEvent('habit_shield_changed', {
+			kind: 'consumed',
+			delta: latestConsumed.delta,
+			shields_count: ledger.shields,
+			date_key: latestConsumed.dateKey,
+			reason: latestConsumed.reason
+		});
 	}
 
 	undoCalibrationSample(cardKey: string, reviewAt: number): void {

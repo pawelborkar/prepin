@@ -2,13 +2,48 @@ import { trackEvent } from '$lib/analytics/posthog';
 import { allQuestions, progressKey } from '$lib/data/interviewQuestions';
 import type { FlattenedQuestion, QuestionItem } from '$lib/data/types';
 import type { ResolvedTheme, ThemePreference } from '$lib/gamification/viceTypes';
+import {
+	CATEGORY_ROUTES,
+	dataStructureEntryBySlug,
+	patternEntryBySlug
+} from '$lib/seo/catalog';
 import { syncStore } from '$lib/stores/sync.svelte';
 
 export const KEY_PROGRESS = 'cr-roadmap-checks-v1';
 export const KEY_HISTORY = 'cr-roadmap-activity-v1';
 export const KEY_THEME = 'cr-roadmap-theme-v1';
 export const KEY_SIDEBAR = 'cr-roadmap-sidebar-v1';
+export const KEY_LAST_SECTION = 'cr-roadmap-last-section-v1';
 export const QUEUE_KEY = 'cr-roadmap-concept-queue-v1';
+const KEY_SESSION_LANDED = 'cr-roadmap-session-landed-v1';
+
+const STATIC_SECTION_PATHS = new Set<string>([
+	...CATEGORY_ROUTES.map((r) => r.path),
+	'/dashboard',
+	'/notes',
+	'/questions',
+	'/patterns',
+	'/data-structures'
+]);
+
+export function normalizeSectionPath(pathname: string): string {
+	if (!pathname) return '/';
+	const clean = pathname.split('?')[0].split('#')[0];
+	if (clean === '/') return '/';
+	return clean.replace(/\/+$/, '') || '/';
+}
+
+export function isRememberableSection(pathname: string): boolean {
+	const path = normalizeSectionPath(pathname);
+	if (STATIC_SECTION_PATHS.has(path)) return true;
+	if (path.startsWith('/patterns/')) {
+		return Boolean(patternEntryBySlug(path.slice('/patterns/'.length)));
+	}
+	if (path.startsWith('/data-structures/')) {
+		return Boolean(dataStructureEntryBySlug(path.slice('/data-structures/'.length)));
+	}
+	return false;
+}
 
 const validProgressKeys = new Set(allQuestions.map((q) => q.pKey));
 const legacyKeyMap = new Map(allQuestions.map((q) => [q.id, q.pKey]));
@@ -90,10 +125,12 @@ class RoadmapStore {
 	themePreference = $state<ThemePreference>('dark');
 	systemDark = $state(true);
 	desktopSidebarCollapsed = $state(false);
+	lastVisitedSection = $state<string>('/');
 	toastMsg = $state('');
 	toastVisible = $state(false);
 
 	private initialized = false;
+	private sessionLanded = false;
 	private toastTimer: ReturnType<typeof setTimeout> | undefined;
 
 	readonly resolvedTheme = $derived<ResolvedTheme>(
@@ -140,6 +177,58 @@ class RoadmapStore {
 			this.themePreference = savedTheme;
 		}
 		this.desktopSidebarCollapsed = storage.get<boolean>(KEY_SIDEBAR, false) === true;
+		if (typeof window !== 'undefined') {
+			try {
+				const savedSection = window.localStorage.getItem(KEY_LAST_SECTION);
+				if (savedSection && isRememberableSection(savedSection)) {
+					this.lastVisitedSection = normalizeSectionPath(savedSection);
+				}
+			} catch {
+				// Ignore storage errors
+			}
+		}
+	}
+
+	recordVisitedSection(pathname: string): void {
+		const path = normalizeSectionPath(pathname);
+		if (!isRememberableSection(path)) return;
+		this.lastVisitedSection = path;
+		if (typeof window === 'undefined') return;
+		try {
+			window.localStorage.setItem(KEY_LAST_SECTION, path);
+		} catch {
+			// Ignore storage errors
+		}
+	}
+
+	consumeInitialSectionRedirect(pathname: string, search = '', hash = ''): string | null {
+		if (typeof window === 'undefined') return null;
+		let alreadyLanded = this.sessionLanded;
+		try {
+			if (window.sessionStorage.getItem(KEY_SESSION_LANDED) === '1') {
+				alreadyLanded = true;
+			} else {
+				window.sessionStorage.setItem(KEY_SESSION_LANDED, '1');
+			}
+		} catch {
+			// Ignore sessionStorage errors
+		}
+		this.sessionLanded = true;
+		if (alreadyLanded) return null;
+
+		const path = normalizeSectionPath(pathname);
+		if (path !== '/' || search || hash) return null;
+
+		try {
+			const saved = window.localStorage.getItem(KEY_LAST_SECTION);
+			if (saved && isRememberableSection(saved)) {
+				const target = normalizeSectionPath(saved);
+				if (target !== '/') return target;
+			}
+		} catch {
+			// Ignore localStorage errors
+		}
+		return null;
 	}
 
 	setTheme(choice: ThemePreference) {

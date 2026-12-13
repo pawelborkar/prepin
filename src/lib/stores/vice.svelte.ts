@@ -1,4 +1,6 @@
+import { trackEvent } from '$lib/analytics/posthog';
 import { brierToCalibrationPoints } from '$lib/gamification/calibration';
+import { toLocalDateKey } from '$lib/gamification/commitment';
 import type { CalibrationSample } from '$lib/gamification/types';
 import {
 	COMPANION_ORDER,
@@ -29,6 +31,7 @@ import { studyStore } from '$lib/stores/study.svelte';
 import { launchViceConfetti } from '$lib/utils/viceConfetti';
 
 export const KEY_VICE = 'os_vice_v1';
+const KEY_TRACKED_DAILY_CONTRACTS = 'prepin-vice-daily-contracts-v1';
 
 export type ViceHubTab = 'heist' | 'crew' | 'trophies' | 'settings';
 
@@ -273,9 +276,11 @@ class ViceStore {
 	}
 
 	setHudEnabled(enabled: boolean): void {
+		if (this.hudEnabled === enabled) return;
 		this.hudEnabled = enabled;
 		if (!enabled) this.radarOpen = false;
 		this.persist();
+		trackEvent('vice_hud_toggled', { enabled });
 	}
 
 	toggleHud(): void {
@@ -283,8 +288,14 @@ class ViceStore {
 	}
 
 	setCompanionEnabled(enabled: boolean): void {
+		if (this.companionEnabled === enabled) return;
 		this.companionEnabled = enabled;
 		this.persist();
+		trackEvent('vice_companion_toggled', {
+			enabled,
+			active_companion_id: this.activeCompanionId,
+			squad_mode: this.squadMode
+		});
 		if (enabled) {
 			this.react('greeting', 'idle');
 		}
@@ -295,19 +306,25 @@ class ViceStore {
 	}
 
 	setSoundEnabled(enabled: boolean): void {
+		if (this.soundEnabled === enabled) return;
 		this.soundEnabled = enabled;
 		this.persist();
+		trackEvent('vice_settings_changed', { setting: 'sound_enabled', value: enabled });
 		if (enabled) this.playChime('mission');
 	}
 
 	setPatrolMode(mode: CompanionPatrolMode): void {
+		if (this.patrolMode === mode) return;
 		this.patrolMode = mode;
 		this.persist();
+		trackEvent('vice_settings_changed', { setting: 'patrol_mode', value: mode });
 	}
 
 	setSquadMode(mode: CompanionSquadMode): void {
+		if (this.squadMode === mode) return;
 		this.squadMode = mode;
 		this.persist();
+		trackEvent('vice_settings_changed', { setting: 'squad_mode', value: mode });
 	}
 
 	cycleCompanion(delta: 1 | -1 = 1): void {
@@ -317,23 +334,31 @@ class ViceStore {
 	}
 
 	setSecondaryCompanion(id: CompanionId): void {
+		if (this.secondaryCompanionId === id) return;
 		this.secondaryCompanionId = id;
 		this.persist();
+		trackEvent('vice_settings_changed', { setting: 'secondary_companion', value: id });
 	}
 
 	setAutoZenDuringFocus(enabled: boolean): void {
+		if (this.autoZenDuringFocus === enabled) return;
 		this.autoZenDuringFocus = enabled;
 		this.persist();
+		trackEvent('vice_settings_changed', { setting: 'auto_zen_during_focus', value: enabled });
 	}
 
 	setAutoTagIn(enabled: boolean): void {
+		if (this.autoTagIn === enabled) return;
 		this.autoTagIn = enabled;
 		this.persist();
+		trackEvent('vice_settings_changed', { setting: 'auto_tag_in', value: enabled });
 	}
 
 	setActiveCompanion(id: CompanionId): void {
+		if (this.activeCompanionId === id) return;
 		this.activeCompanionId = id;
 		this.persist();
+		trackEvent('vice_settings_changed', { setting: 'active_companion', value: id });
 		if (this.companionEnabled) {
 			this.react('greeting', 'celebrate');
 		}
@@ -411,6 +436,13 @@ class ViceStore {
 			this.hudEnabled = true;
 			this.companionEnabled = true;
 			this.persist();
+			trackEvent('vice_hud_toggled', { enabled: true, source: 'vice_theme_auto' });
+			trackEvent('vice_companion_toggled', {
+				enabled: true,
+				active_companion_id: this.activeCompanionId,
+				squad_mode: this.squadMode,
+				source: 'vice_theme_auto'
+			});
 			this.react('greeting', 'celebrate');
 		}
 	}
@@ -480,16 +512,62 @@ class ViceStore {
 		this.syncMilestones();
 	}
 
+	private trackCompletedDailyContracts(snap: ViceSnapshot): void {
+		if (typeof window === 'undefined') return;
+		const todayKey = toLocalDateKey(new Date());
+		let recordedIds: string[] = [];
+		try {
+			const raw = window.localStorage.getItem(KEY_TRACKED_DAILY_CONTRACTS);
+			if (raw) {
+				const parsed = JSON.parse(raw) as { dateKey?: string; ids?: unknown };
+				if (parsed?.dateKey === todayKey && Array.isArray(parsed.ids)) {
+					recordedIds = parsed.ids.filter((x): x is string => typeof x === 'string');
+				}
+			}
+		} catch {
+			// Ignore storage errors
+		}
+		const newlyCompleted = snap.dailyContracts.filter(
+			(c) => c.completed && !recordedIds.includes(c.id)
+		);
+		if (newlyCompleted.length === 0) return;
+
+		const nextIds = [...new Set([...recordedIds, ...newlyCompleted.map((c) => c.id)])];
+		try {
+			window.localStorage.setItem(
+				KEY_TRACKED_DAILY_CONTRACTS,
+				JSON.stringify({ dateKey: todayKey, ids: nextIds })
+			);
+		} catch {
+			// Ignore storage errors
+		}
+		for (const contract of newlyCompleted) {
+			trackEvent('vice_daily_contract_completed', {
+				contract_id: contract.id,
+				title: contract.title,
+				reward_cash: contract.rewardCash,
+				reward_rp: contract.rewardRp
+			});
+		}
+	}
+
 	syncMilestones(): void {
 		const snap = this.snapshot;
-		let changed = false;
+		this.trackCompletedDailyContracts(snap);
 
 		const newlyUnlocked = snap.trophies.filter(
 			(t) => t.unlocked && !this.unlockedTrophyIds.includes(t.id)
 		);
 		if (newlyUnlocked.length > 0) {
 			this.unlockedTrophyIds = [...this.unlockedTrophyIds, ...newlyUnlocked.map((t) => t.id)];
-			changed = true;
+			for (const trophy of newlyUnlocked) {
+				trackEvent('vice_trophy_unlocked', {
+					trophy_id: trophy.id,
+					title: trophy.title,
+					tier: trophy.tier,
+					category: trophy.category
+				});
+			}
 			const first = newlyUnlocked[0];
 			this.enqueueBanner({
 				kicker: `${first.tier.toUpperCase()} TROPHY UNLOCKED`,
@@ -506,7 +584,12 @@ class ViceStore {
 			!this.claimedHeistWeeks.includes(snap.weeklyHeist.weekKey)
 		) {
 			this.claimedHeistWeeks = [...this.claimedHeistWeeks, snap.weeklyHeist.weekKey];
-			changed = true;
+			trackEvent('vice_heist_claimed', {
+				week_key: snap.weeklyHeist.weekKey,
+				title: snap.weeklyHeist.title,
+				payout_cash: HEIST_PAYOUT_CASH,
+				payout_rp: HEIST_PAYOUT_RP
+			});
 			this.enqueueBanner({
 				kicker: 'WEEKLY HEIST COMPLETE',
 				title: snap.weeklyHeist.title,
@@ -518,11 +601,7 @@ class ViceStore {
 			launchViceConfetti({ count: 72 });
 		}
 
-		if (changed) {
-			this.persist();
-		} else {
-			this.persist();
-		}
+		this.persist();
 	}
 
 	react(key: CompanionDialogueKey, pose: CompanionPose, withDuoCrossTalk = false): void {

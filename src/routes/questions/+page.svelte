@@ -54,7 +54,7 @@
 		}
 	}
 
-	const categoryTabs = CATEGORY_ROUTES.filter((r) => r.slug !== '');
+	const categoryTabs = CATEGORY_ROUTES.filter((r) => r.slug !== '' && r.category !== 'all');
 
 	const filteredEntries = $derived.by(() => {
 		const q = search.trim().toLowerCase();

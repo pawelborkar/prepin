@@ -50,7 +50,7 @@
 
 	const MAX_ANSWER = 8000;
 	const isDsaCategory = (cat: string) =>
-		cat === 'dsa' || cat === 'blind75' || cat === 'neetcode150';
+		cat === 'all-dsa' || cat === 'dsa' || cat === 'blind75' || cat === 'neetcode150';
 	const listDisplayLabel: Record<string, string> = {
 		'MeetAPro FG 300': 'FG 300',
 		'Blind 75': 'Blind 75',
@@ -208,7 +208,7 @@
 			mount: () => document.getElementById('cr-app'),
 			setTrack: (next: Track) =>
 				void goto(next === 'long' ? '/python' : '/'),
-			setTheme: (choice: 'light' | 'dark' | 'system') => roadmapStore.setTheme(choice),
+			setTheme: (choice: 'light' | 'dark' | 'system' | 'vice') => roadmapStore.setTheme(choice),
 			getProgress: () => {
 				const uniqueAll = new Set(allQuestions.map((q) => q.pKey));
 				const completed = [...uniqueAll].filter((k) => roadmapStore.checks[k]).length;
@@ -273,22 +273,14 @@
 		return { done, total: items.length, items };
 	}
 
+	const categoryModules = $derived(getCategoryModules(routeMeta.category, routeMeta.track));
+	const categoryItems = $derived(getCategoryItems(routeMeta.category, routeMeta.track));
 	const isDsaView = $derived(track === 'short' && isDsaCategory(category));
 	const isLong = $derived(track === 'long');
-	const hasOutputMod = $derived(
-		modules.some(
-			(m) => m.track === track && (category === 'all' || m.category === category) && moduleKind(m) === 'output'
-		)
-	);
+	const hasOutputMod = $derived(categoryModules.some((m) => moduleKind(m) === 'output'));
 	const inQueue = $derived(track === 'short' && format === 'concept' && !isDsaView);
 
-	const statItems = $derived.by(() =>
-		isDsaView
-			? listStats(category).items
-			: category !== 'all'
-				? allQuestions.filter((item) => item.track === track && item.category === category)
-				: uniqueTrackQuestions(track)
-	);
+	const statItems = $derived(categoryItems);
 	const statDone = $derived(statItems.filter(isChecked).length);
 	const statP0Remaining = $derived(
 		statItems.filter((item) => item.priority === 'P0' && !isChecked(item)).length
@@ -306,10 +298,9 @@
 
 	const dsaFilterOptions = $derived.by(() => {
 		if (!isDsaView) return { techs: [] as [string, number][], dss: [] as [string, number][] };
-		const items = listStats(category).items;
 		const tc = new Map<string, number>();
 		const ds = new Map<string, number>();
-		for (const item of items) {
+		for (const item of categoryItems) {
 			for (const t of item.tech || []) tc.set(t, (tc.get(t) || 0) + 1);
 			for (const d of item.ds || []) ds.set(d, (ds.get(d) || 0) + 1);
 		}
@@ -395,13 +386,8 @@
 	}
 
 	const visibleRows = $derived.by(() =>
-		modules
-			.filter(
-				(mod) =>
-					mod.track === track &&
-					(category === 'all' ? !isDsaCategory(mod.category) : mod.category === category) &&
-					(format === 'all' || moduleKind(mod) === format)
-			)
+		categoryModules
+			.filter((mod) => format === 'all' || moduleKind(mod) === format)
 			.map((mod) => ({ mod, items: filteredItemsForModule(mod) }))
 			.filter((row) => row.items.length > 0)
 	);
@@ -766,8 +752,6 @@
 		}
 	}
 
-	const categoryModules = $derived(getCategoryModules(routeMeta.category, routeMeta.track));
-	const categoryItems = $derived(getCategoryItems(routeMeta.category, routeMeta.track));
 	const jsonLd = $derived(buildCategoryJsonLd(routeMeta, categoryModules, categoryItems));
 	const topPatterns = PATTERN_ENTRIES.filter((p) => p.indexable).slice(0, 10);
 	const topDataStructures = DATA_STRUCTURE_ENTRIES.slice(0, 8);

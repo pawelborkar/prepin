@@ -1,4 +1,4 @@
-import { allQuestions, moduleKind, modules } from '$lib/data/interviewQuestions';
+import { allQuestions, moduleKind, modules, progressKey } from '$lib/data/interviewQuestions';
 import type { FlattenedQuestion, QuestionModule, Track } from '$lib/data/types';
 
 export const SITE_URL = 'https://prepin.pawel.in';
@@ -27,95 +27,26 @@ export const CATEGORY_ROUTES: CategoryRouteMeta[] = [
 		slug: '',
 		path: '/',
 		track: 'short',
-		category: 'all',
-		navLabel: 'All frontend',
-		h1: 'JavaScript & React Interviews',
-		title: 'Prepin — JS, React, DSA, Python & AI Interview Prep',
+		category: 'all-dsa',
+		navLabel: 'All DSA',
+		h1: 'DSA Interview Prep',
+		title: 'Prepin — DSA, Blind 75, NeetCode 150 & Full-Stack Prep',
 		description:
-			'Interactive interview prep for JS, React, machine coding, Blind 75, NeetCode 150, Python, PostgreSQL & RAG with Markdown notes and FSRS flashcards.',
+			'Interactive DSA interview prep for Blind 75, NeetCode 150, MeetAPro FG 300, JS, React, Python, PostgreSQL & RAG with Markdown notes and FSRS flashcards.',
 		ogDescription:
-			'Short-term and long-term 80/20 interview prep across JS, React, machine coding, Blind 75 & NeetCode 150, Python/FastAPI, PostgreSQL, RAG, and system design.',
+			'DSA-first interview prep across Blind 75, NeetCode 150, MeetAPro FG 300, pattern hubs, plus JS, React, Python/FastAPI, PostgreSQL, RAG & system design.',
 		intro:
-			'Practice high-yield frontend, DSA, backend, and system design interview questions with interactive self-review, Markdown notes, and FSRS spaced-repetition flashcards.',
-		group: 'frontend',
+			'Practice 338 unique DSA interview problems across Blind 75, NeetCode 150, and MeetAPro FG 300 with pattern filters, company frequency scores, Markdown notes, and FSRS flashcards.',
+		group: 'dsa',
 		keywords: [
-			'technical interview prep',
-			'javascript interview questions',
-			'react interview questions',
-			'frontend machine coding',
+			'dsa interview prep',
 			'blind 75',
 			'neetcode 150',
+			'meetapro fg 300',
+			'leetcode patterns',
+			'technical interview prep',
 			'system design interview',
 			'fsrs flashcards'
-		]
-	},
-	{
-		slug: 'javascript',
-		path: '/javascript',
-		track: 'short',
-		category: 'javascript',
-		navLabel: 'JavaScript',
-		h1: 'JavaScript Interview Questions',
-		title: 'JavaScript Interview Questions & Output Quizzes | Prepin',
-		description:
-			'78 JavaScript interview questions on closures, event loop output prediction, Promise polyfills, debounce, deepClone, prototypes & concept drills.',
-		ogDescription:
-			'Practice 78 JavaScript coding polyfills, event loop output puzzles, and core theory questions with model answers and FSRS flashcards.',
-		intro:
-			'Master JavaScript internals from scratch: implement core Array/Function/Promise polyfills, trace event-loop microtask output quizzes, and drill closures, coercion, and prototypes.',
-		group: 'frontend',
-		keywords: [
-			'javascript interview questions',
-			'javascript polyfills',
-			'javascript event loop output',
-			'closures prototypes interview',
-			'promise all polyfill'
-		]
-	},
-	{
-		slug: 'react',
-		path: '/react',
-		track: 'short',
-		category: 'react',
-		navLabel: 'React',
-		h1: 'React Interview Questions',
-		title: 'React Interview Questions & Custom Hooks | Prepin',
-		description:
-			'44 React interview questions covering custom hooks (useDebounce, useFetch), reconciliation, stale closures, render output quizzes & state patterns.',
-		ogDescription:
-			'Practice 44 React coding tasks, custom hooks, rendering output quizzes, and conceptual deep dives with model answers.',
-		intro:
-			'Build production React custom hooks, debug stale closures and effect lifecycles, predict re-render output traces, and review React reconciliation and concurrent rendering concepts.',
-		group: 'frontend',
-		keywords: [
-			'react interview questions',
-			'react custom hooks interview',
-			'react rendering output quiz',
-			'useeffect stale closure',
-			'react reconciliation'
-		]
-	},
-	{
-		slug: 'machine-coding',
-		path: '/machine-coding',
-		track: 'short',
-		category: 'machine',
-		navLabel: 'Machine coding',
-		h1: 'Frontend Machine Coding',
-		title: 'Frontend Machine Coding & UI LLD Challenges | Prepin',
-		description:
-			'36 timed frontend machine coding prompts: Autocomplete, Virtualized List, Kanban Board, Data Table, Infinite Scroll, Toast queue & UI widgets.',
-		ogDescription:
-			'36 real-world frontend machine coding and UI low-level design challenges with accessibility, state, and edge-case checklists.',
-		intro:
-			'Prepare for frontend machine coding and UI LLD rounds with 36 realistic widget prompts covering keyboard navigation, async race conditions, virtualization, and state modeling.',
-		group: 'frontend',
-		keywords: [
-			'frontend machine coding',
-			'ui lld interview questions',
-			'autocomplete machine coding',
-			'react machine coding round',
-			'frontend system design'
 		]
 	},
 	{
@@ -185,6 +116,97 @@ export const CATEGORY_ROUTES: CategoryRouteMeta[] = [
 			'faang coding interview questions',
 			'dsa problem list',
 			'algorithm interview prep'
+		]
+	},
+	{
+		slug: 'frontend',
+		path: '/frontend',
+		track: 'short',
+		category: 'all',
+		navLabel: 'All frontend',
+		h1: 'JavaScript & React Interviews',
+		title: 'JavaScript, React & Frontend Machine Coding | Prepin',
+		description:
+			'158 frontend interview questions covering JavaScript internals, React hooks, event loop output quizzes & UI machine coding with FSRS flashcards.',
+		ogDescription:
+			'Practice 158 JavaScript, React, and frontend machine coding interview questions with model answers, Markdown notes, and FSRS flashcards.',
+		intro:
+			'Practice high-yield frontend interview questions across JavaScript internals, React hooks and rendering, and timed UI machine coding with interactive self-review and FSRS flashcards.',
+		group: 'frontend',
+		keywords: [
+			'frontend interview prep',
+			'javascript interview questions',
+			'react interview questions',
+			'frontend machine coding'
+		]
+	},
+	{
+		slug: 'javascript',
+		path: '/javascript',
+		track: 'short',
+		category: 'javascript',
+		navLabel: 'JavaScript',
+		h1: 'JavaScript Interview Questions',
+		title: 'JavaScript Interview Questions & Output Quizzes | Prepin',
+		description:
+			'78 JavaScript interview questions on closures, event loop output prediction, Promise polyfills, debounce, deepClone, prototypes & concept drills.',
+		ogDescription:
+			'Practice 78 JavaScript coding polyfills, event loop output puzzles, and core theory questions with model answers and FSRS flashcards.',
+		intro:
+			'Master JavaScript internals from scratch: implement core Array/Function/Promise polyfills, trace event-loop microtask output quizzes, and drill closures, coercion, and prototypes.',
+		group: 'frontend',
+		keywords: [
+			'javascript interview questions',
+			'javascript polyfills',
+			'javascript event loop output',
+			'closures prototypes interview',
+			'promise all polyfill'
+		]
+	},
+	{
+		slug: 'react',
+		path: '/react',
+		track: 'short',
+		category: 'react',
+		navLabel: 'React',
+		h1: 'React Interview Questions',
+		title: 'React Interview Questions & Custom Hooks | Prepin',
+		description:
+			'44 React interview questions covering custom hooks (useDebounce, useFetch), reconciliation, stale closures, render output quizzes & state patterns.',
+		ogDescription:
+			'Practice 44 React coding tasks, custom hooks, rendering output quizzes, and conceptual deep dives with model answers.',
+		intro:
+			'Build production React custom hooks, debug stale closures and effect lifecycles, predict re-render output traces, and review React reconciliation and concurrent rendering concepts.',
+		group: 'frontend',
+		keywords: [
+			'react interview questions',
+			'react custom hooks interview',
+			'react rendering output quiz',
+			'useeffect stale closure',
+			'react reconciliation'
+		]
+	},
+	{
+		slug: 'machine-coding',
+		path: '/machine-coding',
+		track: 'short',
+		category: 'machine',
+		navLabel: 'Machine coding',
+		h1: 'Frontend Machine Coding',
+		title: 'Frontend Machine Coding & UI LLD Challenges | Prepin',
+		description:
+			'36 timed frontend machine coding prompts: Autocomplete, Virtualized List, Kanban Board, Data Table, Infinite Scroll, Toast queue & UI widgets.',
+		ogDescription:
+			'36 real-world frontend machine coding and UI low-level design challenges with accessibility, state, and edge-case checklists.',
+		intro:
+			'Prepare for frontend machine coding and UI LLD rounds with 36 realistic widget prompts covering keyboard navigation, async race conditions, virtualization, and state modeling.',
+		group: 'frontend',
+		keywords: [
+			'frontend machine coding',
+			'ui lld interview questions',
+			'autocomplete machine coding',
+			'react machine coding round',
+			'frontend system design'
 		]
 	},
 	{
@@ -553,7 +575,39 @@ export function dataStructureEntryBySlug(slug: string): TaxonomyEntry | undefine
 	return dsBySlugMap.get(slug);
 }
 
+const allDsaModules: QuestionModule[] = (() => {
+	const ncModules = modules.filter((m) => m.track === 'short' && m.category === 'neetcode150');
+	const seenKeys = new Set(ncModules.flatMap((m) => m.items.map((item) => progressKey(item))));
+	const dsaSourceMods = modules.filter((m) => m.track === 'short' && m.category === 'dsa');
+	const primaryDsaMod = dsaSourceMods[0];
+	const fgExtraItems = dsaSourceMods
+		.flatMap((m) => m.items)
+		.filter((item) => {
+			const key = progressKey(item);
+			if (seenKeys.has(key)) return false;
+			seenKeys.add(key);
+			return true;
+		});
+	if (fgExtraItems.length === 0) return ncModules;
+	return [
+		...ncModules,
+		{
+			id: 'dsa-fg300-extended',
+			track: 'short',
+			category: 'dsa',
+			name: 'MeetAPro FG 300 · Extended High-Frequency',
+			description: 'Additional high-frequency company problems from MeetAPro FG 300 beyond NeetCode 150',
+			ref: primaryDsaMod?.ref ?? 'https://meetapro.com/',
+			refLabel: primaryDsaMod?.refLabel ?? 'MeetAPro FG 300',
+			items: fgExtraItems
+		}
+	];
+})();
+
 export function getCategoryModules(category: string, track: Track): QuestionModule[] {
+	if (category === 'all-dsa' && track === 'short') {
+		return allDsaModules;
+	}
 	return modules.filter(
 		(m) =>
 			m.track === track &&
@@ -564,6 +618,18 @@ export function getCategoryModules(category: string, track: Track): QuestionModu
 }
 
 export function getCategoryItems(category: string, track: Track): FlattenedQuestion[] {
+	if (category === 'all-dsa' && track === 'short') {
+		return allDsaModules.flatMap((m) =>
+			m.items.map((item) => ({
+				...item,
+				moduleId: m.id,
+				track: m.track,
+				category: m.category,
+				kind: moduleKind(m),
+				pKey: progressKey(item)
+			}))
+		);
+	}
 	const mods = new Set(getCategoryModules(category, track).map((m) => m.id));
 	return allQuestions.filter((q) => mods.has(q.moduleId));
 }

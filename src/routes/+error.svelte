@@ -39,7 +39,7 @@
 				{page.error?.message || 'That interview topic or question URL does not exist.'}
 			</p>
 			<div style="display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin-top:16px;">
-				<a class="cr-btn cr-btn--primary" href="/">Go to Frontend Hub</a>
+				<a class="cr-btn cr-btn--primary" href="/">Go to DSA Hub</a>
 				<a class="cr-btn" href="/questions">Browse all questions</a>
 				<a class="cr-btn" href="/blind-75">Blind 75</a>
 				<a class="cr-btn" href="/neetcode-150">NeetCode 150</a>
