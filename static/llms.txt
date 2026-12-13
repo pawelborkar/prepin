@@ -28,5 +28,5 @@
 
 ## Trust & Policies
 - [About Prepin](https://prepin.pawel.in/about): Curriculum methodology, FSRS spaced repetition, and author background.
-- [Privacy Policy](https://prepin.pawel.in/privacy): Local-first data handling, OAuth scopes, and Notion/Cloudflare sync disclosures.
-- [Terms of Service](https://prepin.pawel.in/terms): Usage terms and third-party references.
+- [Privacy Policy](https://prepin.pawel.in/privacy): Plain-language overview of device storage, account sign-in, optional cloud backup, workspace sync, and privacy rights.
+- [Terms of Service](https://prepin.pawel.in/terms): Service terms, acceptable use, intellectual property, disclaimers, and limitation of liability.

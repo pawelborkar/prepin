@@ -2,12 +2,12 @@
 	import AppShell from '$lib/components/AppShell.svelte';
 	import SeoHead from '$lib/components/SeoHead.svelte';
 
-	const lastUpdated = 'December 10, 2026';
+	const lastUpdated = 'December 13, 2026';
 </script>
 
 <SeoHead
 	title="Privacy Policy | Prepin"
-	description="Privacy Policy for Prepin — how local study storage, Google and GitHub sign-in, Cloudflare D1 cloud sync, and optional Notion sync handle your data."
+	description="Privacy Policy for Prepin — how device storage, optional Google or GitHub sign-in, cloud backup, workspace sync, and analytics handle your information."
 	path="/privacy"
 />
 
@@ -25,73 +25,66 @@
 			<header class="cr-legal-head">
 				<h1 class="cr-h1" id="cr-title" tabindex="-1">Privacy Policy</h1>
 				<p class="cr-legal-meta">
-					Last updated: {lastUpdated} · Applies to <a href="https://prepin.pawel.in">prepin.pawel.in</a> and the Prepin desktop/mobile apps.
+					Last updated: {lastUpdated} · Applies to <a href="https://prepin.pawel.in">prepin.pawel.in</a> and the Prepin web, desktop, and mobile applications.
 				</p>
 			</header>
 
 			<section>
-				<h2>1. Overview &amp; Local-First Design</h2>
+				<h2>1. Introduction &amp; Scope</h2>
 				<p>
-					Prepin is a local-first technical interview preparation workbench. You can browse all
-					questions, take Markdown notes, study FSRS flashcards, and track roadmap progress without
-					creating an account. By default, your study data stays in your browser or app storage
-					(<code>IndexedDB</code> and <code>localStorage</code>) on your own device.
+					Prepin (&ldquo;Prepin,&rdquo; &ldquo;we,&rdquo; &ldquo;us,&rdquo; or &ldquo;our&rdquo;) is operated by Pawel Borkar. This Privacy Policy explains how we collect, use, store, share, and protect information when you visit <a href="https://prepin.pawel.in">prepin.pawel.in</a> or use our web, desktop, and mobile applications (collectively, the &ldquo;Service&rdquo;).
+				</p>
+				<p>
+					By accessing or using the Service, you acknowledge that you have read and understood this Privacy Policy. If you do not agree with our practices, please discontinue use of the Service and delete any synced cloud account you have created.
 				</p>
 			</section>
 
 			<section>
-				<h2>2. Information We Collect When You Sign In</h2>
+				<h2>2. Information We Collect</h2>
 				<p>
-					If you choose to enable Cloud Backup &amp; Sync using <strong>Google Sign-In</strong> or
-					<strong>GitHub OAuth</strong>, Prepin requests only basic identity scopes:
+					You can browse study guides, take notes, use study timers, and review flashcards without creating an account. Depending on how you use the Service, we handle the following categories of information:
 				</p>
 				<ul>
 					<li>
-						<strong>Google Sign-In</strong> (<code>openid</code>, <code>email</code>,
-						<code>profile</code>): your unique Google account subject ID (<code>sub</code>),
-						verified email address, display name, and profile avatar URL. We do not request access to
-						Gmail, Google Drive, Calendar, Contacts, or any other Google user data.
+						<strong>Information Stored Only on Your Device:</strong> By default, your study progress, personal notes, flashcards, timer history, and settings are saved locally on your own device and are not sent to our servers unless you choose to enable Cloud Backup &amp; Sync.
 					</li>
 					<li>
-						<strong>GitHub OAuth</strong> (<code>read:user</code>, <code>user:email</code>): your
-						GitHub user ID, username, display name, and avatar URL.
-					</li>
-				</ul>
-				<p>
-					When signed in, we also store the study data you explicitly sync to your cloud backup in
-					Cloudflare D1: Markdown notes, FSRS flashcard schedules and review logs, checklist progress,
-					and app preferences.
-				</p>
-			</section>
-
-			<section>
-				<h2>3. Optional Integrations &amp; Social Features</h2>
-				<ul>
-					<li>
-						<strong>Notion Two-Way Sync (optional):</strong> Only if you explicitly connect a
-						Notion workspace, Prepin stores an encrypted OAuth token and page/database sync
-						mappings to synchronize your study notes with your chosen Notion database.
+						<strong>Account &amp; Sign-In Information:</strong> If you choose to sign in with a third-party provider such as <strong>Google</strong> or <strong>GitHub</strong>, we receive only basic identity information needed to create and recognize your account—specifically a unique account identifier from that provider, your email address, display name, and profile picture. We never request access to your private emails, files, calendars, contacts, or code repositories.
 					</li>
 					<li>
-						<strong>Study Pacts &amp; Anonymized Benchmarks (optional):</strong> Opting into Study
-						Pacts stores your chosen display alias and weekly goal metrics so pact members can track
-						shared consistency. Cohort percentiles are computed only when at least 5 users are opted
-						in.
+						<strong>Cloud-Synced Study Content:</strong> When you sign in and enable cloud synchronization, we store the study materials you choose to back up, including your personal notes, flashcards, review history, checklist progress, study timer records, and app preferences.
+					</li>
+					<li>
+						<strong>Optional Connected Workspaces (such as Notion):</strong> Only if you choose to connect an external workspace such as Notion, we store an encrypted access credential and links to the workspace pages you select so your study notes can stay synchronized.
+					</li>
+					<li>
+						<strong>Optional Study Pacts &amp; Group Benchmarks:</strong> If you opt into Study Pacts or community benchmarks, we store the display name you choose and your weekly study goals so pact members can track shared progress. Group statistics are shown only when enough participants have opted in to protect individual privacy.
+					</li>
+					<li>
+						<strong>Usage, Diagnostic &amp; Device Information:</strong> We collect basic interaction and diagnostic data—such as pages viewed, features used, error logs, general performance measurements, and device or browser type—to keep the Service reliable and diagnose issues.
 					</li>
 				</ul>
 			</section>
 
 			<section>
-				<h2>4. How We Use Information &amp; Google Limited Use Policy</h2>
-				<p>We use your account and synced study data strictly to:</p>
+				<h2>3. How We Use Information</h2>
+				<p>We use the information we collect strictly for legitimate operational purposes, including to:</p>
 				<ul>
-					<li>Authenticate your session via an encrypted, <code>HttpOnly</code> cookie (<code>os_session</code>).</li>
-					<li>Synchronize your notes, flashcards, and progress across your devices.</li>
-					<li>Operate optional Study Pacts and Notion note synchronization when you enable them.</li>
+					<li>Authenticate your identity, keep you signed in securely, and protect against unauthorized access.</li>
+					<li>Provide, maintain, and synchronize your notes, flashcards, timers, and progress across your devices.</li>
+					<li>Operate optional features you explicitly enable, such as Notion workspace sync and Study Pacts.</li>
+					<li>Monitor uptime, prevent abuse or automated attacks, troubleshoot bugs, and improve the Service.</li>
+					<li>Respond to your support, deletion, or legal inquiries and comply with applicable legal obligations.</li>
 				</ul>
 				<p>
-					<strong>Google API Services User Data Policy:</strong> Prepin&apos;s use and transfer to
-					any other app of information received from Google APIs adheres to the{' '}
+					<strong>No Sale of Personal Data &amp; No AI Training:</strong> We do not sell, rent, or trade your personal information. We do not share your personal information with advertisers or data brokers, and we do not use your private study notes or account data from Google or GitHub to train artificial intelligence or machine learning models.
+				</p>
+			</section>
+
+			<section>
+				<h2>4. Google API Services User Data Policy</h2>
+				<p>
+					If you sign in using Google, Prepin&apos;s use and transfer to any other application of information received from Google APIs strictly adheres to the{' '}
 					<a
 						href="https://developers.google.com/terms/api-data-user-data-policy"
 						target="_blank"
@@ -99,62 +92,110 @@
 					>
 						Google API Services User Data Policy
 					</a>
-					, including the Limited Use requirements. We never sell your personal data, never share it
-					with advertisers or data brokers, and never use Google user data to train AI or machine
-					learning models.
+					, including the Limited Use requirements. Google user data is used solely to authenticate your Prepin account and provide user-facing cloud sync features you request.
 				</p>
 			</section>
 
 			<section>
-				<h2>5. Infrastructure, Cookies &amp; Security</h2>
+				<h2>5. Cookies, Device Storage &amp; Analytics Controls</h2>
+				<ul>
+					<li>
+						<strong>Essential Session &amp; Security Cookies:</strong> When you sign in, we use strictly necessary security cookies solely to keep your session authenticated and protect the sign-in process against unauthorized requests. We do not use third-party advertising or cross-site tracking cookies.
+					</li>
+					<li>
+						<strong>Product Analytics &amp; Diagnostics:</strong> We use privacy-focused analytics to understand feature usage and resolve technical errors. If you have not signed in, your usage data is not tied to a personal profile. Automated diagnostics mask typed inputs and private study notes, and sensitive sign-in details are removed before analytics data is transmitted.
+					</li>
+					<li>
+						<strong>Your Analytics Choice:</strong> You may pause or resume usage analytics on your device at any time using the <strong>Usage Analytics</strong> switch in the app sidebar.
+					</li>
+				</ul>
+			</section>
+
+			<section>
+				<h2>6. How We Share Information</h2>
+				<p>We share information only in the limited situations described below:</p>
+				<ul>
+					<li>
+						<strong>Service Providers:</strong> With trusted third-party cloud hosting, database, security, and analytics providers that process data on our behalf solely to operate and protect the Service, subject to confidentiality and security obligations.
+					</li>
+					<li>
+						<strong>User-Authorized Integrations:</strong> With third-party services you choose to connect (such as Google, GitHub, or Notion) as required to complete sign-in or synchronize your notes.
+					</li>
+					<li>
+						<strong>Study Pact Participants:</strong> If you join a Study Pact, your chosen display name and weekly consistency metrics are visible to the other members of that pact.
+					</li>
+					<li>
+						<strong>Legal &amp; Safety Compliance:</strong> When we believe disclosure is reasonably necessary to comply with applicable law, regulation, legal process, or enforceable governmental request, or to protect the rights, safety, and security of Prepin, our users, or the public.
+					</li>
+					<li>
+						<strong>Business Transfers:</strong> In connection with a merger, acquisition, reorganization, or sale of all or part of our assets, in which case notice will be provided on this page if your information becomes subject to a different privacy policy.
+					</li>
+				</ul>
+			</section>
+
+			<section>
+				<h2>7. Data Security</h2>
 				<p>
-					Prepin runs on Cloudflare Pages, Cloudflare Workers/Functions, and Cloudflare D1.
-					Authentication relies on a single strictly necessary <code>HttpOnly</code>,{' '}
-					<code>SameSite=Lax</code>, <code>Secure</code> session cookie (<code>os_session</code>)
-					and a short-lived OAuth state cookie (<code>os_oauth_state</code>) used solely to prevent
-					CSRF during sign-in. We do not set third-party advertising cookies.
+					We implement reasonable administrative, technical, and organizational safeguards—such as encrypted connections, restricted database access, and encrypted storage for connected workspace credentials—designed to protect your information against unauthorized access, loss, or alteration.
+				</p>
+				<p>
+					However, no internet transmission or electronic storage system is completely secure. We cannot guarantee absolute security, and you use cloud synchronization at your own discretion. We strongly encourage you to keep periodic offline backups of important notes using the app&apos;s export feature.
 				</p>
 			</section>
 
 			<section>
-				<h2>6. Data Retention &amp; Account Deletion</h2>
+				<h2>8. Data Retention, Deletion &amp; Your Privacy Rights</h2>
 				<p>
-					Your synced data is retained while your account remains active. You can remove your data
-					or disconnect at any time:
+					We retain your cloud-synced information only for as long as your account remains active or as reasonably needed to comply with legal obligations, resolve disputes, and enforce our agreements. You can control or delete your information at any time:
 				</p>
 				<ul>
 					<li>
-						<strong>Self-serve cloud deletion:</strong> Open <strong>Cloud Backup → Sync Options</strong>{' '}
-						and click <strong>Delete Cloud Account</strong> to immediately and permanently delete
-						your user record, synced notes, flashcards, review logs, Study Pact memberships, and
-						Notion link records from Cloudflare D1.
+						<strong>Export Your Data:</strong> You can export your notes and study data from the app at any time using the <strong>Export &amp; Restore</strong> option in the sidebar.
 					</li>
 					<li>
-						<strong>Revoke Google permissions:</strong> You can revoke Prepin&apos;s access at any
-						time from your{' '}
+						<strong>Instant Self-Serve Account Deletion:</strong> Open <strong>Cloud Backup → Sync Options</strong> and select <strong>Delete Cloud Account</strong> to permanently erase your cloud account, synced notes, flashcards, review history, Study Pact memberships, and Notion connection records from our servers.
+					</li>
+					<li>
+						<strong>Disconnect Third-Party Access:</strong> You may revoke Prepin&apos;s access at any time from your{' '}
 						<a
 							href="https://myaccount.google.com/permissions"
 							target="_blank"
 							rel="noopener noreferrer"
 						>
 							Google Account Permissions
-						</a>{' '}
-						page.
+						</a>
+						, GitHub Authorized Applications, or Notion workspace settings.
 					</li>
 					<li>
-						<strong>Email request:</strong> You can also request deletion or ask privacy questions
-						by emailing <a href="mailto:hi@pawel.in">hi@pawel.in</a>.
+						<strong>Privacy Requests:</strong> Depending on where you live, you may have rights to access, correct, export, or delete your personal data, or object to or restrict certain processing. You can submit any privacy request by emailing <a href="mailto:hi@pawel.in">hi@pawel.in</a>. We will verify and respond to requests in accordance with applicable law.
 					</li>
 				</ul>
+				<p>
+					Note that deleting your cloud account does not automatically erase data stored locally on your own device; you can clear local data through the app or your browser/device settings.
+				</p>
 			</section>
 
 			<section>
-				<h2>7. Changes &amp; Contact</h2>
+				<h2>9. International Data Transfers</h2>
 				<p>
-					We may update this Privacy Policy as features evolve and will update the date at the top of
-					this page. Questions or privacy requests can be sent to{' '}
-					<a href="mailto:hi@pawel.in">hi@pawel.in</a>. See also our{' '}
-					<a href="/terms">Terms of Service</a>.
+					Prepin operates globally using distributed cloud infrastructure. As a result, your information may be transferred to, stored, and processed in countries outside your country of residence, including India, the United States, and other jurisdictions where our infrastructure or analytics providers operate. Where required by law, we rely on appropriate contractual or legal safeguards for cross-border transfers.
+				</p>
+			</section>
+
+			<section>
+				<h2>10. Children&apos;s Privacy</h2>
+				<p>
+					The Service is intended for general educational and professional interview preparation and is not directed to children under the age of 13 (or the applicable minimum age of digital consent in your jurisdiction). We do not knowingly collect personal information from children. If you believe a child has provided us with personal information, please contact <a href="mailto:hi@pawel.in">hi@pawel.in</a> so we can promptly delete it.
+				</p>
+			</section>
+
+			<section>
+				<h2>11. Changes &amp; Contact</h2>
+				<p>
+					We may update this Privacy Policy from time to time as our features or legal requirements evolve. Any changes will be posted on this page with an updated &ldquo;Last updated&rdquo; date, and your continued use of the Service after changes take effect constitutes your acceptance of the revised policy.
+				</p>
+				<p>
+					If you have questions, concerns, or requests regarding this Privacy Policy or your personal information, please contact us at <a href="mailto:hi@pawel.in">hi@pawel.in</a>. Please also review our <a href="/terms">Terms of Service</a>.
 				</p>
 			</section>
 		</article>
@@ -216,15 +257,6 @@
 		color: var(--cr-accent);
 		text-decoration: underline;
 		text-underline-offset: 2px;
-	}
-
-	.cr-legal-doc code {
-		font-size: 0.84em;
-		padding: 0.1em 0.35em;
-		border-radius: 5px;
-		background: var(--cr-elevated);
-		border: 1px solid var(--cr-border);
-		color: var(--cr-text);
 	}
 
 	@media (max-width: 640px) {
