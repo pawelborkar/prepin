@@ -4,7 +4,7 @@ Standalone SvelteKit + Tauri v2 (macOS & iOS) interview prep workbench extracted
 
 ## Stack
 - **Frontend:** Svelte 5, SvelteKit (`@sveltejs/adapter-static`), TypeScript, Dexie (`IndexedDB`), `ts-fsrs`
-- **Backend / Cloud Sync:** Cloudflare Workers with Static Assets (`functions/` compiled via `wrangler pages functions build`), Cloudflare D1 (`migrations/0001_init.sql`), Google & GitHub OAuth (`oauth4webapi` + `jose` HttpOnly session cookies)
+- **Backend / Cloud Sync:** Cloudflare Workers with Static Assets (`functions/_entry.js` entrypoint), Cloudflare D1 (`migrations/0001_init.sql`), Google & GitHub OAuth (`oauth4webapi` + `jose` HttpOnly session cookies)
 - **Desktop & Mobile (macOS / iOS):** Tauri v2 (`src-tauri/`), `tauri-plugin-http` (Rust `reqwest` + persistent cookie jar), `tauri-plugin-deep-link` (`preppo://auth/callback`), `tauri-plugin-opener`, `tauri-plugin-single-instance`
 
 ## Local Development

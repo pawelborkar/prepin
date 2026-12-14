@@ -3,7 +3,10 @@
 	"name": "prepin",
 	"compatibility_date": "2026-12-03",
 	"compatibility_flags": ["nodejs_compat"],
-	"main": "./.wrangler/pages-functions/index.js",
+	"main": "./functions/_entry.js",
+	"vars": {
+		"VITE_API_BASE_URL": "https://prepin.pawel.in"
+	},
 	"upload_source_maps": true,
 	"assets": {
 		"directory": "./build",
