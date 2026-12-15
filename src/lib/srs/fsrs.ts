@@ -26,6 +26,26 @@ const scheduler = fsrs(
 	})
 );
 
+const dayScheduler = fsrs(
+	generatorParameters({
+		request_retention: 0.9,
+		maximum_interval: 365,
+		enable_fuzz: true,
+		enable_short_term: false
+	})
+);
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function formatShortDueDate(date: Date): string {
+	return `${SHORT_MONTHS[date.getMonth()]} ${date.getDate()}`;
+}
+
+function normalizeDayBoundaryDue(due: Date, anchorNow: Date): Date {
+	const dayStart = new Date(due.getFullYear(), due.getMonth(), due.getDate(), 0, 0, 0, 0);
+	return dayStart.getTime() > anchorNow.getTime() ? dayStart : due;
+}
+
 export interface CardSeedInput {
 	key: string;
 	page: string;
@@ -45,6 +65,24 @@ export function createNewSrsCard(input: CardSeedInput, now = new Date()): SrsCar
 	return {
 		...input,
 		card: serializeFsrsCard(createEmptyCard(now)),
+		suspended: false,
+		createdAt: ts,
+		updatedAt: ts
+	};
+}
+
+/**
+ * Enrolls a problem that the user has solved at `solvedAt` and schedules its
+ * first spaced-repetition checkpoint (~3 days out per FSRS-5 90% retention research).
+ */
+export function createSolvedSrsCard(input: CardSeedInput, solvedAt = new Date()): SrsCardRecord {
+	const ts = solvedAt.getTime();
+	const { card: nextCard } = dayScheduler.next(createEmptyCard(solvedAt), solvedAt, Rating.Good);
+	const normalizedDue = normalizeDayBoundaryDue(nextCard.due, solvedAt);
+	const serialized = serializeFsrsCard({ ...nextCard, due: normalizedDue });
+	return {
+		...input,
+		card: serialized,
 		suspended: false,
 		createdAt: ts,
 		updatedAt: ts
@@ -101,18 +139,21 @@ export function applyCardReview(
 ): { updatedCard: SrsCardRecord; revlog: SrsRevlogRecord } {
 	const card = deserializeFsrsCard(record.card);
 	const { card: nextCard, log } = scheduler.next(card, now, grade);
+	const normalizedDue =
+		log.scheduled_days >= 1 ? normalizeDayBoundaryDue(nextCard.due, now) : nextCard.due;
+	const finalCard = { ...nextCard, due: normalizedDue };
 	const reviewAt = now.getTime();
 	return {
 		updatedCard: {
 			...record,
-			card: serializeFsrsCard(nextCard),
+			card: serializeFsrsCard(finalCard),
 			updatedAt: reviewAt
 		},
 		revlog: {
 			key: record.key,
 			rating: log.rating,
 			state: log.state,
-			due: log.due.toISOString(),
+			due: normalizedDue.toISOString(),
 			stability: log.stability,
 			difficulty: log.difficulty,
 			scheduled_days: log.scheduled_days,
@@ -162,6 +203,55 @@ export function sortStudyAheadCards(cards: SrsCardRecord[], now = new Date()): S
 export interface CardStatusInfo {
 	kind: 'suspended' | 'due' | 'new' | 'scheduled';
 	label: string;
+}
+
+export interface ExerciseDueStatus {
+	kind: 'overdue' | 'due_today' | 'scheduled';
+	label: string;
+	dueShortDate: string;
+	tooltip: string;
+}
+
+export function getExerciseDueStatus(
+	record: SrsCardRecord | undefined,
+	now = new Date()
+): ExerciseDueStatus | null {
+	if (!record || record.suspended) return null;
+	const dueDate = new Date(record.card.due);
+	if (!Number.isFinite(dueDate.getTime())) return null;
+
+	const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+	const dueDayStart = new Date(
+		dueDate.getFullYear(),
+		dueDate.getMonth(),
+		dueDate.getDate()
+	).getTime();
+	const dueShortDate = formatShortDueDate(dueDate);
+
+	if (dueDayStart < todayStart) {
+		return {
+			kind: 'overdue',
+			label: `Due ${dueShortDate}`,
+			dueShortDate,
+			tooltip: `Review overdue since ${dueShortDate} · click to review`
+		};
+	}
+
+	if (dueDayStart === todayStart || dueDate.getTime() <= now.getTime()) {
+		return {
+			kind: 'due_today',
+			label: 'Due Today',
+			dueShortDate,
+			tooltip: 'Due today for spaced repetition · click to review'
+		};
+	}
+
+	return {
+		kind: 'scheduled',
+		label: `Due ${dueShortDate}`,
+		dueShortDate,
+		tooltip: `Next FSRS repetition due ${dueShortDate} · click to review early`
+	};
 }
 
 export function getCardStatusInfo(record: SrsCardRecord, now = new Date()): CardStatusInfo {

@@ -117,11 +117,14 @@ describe('Last visited section persistence', () => {
 
 		const enrolledCard = studyStore.cardsByKey.get(sampleItem.pKey);
 		expect(enrolledCard?.title).toBe(sampleItem.title);
-		expect(enrolledCard?.card.reps).toBe(0);
+		expect(enrolledCard?.card.reps).toBe(1);
+		expect(studyStore.isDue(sampleItem.pKey)).toBe(false);
+		expect(new Date(enrolledCard!.card.due).getTime()).toBeGreaterThan(Date.now());
 
-		// Unchecking leaves existing FSRS history untouched, re-checking keeps same card
+		// Unchecking an unreviewed auto-enrolled card removes it cleanly
 		roadmapStore.setCheck(sampleItem, false, 'workbench');
+		await new Promise((r) => setTimeout(r, 10));
 		expect(roadmapStore.isChecked(sampleItem)).toBe(false);
-		expect(studyStore.hasCard(sampleItem.pKey)).toBe(true);
+		expect(studyStore.hasCard(sampleItem.pKey)).toBe(false);
 	});
 });

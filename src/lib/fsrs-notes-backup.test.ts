@@ -3,7 +3,9 @@ import {
 	applyCardReview,
 	computeReviewStats,
 	createNewSrsCard,
+	createSolvedSrsCard,
 	getCardStatusInfo,
+	getExerciseDueStatus,
 	inferCodeLanguage,
 	isCardDue,
 	isCardLeech,
@@ -123,6 +125,27 @@ describe('FSRS Spaced Repetition Engine', () => {
 		await studyStore.undoReview(susp!.undoEntry);
 		expect(studyStore.cardsByKey.get('undo-test-1')?.suspended).toBe(false);
 		expect(studyStore.isDue('undo-test-1')).toBe(true);
+	});
+
+	it('schedules solved exercises via FSRS and derives Due <date> and Due Today statuses', () => {
+		const solvedAt = new Date(2026, 11, 15, 13, 10, 0); // Dec 15, 2026
+		const solvedCard = createSolvedSrsCard({ ...baseInput, key: 'solved-1' }, solvedAt);
+		expect(solvedCard.card.reps).toBe(1);
+		expect(isCardDue(solvedCard, solvedAt)).toBe(false);
+
+		const onSolveDay = getExerciseDueStatus(solvedCard, solvedAt);
+		expect(onSolveDay?.kind).toBe('scheduled');
+		expect(onSolveDay?.label).toMatch(/^Due /);
+
+		const dueDate = new Date(solvedCard.card.due);
+		const onDueDay = new Date(dueDate.getFullYear(), dueDate.getMonth(), dueDate.getDate(), 14, 0, 0);
+		expect(isCardDue(solvedCard, onDueDay)).toBe(true);
+		expect(getExerciseDueStatus(solvedCard, onDueDay)?.label).toBe('Due Today');
+
+		const dayAfterDue = new Date(dueDate.getFullYear(), dueDate.getMonth(), dueDate.getDate() + 1, 9, 0, 0);
+		const overdueStatus = getExerciseDueStatus(solvedCard, dayAfterDue);
+		expect(overdueStatus?.kind).toBe('overdue');
+		expect(overdueStatus?.label).toBe(`Due ${onSolveDay?.dueShortDate}`);
 	});
 
 	it('computes review stats, 7-day forecast, study-ahead sorting, and pack enrollment', async () => {

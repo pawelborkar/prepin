@@ -306,10 +306,15 @@ class RoadmapStore {
 		if (checked) {
 			const fullItem = itemByProgressKey.get(key);
 			if (fullItem) {
-				void studyStore.enrollCard(questionToCardSeed(fullItem));
+				void studyStore.enrollSolvedCard(questionToCardSeed(fullItem), new Date());
 			} else if (item.title && item.difficulty && item.category) {
-				void studyStore.enrollCard(questionToCardSeed(item as FlattenedQuestion));
+				void studyStore.enrollSolvedCard(
+					questionToCardSeed(item as FlattenedQuestion),
+					new Date()
+				);
 			}
+		} else {
+			void studyStore.removeIfUnreviewed(key);
 		}
 		if (checked && typeof window !== 'undefined') {
 			window.dispatchEvent(new CustomEvent('os:vice-event', { detail: { type: 'question_solved', key } }));
