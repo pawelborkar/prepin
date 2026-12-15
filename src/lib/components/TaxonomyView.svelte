@@ -2,11 +2,9 @@
 	import { untrack } from 'svelte';
 	import { trackEvent } from '$lib/analytics/posthog';
 	import AppShell from '$lib/components/AppShell.svelte';
-	import EnrollButton from '$lib/components/EnrollButton.svelte';
 	import SectionInfoTip from '$lib/components/SectionInfoTip.svelte';
 	import SeoHead from '$lib/components/SeoHead.svelte';
 	import StarRating from '$lib/components/StarRating.svelte';
-	import { questionToCardSeed } from '$lib/data/interviewQuestions';
 	import { getNoteSnippet } from '$lib/markdown/render';
 	import {
 		DATA_STRUCTURE_ENTRIES,
@@ -15,7 +13,7 @@
 		type TaxonomyEntry
 	} from '$lib/seo/catalog';
 	import { buildTaxonomyJsonLd } from '$lib/seo/head';
-	import { formatFocusDuration, trackGroupForCategory } from '$lib/focus/protocol';
+	import { formatFocusDuration } from '$lib/focus/protocol';
 	import { focusStore } from '$lib/stores/focus.svelte';
 	import { roadmapStore } from '$lib/stores/roadmap.svelte';
 	import { studyStore } from '$lib/stores/study.svelte';
@@ -155,7 +153,7 @@
 		</nav>
 	{/snippet}
 
-	{#snippet children({ openReviewDialog, openNotesDrawer, activeNoteKey })}
+	{#snippet children({ openNotesDrawer, activeNoteKey })}
 		<div class="cr-intro">
 			<div class="cr-heading-row">
 				<div class="cr-title-group">
@@ -276,8 +274,6 @@
 					{#each filteredProblems as prob (prob.slug)}
 						{@const completed = roadmapStore.isChecked(prob.item)}
 						{@const qFocusMs = focusStore.getQuestionFocusMs(prob.item.pKey)}
-						{@const qTaskId = `${prob.item.pKey}:solve`}
-						{@const qFocusing = focusStore.isContextActive(qTaskId)}
 						{@const itemNoteKey = `item:${prob.pKey}`}
 						{@const hasNote = studyStore.hasNote(itemNoteKey)}
 						{@const noteSnippet = hasNote
@@ -374,38 +370,6 @@
 											})}
 									>
 										<svg class="cr-ico cr-ico--xs" aria-hidden="true"><use href="#cr-i-note" /></svg>
-									</button>
-									<EnrollButton
-										seed={questionToCardSeed(prob.item)}
-										onOpenReview={(k) => openReviewDialog('review', k)}
-										onToggled={(added) =>
-											roadmapStore.showToast(
-												added ? 'Added to Daily Review' : 'Removed from Daily Review'
-											)}
-									/>
-									<button
-										type="button"
-										class="cr-note-btn"
-										class:cr-note-btn--focus={qFocusing}
-										aria-pressed={qFocusing}
-										title={qFocusing
-											? `Focusing on ${prob.item.title}`
-											: `Start Pomodoro focus timer on ${prob.item.title}`}
-										onclick={() =>
-											focusStore.requestFocus({
-												source: 'prepin',
-												trackGroup: trackGroupForCategory(prob.item.category),
-												topicId: prob.item.category,
-												topicLabel: entry.name,
-												questionKey: prob.item.pKey,
-												questionTitle: prob.item.title,
-												taskId: qTaskId,
-												taskKind: 'solve',
-												taskLabel: prob.item.title
-											})}
-									>
-										<svg class="cr-ico cr-ico--xs" aria-hidden="true"><use href="#cr-i-timer" /></svg>
-										<span>{qFocusing ? focusStore.formattedRemaining : 'Focus'}</span>
 									</button>
 								</div>
 							</div>

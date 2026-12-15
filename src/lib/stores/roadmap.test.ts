@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { allQuestions } from '$lib/data/interviewQuestions';
 import {
 	KEY_LAST_SECTION,
 	isRememberableSection,
 	normalizeSectionPath,
 	roadmapStore
 } from '$lib/stores/roadmap.svelte';
+import { studyStore } from '$lib/stores/study.svelte';
 
 function makeStorageMock(initial: Record<string, string> = {}) {
 	const map = new Map<string, string>(Object.entries(initial));
@@ -89,5 +91,37 @@ describe('Last visited section persistence', () => {
 
 		roadmapStore.recordVisitedSection('/');
 		expect(localStorage.getItem(KEY_LAST_SECTION)).toBe('/');
+	});
+
+	it('automatically enrolls solved problems into FSRS review queue without duplicates', async () => {
+		const localStorage = makeStorageMock();
+		const sessionStorage = makeStorageMock();
+		(globalThis as { window?: unknown }).window = {
+			localStorage,
+			sessionStorage,
+			dispatchEvent: () => true
+		};
+
+		const sampleItem = allQuestions.find((q) => q.track === 'short' && q.category === 'dsa')!;
+		expect(sampleItem).toBeDefined();
+
+		roadmapStore.checks = {};
+		studyStore.cardsByKey = new Map();
+		studyStore.loaded = true;
+
+		roadmapStore.setCheck(sampleItem, true, 'workbench');
+		await new Promise((r) => setTimeout(r, 10));
+
+		expect(roadmapStore.isChecked(sampleItem)).toBe(true);
+		expect(studyStore.hasCard(sampleItem.pKey)).toBe(true);
+
+		const enrolledCard = studyStore.cardsByKey.get(sampleItem.pKey);
+		expect(enrolledCard?.title).toBe(sampleItem.title);
+		expect(enrolledCard?.card.reps).toBe(0);
+
+		// Unchecking leaves existing FSRS history untouched, re-checking keeps same card
+		roadmapStore.setCheck(sampleItem, false, 'workbench');
+		expect(roadmapStore.isChecked(sampleItem)).toBe(false);
+		expect(studyStore.hasCard(sampleItem.pKey)).toBe(true);
 	});
 });

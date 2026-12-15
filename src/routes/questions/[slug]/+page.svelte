@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { trackEvent } from '$lib/analytics/posthog';
 	import AppShell from '$lib/components/AppShell.svelte';
-	import EnrollButton from '$lib/components/EnrollButton.svelte';
 	import NoteEditor from '$lib/components/NoteEditor.svelte';
 	import SeoHead from '$lib/components/SeoHead.svelte';
 	import { questionToCardSeed } from '$lib/data/interviewQuestions';
@@ -94,7 +93,7 @@
 		</nav>
 	{/snippet}
 
-	{#snippet children({ openReviewDialog, openNotesDrawer })}
+	{#snippet children({ openNotesDrawer })}
 		<article class="cr-question-page">
 			<header class="cr-qp-header cr-glass">
 				<div class="cr-qp-badges">
@@ -135,16 +134,6 @@
 						/>
 						<span>{completed ? 'Completed ✓' : 'Mark completed'}</span>
 					</label>
-
-					<EnrollButton
-						seed={questionToCardSeed(item)}
-						compact={false}
-						onOpenReview={(k) => openReviewDialog('review', k)}
-						onToggled={(added) =>
-							roadmapStore.showToast(
-								added ? 'Added to Daily Review' : 'Removed from Daily Review'
-							)}
-					/>
 
 					<button
 						type="button"

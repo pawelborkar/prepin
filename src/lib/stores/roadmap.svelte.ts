@@ -1,5 +1,10 @@
 import { trackEvent } from '$lib/analytics/posthog';
-import { allQuestions, progressKey } from '$lib/data/interviewQuestions';
+import {
+	allQuestions,
+	itemByProgressKey,
+	progressKey,
+	questionToCardSeed
+} from '$lib/data/interviewQuestions';
 import type { FlattenedQuestion, QuestionItem } from '$lib/data/types';
 import type { ResolvedTheme, ThemePreference } from '$lib/gamification/viceTypes';
 import {
@@ -7,6 +12,7 @@ import {
 	dataStructureEntryBySlug,
 	patternEntryBySlug
 } from '$lib/seo/catalog';
+import { studyStore } from '$lib/stores/study.svelte';
 import { syncStore } from '$lib/stores/sync.svelte';
 
 export const KEY_PROGRESS = 'cr-roadmap-checks-v1';
@@ -297,6 +303,14 @@ class RoadmapStore {
 		this.checks = next;
 		storage.set(KEY_PROGRESS, next);
 		this.recordActivity(key, checked);
+		if (checked) {
+			const fullItem = itemByProgressKey.get(key);
+			if (fullItem) {
+				void studyStore.enrollCard(questionToCardSeed(fullItem));
+			} else if (item.title && item.difficulty && item.category) {
+				void studyStore.enrollCard(questionToCardSeed(item as FlattenedQuestion));
+			}
+		}
 		if (checked && typeof window !== 'undefined') {
 			window.dispatchEvent(new CustomEvent('os:vice-event', { detail: { type: 'question_solved', key } }));
 		}
