@@ -468,7 +468,7 @@
 
 	.vice-hub-title {
 		margin: 0;
-		font-family: 'Bebas Neue', sans-serif;
+		font-family: 'Chakra Petch', sans-serif;
 		font-size: 1.45rem;
 		letter-spacing: 0.06em;
 		font-weight: 700;

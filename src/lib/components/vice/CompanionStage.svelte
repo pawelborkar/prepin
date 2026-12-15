@@ -438,7 +438,7 @@
 		border-radius: 999px;
 		background: linear-gradient(90deg, #ff3d9a, #ffb84d);
 		color: #090614;
-		font-family: 'Chakra Petch', monospace;
+		font-family: var(--os-font-sans, 'Google Sans Flex', sans-serif);
 		font-size: 0.72rem;
 		font-weight: 700;
 		white-space: nowrap;
@@ -467,7 +467,7 @@
 	}
 
 	.vice-bubble-name {
-		font-family: 'Chakra Petch', monospace;
+		font-family: var(--os-font-sans, 'Google Sans Flex', sans-serif);
 		font-size: 0.67rem;
 		font-weight: 700;
 		letter-spacing: 0.08em;
