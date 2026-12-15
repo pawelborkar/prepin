@@ -99,6 +99,10 @@
 		const theme = roadmapStore.resolvedTheme;
 		document.documentElement.dataset.theme = theme;
 		document.documentElement.style.colorScheme = theme === 'light' ? 'light' : 'dark';
+		const themeColor = theme === 'light' ? '#f8fafc' : theme === 'vice' ? '#090614' : '#070a10';
+		for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
+			meta.content = themeColor;
+		}
 	});
 
 	$effect(() => {
@@ -250,16 +254,37 @@
 		max-width: min(26rem, calc(100vw - 2rem));
 		padding: 0.65rem 0.9rem;
 		border-radius: 12px;
-		border: 1px solid rgba(88, 166, 255, 0.45);
-		background: #161b22;
-		color: #e6edf3;
+		border: 1px solid var(--cr-border-strong, rgba(96, 165, 250, 0.45));
+		background: var(--cr-elevated, rgba(22, 28, 42, 0.92));
+		backdrop-filter: blur(20px) saturate(1.4);
+		-webkit-backdrop-filter: blur(20px) saturate(1.4);
+		color: var(--cr-text, #eef2f7);
 		font-size: 0.84rem;
-		box-shadow: 0 14px 36px rgba(1, 4, 9, 0.6);
+		box-shadow: var(--cr-shadow, 0 14px 36px rgba(1, 4, 9, 0.6));
+	}
+
+	:global(html[data-theme='light']) .os-sync-toast {
+		background: rgba(255, 255, 255, 0.96);
+		border-color: rgba(37, 99, 235, 0.28);
+		color: #0f172a;
+		box-shadow: 0 14px 34px rgba(15, 23, 42, 0.16);
+	}
+
+	:global(html[data-theme='vice']) .os-sync-toast {
+		background: linear-gradient(155deg, rgba(24, 15, 48, 0.95), rgba(13, 8, 26, 0.97));
+		border-color: rgba(255, 61, 154, 0.48);
+		color: #fbf7ff;
+		box-shadow: 0 16px 40px rgba(4, 2, 14, 0.8), 0 0 24px rgba(255, 61, 154, 0.2);
 	}
 
 	.os-sync-toast--error {
 		border-color: rgba(248, 113, 113, 0.55);
 		color: #fecaca;
+	}
+
+	:global(html[data-theme='light']) .os-sync-toast--error {
+		border-color: rgba(220, 38, 38, 0.4);
+		color: #b91c1c;
 	}
 
 	.os-sync-toast button {

@@ -36,6 +36,7 @@ export function ensureChartRegistered(): void {
 
 export interface ChartThemeColors {
 	isDark: boolean;
+	isVice: boolean;
 	text: string;
 	secondary: string;
 	accent: string;
@@ -60,6 +61,7 @@ export function readChartTheme(el?: HTMLElement | null, resolvedTheme?: Resolved
 
 	return {
 		isDark,
+		isVice,
 		text: cssVar('--cr-text', isDark ? '#e6edf3' : '#0f172a'),
 		secondary: cssVar('--cr-secondary', isDark ? '#8b949e' : '#64748b'),
 		accent: cssVar('--cr-accent', isVice ? '#ff3d9a' : isDark ? '#2f81f7' : '#2563eb'),
