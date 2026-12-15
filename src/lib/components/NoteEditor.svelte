@@ -63,6 +63,7 @@
 	let languageOverride = $state<string>('auto');
 	let draft = $state('');
 	let tags = $state<string[]>([]);
+	let confidence = $state<1 | 2 | 3 | undefined>(undefined);
 	let saveStatus = $state<'idle' | 'saving' | 'saved' | 'cleared'>('idle');
 	let copyFeedback = $state<string | null>(null);
 	let saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -87,6 +88,19 @@
 	let optionsTriggerEl = $state<HTMLButtonElement | undefined>();
 	let optionsPopoverEl = $state<HTMLDivElement | undefined>();
 
+	const QUICK_NOTE_SNIPPETS = [
+		{ id: 'insight', label: '+ Insight', text: 'Key Insight: ' },
+		{ id: 'complexity', label: '+ Complexity', text: 'Time: O(n) | Space: O(1)\n' },
+		{
+			id: 'edge-cases',
+			label: '+ Edge Cases',
+			text: 'Edge cases: empty input, duplicates, single element\n'
+		},
+		{ id: 'pitfall', label: '+ Pitfall', text: 'Mistake to avoid: ' },
+		{ id: 'approach', label: '+ Approach', text: 'Approach: ' },
+		{ id: 'followup', label: '+ Follow-up', text: 'Follow-up: ' }
+	] as const;
+
 	let pendingPayload: {
 		key: string;
 		scope: NoteScope;
@@ -94,6 +108,7 @@
 		title: string;
 		markdown: string;
 		tags: string[];
+		confidence: 1 | 2 | 3 | null;
 	} | null = null;
 
 	function flushPendingSave() {
@@ -144,6 +159,7 @@
 			customTagInput = '';
 			draft = existing?.markdown ?? '';
 			tags = existing?.tags ? [...existing.tags] : [];
+			confidence = existing?.confidence;
 			saveStatus = 'idle';
 			mode = draft.trim() ? 'preview' : 'write';
 
@@ -158,6 +174,7 @@
 			lastLoadedUpdatedAt = existingUpdatedAt;
 			draft = existing?.markdown ?? '';
 			tags = existing?.tags ? [...existing.tags] : [];
+			confidence = existing?.confidence;
 			if (!userToggledMode) {
 				mode = draft.trim() ? 'preview' : 'write';
 			}
@@ -182,7 +199,11 @@
 	const hasContent = $derived(draft.trim().length > 0 || tags.length > 0);
 	const headingLabel = $derived(heading ?? (scope === 'module' ? 'Topic Cheat Sheet' : 'Notes'));
 
-	function scheduleSave(nextMarkdown: string, nextTags: string[]) {
+	function scheduleSave(
+		nextMarkdown: string,
+		nextTags: string[],
+		nextConfidence: 1 | 2 | 3 | undefined = confidence
+	) {
 		hasLocalDirty = true;
 		saveStatus = 'saving';
 		clearTimeout(saveTimer);
@@ -192,7 +213,8 @@
 			page,
 			title,
 			markdown: nextMarkdown,
-			tags: [...nextTags]
+			tags: [...nextTags],
+			confidence: nextConfidence ?? null
 		};
 		pendingPayload = payload;
 		saveTimer = setTimeout(async () => {
@@ -209,7 +231,41 @@
 	function onInput(value: string) {
 		undoSnapshot = null;
 		draft = value;
-		scheduleSave(value, tags);
+		scheduleSave(value, tags, confidence);
+	}
+
+	async function insertNoteSnippet(snippet: string, snippetId: string) {
+		trackEvent('note_editor_action', {
+			action: 'quick_snippet',
+			template_id: snippetId,
+			scope,
+			variant
+		});
+		if (mode !== 'write') {
+			switchMode('write', true);
+			await tick();
+		}
+		const prefix = draft && !draft.endsWith('\n') ? '\n' : '';
+		const next = `${draft}${prefix}${snippet}`;
+		onInput(next);
+		void tick().then(() => {
+			if (!textareaEl) return;
+			textareaEl.focus({ preventScroll: true });
+			const pos = next.length;
+			textareaEl.selectionStart = textareaEl.selectionEnd = pos;
+		});
+	}
+
+	function setPerceivedDifficulty(level: 1 | 2 | 3) {
+		undoSnapshot = null;
+		const next = confidence === level ? undefined : level;
+		confidence = next;
+		scheduleSave(draft, tags, next);
+		trackEvent('note_editor_action', {
+			action: 'perceived_difficulty',
+			scope,
+			variant
+		});
 	}
 
 	function switchMode(next: 'write' | 'preview', shouldFocus = false) {
@@ -794,6 +850,51 @@
 					</div>
 				</div>
 			</div>
+		</div>
+	</div>
+
+	<div class="os-note-quick-bar">
+		<div class="os-note-quick-chips" role="group" aria-label="Quick note snippets">
+			<span class="os-note-quick-lbl">Insert:</span>
+			{#each QUICK_NOTE_SNIPPETS as snip (snip.id)}
+				<button
+					type="button"
+					class="os-note-quick-chip"
+					onclick={() => insertNoteSnippet(snip.text, snip.id)}
+				>
+					{snip.label}
+				</button>
+			{/each}
+		</div>
+		<div class="os-note-diff-group" role="group" aria-label="Perceived difficulty">
+			<span class="os-note-quick-lbl">Difficulty:</span>
+			<button
+				type="button"
+				class="os-note-diff-btn is-easy"
+				aria-pressed={confidence === 3}
+				title="Felt easy / confident"
+				onclick={() => setPerceivedDifficulty(3)}
+			>
+				Easy
+			</button>
+			<button
+				type="button"
+				class="os-note-diff-btn is-medium"
+				aria-pressed={confidence === 2}
+				title="Felt medium / need occasional review"
+				onclick={() => setPerceivedDifficulty(2)}
+			>
+				Med
+			</button>
+			<button
+				type="button"
+				class="os-note-diff-btn is-hard"
+				aria-pressed={confidence === 1}
+				title="Felt hard / tricky — revisit soon"
+				onclick={() => setPerceivedDifficulty(1)}
+			>
+				Hard
+			</button>
 		</div>
 	</div>
 

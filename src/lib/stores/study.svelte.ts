@@ -132,7 +132,7 @@ class StudyStore {
 		title?: string;
 		markdown: string;
 		tags?: string[];
-		confidence?: 1 | 2 | 3;
+		confidence?: 1 | 2 | 3 | null;
 	}): Promise<void> {
 		await this.ensureLoaded();
 		const now = Date.now();
@@ -169,7 +169,8 @@ class StudyStore {
 			title: params.title ?? prev?.title,
 			markdown: trimmed,
 			tags: params.tags ?? prev?.tags ?? [],
-			confidence: params.confidence ?? prev?.confidence,
+			confidence:
+				params.confidence === null ? undefined : (params.confidence ?? prev?.confidence),
 			createdAt: prev?.createdAt ?? now,
 			updatedAt: now
 		};
