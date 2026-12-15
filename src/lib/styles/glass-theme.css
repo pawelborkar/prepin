@@ -1946,6 +1946,12 @@ input[type="range"].glass-slider::-webkit-slider-thumb:hover {
   color: #bfdbfe;
 }
 
+.eq-status-pill--scheduled {
+  border-color: rgba(52, 211, 153, 0.34);
+  background: rgba(16, 185, 129, 0.14);
+  color: #a7f3d0;
+}
+
 .eq-status-text--done {
   font-size: 11px;
   font-weight: 500;
@@ -1960,6 +1966,7 @@ input[type="range"].glass-slider::-webkit-slider-thumb:hover {
 .cr-app[data-theme="light"] .eq-status-pill--overdue { color: #b45309; }
 .cr-app[data-theme="light"] .eq-status-pill--due,
 .cr-app[data-theme="light"] .eq-status-pill--rec { color: #1d4ed8; }
+.cr-app[data-theme="light"] .eq-status-pill--scheduled { color: #047857; background: rgba(16, 185, 129, 0.12); }
 .cr-app[data-theme="light"] .eq-status-text--done { color: #059669; }
 
 /* ==========================================================================

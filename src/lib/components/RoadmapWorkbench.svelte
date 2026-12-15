@@ -44,6 +44,7 @@
 	import { dashboardGoalsStore } from '$lib/stores/dashboardGoals.svelte';
 	import { focusStore } from '$lib/stores/focus.svelte';
 	import { QUEUE_KEY, localDateKey, roadmapStore, storage } from '$lib/stores/roadmap.svelte';
+	import { createSolvedSrsCard, getExerciseDueStatus } from '$lib/srs/fsrs';
 	import { studyStore } from '$lib/stores/study.svelte';
 	import { viceStore } from '$lib/stores/vice.svelte';
 	import { COMPANION_ORDER, COMPANIONS } from '$lib/gamification/viceCatalog';
@@ -523,17 +524,15 @@
 	const totalShown = $derived(visibleRows.reduce((n, r) => n + r.items.length, 0));
 
 	function itemStatusRank(item: FlattenedQuestion, todayStartMs: number): number {
-		const isDue = studyStore.isDue(item.pKey);
 		const cardRec = studyStore.cardsByKey.get(item.pKey);
-		const isOverdue =
-			isDue &&
-			Boolean(cardRec) &&
-			new Date(cardRec!.card.due).getTime() < todayStartMs;
-		if (isOverdue) return 0;
-		if (isDue) return 1;
+		const dueStatus = getExerciseDueStatus(cardRec);
+		if (dueStatus?.kind === 'overdue') return 0;
+		if (dueStatus?.kind === 'due_today') return 1;
 		const completed = isChecked(item);
 		if (!completed && recommendedNextPKey === item.pKey) return 2;
-		return completed ? 4 : 3;
+		if (!dueStatus) return completed ? 5 : 3;
+		const dueMs = new Date(cardRec!.card.due).getTime();
+		return 4 + Math.min(0.99, Math.max(0, dueMs - todayStartMs) / 1e13);
 	}
 
 	const flatTableRows = $derived.by(() => {
@@ -837,7 +836,23 @@
 			} else if (nextToday > target) {
 				roadmapStore.showToast(`+${nextToday - target} bonus problem solved today!`);
 			} else if (!wasEnrolled) {
-				roadmapStore.showToast('Solved & added to Daily Review');
+				const preview = createSolvedSrsCard(
+					{
+						key: item.pKey,
+						page: 'interview-questions',
+						category: item.category,
+						title: item.title,
+						front: item.brief,
+						back: item.brief
+					},
+					new Date()
+				);
+				const dueStatus = getExerciseDueStatus(preview, new Date());
+				roadmapStore.showToast(
+					dueStatus
+						? `Solved · Next repetition ${dueStatus.label}`
+						: 'Solved · Scheduled for spaced repetition'
+				);
 			}
 		}
 	}
@@ -2757,12 +2772,7 @@
 										{@const isEssential = (item.stars ?? 0) >= 4}
 										{@const isSpotlight = spotlightId === item.pKey}
 										{@const cardRec = studyStore.cardsByKey.get(item.pKey)}
-										{@const isDue = studyStore.isDue(item.pKey)}
-										{@const isOverdue =
-											isDue &&
-											cardRec &&
-											new Date(cardRec.card.due).getTime() <
-												new Date().setHours(0, 0, 0, 0)}
+										{@const dueStatus = getExerciseDueStatus(cardRec)}
 										{@const isRecommended = !completed && recommendedNextPKey === item.pKey}
 										{@const isGuideOpen = openQuestions.has(item.id)}
 
@@ -2883,23 +2893,32 @@
 
 											<td>
 												<div class="eq-status-cell">
-													{#if isOverdue}
+													{#if dueStatus?.kind === 'overdue'}
 														<button
 															type="button"
 															class="eq-status-pill eq-status-pill--overdue eq-status-pill-btn"
 															onclick={() => openReviewDialog('review', item.pKey)}
-															title="Open due review card"
+															title={dueStatus.tooltip}
 														>
-															Review overdue
+															{dueStatus.label}
 														</button>
-													{:else if isDue}
+													{:else if dueStatus?.kind === 'due_today'}
 														<button
 															type="button"
 															class="eq-status-pill eq-status-pill--due eq-status-pill-btn"
 															onclick={() => openReviewDialog('review', item.pKey)}
-															title="Open due review card"
+															title={dueStatus.tooltip}
 														>
-															Due today
+															{dueStatus.label}
+														</button>
+													{:else if dueStatus?.kind === 'scheduled'}
+														<button
+															type="button"
+															class="eq-status-pill eq-status-pill--scheduled eq-status-pill-btn"
+															onclick={() => openReviewDialog('review', item.pKey)}
+															title={dueStatus.tooltip}
+														>
+															{dueStatus.label}
 														</button>
 													{:else if isRecommended}
 														<span class="eq-status-pill eq-status-pill--rec">Recommended next</span>

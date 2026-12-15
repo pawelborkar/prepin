@@ -245,14 +245,31 @@
 		void studyStore.ensureLoaded().then(async () => {
 			await studyStore.seedStarterDeck(starterCandidates, 10);
 			try {
-				const BACKFILL_KEY = 'prepin-solved-srs-backfill-v1';
+				const BACKFILL_KEY = 'prepin-solved-srs-backfill-v2';
 				if (!window.localStorage.getItem(BACKFILL_KEY)) {
-					const solvedSeeds = Object.keys(roadmapStore.checks)
-						.map((k) => itemByProgressKey.get(k))
-						.filter((q): q is NonNullable<typeof q> => Boolean(q))
-						.map(questionToCardSeed);
-					if (solvedSeeds.length > 0) {
-						await studyStore.enrollMany(solvedSeeds);
+					const solvedDateByKey = new Map<string, string>();
+					for (const [dateStr, keys] of Object.entries(roadmapStore.activity)) {
+						if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || !Array.isArray(keys)) continue;
+						for (const k of keys) {
+							const prev = solvedDateByKey.get(k);
+							if (!prev || dateStr > prev) solvedDateByKey.set(k, dateStr);
+						}
+					}
+					const entries = Object.keys(roadmapStore.checks)
+						.map((k) => {
+							const q = itemByProgressKey.get(k);
+							if (!q) return null;
+							const dateStr = solvedDateByKey.get(k);
+							let solvedAt = new Date();
+							if (dateStr) {
+								const [y, m, d] = dateStr.split('-').map(Number);
+								solvedAt = new Date(y, m - 1, d, 12, 0, 0);
+							}
+							return { seed: questionToCardSeed(q), solvedAt };
+						})
+						.filter((e): e is NonNullable<typeof e> => Boolean(e));
+					if (entries.length > 0) {
+						await studyStore.enrollSolvedBatch(entries);
 					}
 					window.localStorage.setItem(BACKFILL_KEY, '1');
 				}
