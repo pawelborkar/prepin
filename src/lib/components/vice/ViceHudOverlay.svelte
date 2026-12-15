@@ -7,8 +7,8 @@
 	const snap = $derived(viceStore.snapshot);
 	const companion = $derived(viceStore.activeCompanion);
 	const banner = $derived(viceStore.currentBanner);
-	const showHud = $derived(viceStore.hudEnabled);
 	const isViceTheme = $derived(roadmapStore.resolvedTheme === 'vice');
+	const showHud = $derived(isViceTheme && viceStore.hudEnabled);
 	const previewStack = $derived(
 		[
 			viceStore.activeCompanionId,
@@ -50,7 +50,7 @@
 	});
 </script>
 
-{#if banner}
+{#if isViceTheme && banner}
 	<div class="vice-banner-wrap" aria-live="polite" role="status">
 		<div class="vice-banner vice-banner--{banner.tone}">
 			<div class="vice-banner-text">

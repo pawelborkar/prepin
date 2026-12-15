@@ -1,20 +1,17 @@
 <script lang="ts">
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import { page } from '$app/state';
-	import {
-		isAnalyticsOptedOut,
-		KEY_ANALYTICS_OPT_OUT,
-		setAnalyticsOptOut,
-		trackEvent
-	} from '$lib/analytics/posthog';
+	import { trackEvent } from '$lib/analytics/posthog';
 	import type { NoteDrawerTarget } from '$lib/components/NotesDrawer.svelte';
 	import {
 		allQuestions,
-		buildStarterDeckCandidates
+		buildStarterDeckCandidates,
+		itemByProgressKey,
+		questionToCardSeed
 	} from '$lib/data/interviewQuestions';
 	import type { Track } from '$lib/data/types';
 	import { DATA_STRUCTURE_ENTRIES, PATTERN_ENTRIES } from '$lib/seo/catalog';
-	import { gamificationStore } from '$lib/stores/gamification.svelte';
+	import { appearanceStore } from '$lib/stores/appearance.svelte';
 	import { focusStore } from '$lib/stores/focus.svelte';
 	import { notionStore } from '$lib/stores/notion.svelte';
 	import { roadmapStore, uniqueAllQuestions } from '$lib/stores/roadmap.svelte';
@@ -35,8 +32,8 @@
 						cardKey?: string | null
 					) => void;
 					openSyncDialog: () => void;
-					openAccountabilityDialog: (tab?: 'contract' | 'peers') => void;
 					openNotesDrawer: (target: NoteDrawerTarget) => void;
+					openSettingsModal: () => void;
 					activeNoteKey: string | null;
 					rootEl: HTMLElement | undefined;
 					scrollEl: HTMLElement | undefined;
@@ -77,14 +74,12 @@
 	let exportOpen = $state(false);
 	let exportMounted = $state(false);
 
-	let accountabilityOpen = $state(false);
-	let accountabilityMounted = $state(false);
-	let accountabilityTab = $state<'contract' | 'peers'>('contract');
-	let analyticsOptedOut = $state(false);
-
 	let notesDrawerOpen = $state(false);
 	let notesDrawerMounted = $state(false);
 	let notesDrawerTarget = $state<NoteDrawerTarget | null>(null);
+
+	let settingsOpen = $state(false);
+	let settingsMounted = $state(false);
 
 	let avatarFailed = $state(false);
 	$effect(() => {
@@ -162,17 +157,6 @@
 		});
 	}
 
-	export function openAccountabilityDialog(tab: 'contract' | 'peers' = 'contract') {
-		accountabilityMounted = true;
-		accountabilityTab = tab;
-		accountabilityOpen = true;
-		trackEvent('accountability_dialog_opened', {
-			initial_tab: tab,
-			shields: gamificationStore.ledger.shields,
-			streak_days: gamificationStore.ledger.effectiveStreakDays
-		});
-	}
-
 	export function openNotesDrawer(target: NoteDrawerTarget) {
 		if (notesDrawerOpen && notesDrawerTarget?.noteKey === target.noteKey) {
 			notesDrawerOpen = false;
@@ -189,16 +173,14 @@
 		});
 	}
 
+	export function openSettingsModal() {
+		settingsMounted = true;
+		settingsOpen = true;
+	}
+
 	function handleExportClick() {
 		if (isMobile && drawerActive) finalizeDrawerClose(false);
 		openExportDialog();
-	}
-
-	function toggleAnalyticsOptOut() {
-		const nextOptOut = !analyticsOptedOut;
-		setAnalyticsOptOut(nextOptOut);
-		analyticsOptedOut = nextOptOut;
-		roadmapStore.showToast(nextOptOut ? 'Usage analytics paused' : 'Usage analytics enabled');
 	}
 
 	function isDsaCategory(cat: string) {
@@ -258,17 +240,25 @@
 	});
 
 	onMount(() => {
-		analyticsOptedOut = isAnalyticsOptedOut();
-		const onStorageOptOut = (e: StorageEvent) => {
-			if (e.key === KEY_ANALYTICS_OPT_OUT) {
-				analyticsOptedOut = isAnalyticsOptedOut();
-			}
-		};
-		window.addEventListener('storage', onStorageOptOut);
 		roadmapStore.init();
-		gamificationStore.init();
+		appearanceStore.init();
 		void studyStore.ensureLoaded().then(async () => {
 			await studyStore.seedStarterDeck(starterCandidates, 10);
+			try {
+				const BACKFILL_KEY = 'prepin-solved-srs-backfill-v1';
+				if (!window.localStorage.getItem(BACKFILL_KEY)) {
+					const solvedSeeds = Object.keys(roadmapStore.checks)
+						.map((k) => itemByProgressKey.get(k))
+						.filter((q): q is NonNullable<typeof q> => Boolean(q))
+						.map(questionToCardSeed);
+					if (solvedSeeds.length > 0) {
+						await studyStore.enrollMany(solvedSeeds);
+					}
+					window.localStorage.setItem(BACKFILL_KEY, '1');
+				}
+			} catch {
+				// Ignore storage errors during backfill
+			}
 		});
 
 		const mqMob = window.matchMedia?.('(max-width: 768px)');
@@ -324,7 +314,6 @@
 
 		return () => {
 			detachMorePopover();
-			window.removeEventListener('storage', onStorageOptOut);
 			clearTimeout(closeFallbackTimer);
 			window.removeEventListener('keydown', onKeyDown);
 			if (!supportsScrollTimeline && scrollerEl) {
@@ -429,6 +418,13 @@
 	data-drawer-active={String(isMobile && drawerActive)}
 	data-sidebar-collapsed={String(!isMobile && roadmapStore.desktopSidebarCollapsed)}
 >
+	<div
+		class="bg-image-layer"
+		aria-hidden="true"
+		style={`background-image: ${appearanceStore.effectiveBackgroundImage};`}
+	></div>
+	<div class="bg-dim-layer" aria-hidden="true"></div>
+	<div class="bg-grid-layer" aria-hidden="true"></div>
 	<a class="cr-skip-link" href="#cr-title">Skip to main content</a>
 	<svg class="cr-svg-defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"
 		><defs>
@@ -529,6 +525,11 @@
 			>
 			<symbol id="cr-i-shield" viewBox="0 0 24 24"
 				><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" /></symbol
+			>
+			<symbol id="cr-i-settings" viewBox="0 0 24 24"
+				><circle cx="12" cy="12" r="3" /><path
+					d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"
+				/></symbol
 			>
 		</defs></svg>
 
@@ -754,30 +755,20 @@
 					</nav>
 
 					<div class="cr-side-foot">
-						<button
-							type="button"
-							class="cr-nav-item cr-side-export"
-							onclick={() => {
-								if (isMobile && drawerActive) closeMobileSidebar(false, true);
-								viceStore.openHub('heist');
-							}}
-						>
-							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-vice" /></svg>
-							<span>Vice Crew &amp; Heists</span>
-							<span class="cr-trailing">★{viceStore.snapshot.heatStars}</span>
-						</button>
-						<button
-							type="button"
-							class="cr-nav-item cr-side-export"
-							onclick={() => {
-								if (isMobile && drawerActive) closeMobileSidebar(false, true);
-								openAccountabilityDialog('contract');
-							}}
-						>
-							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-target" /></svg>
-							<span>Contract &amp; Pacts</span>
-							<span class="cr-trailing">{gamificationStore.ledger.shields}/{gamificationStore.ledger.maxShields} 🛡</span>
-						</button>
+						{#if roadmapStore.resolvedTheme === 'vice'}
+							<button
+								type="button"
+								class="cr-nav-item cr-side-export"
+								onclick={() => {
+									if (isMobile && drawerActive) closeMobileSidebar(false, true);
+									viceStore.openHub('heist');
+								}}
+							>
+								<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-vice" /></svg>
+								<span>Vice Crew &amp; Heists</span>
+								<span class="cr-trailing">★{viceStore.snapshot.heatStars}</span>
+							</button>
+						{/if}
 						<button
 							type="button"
 							class="cr-nav-item cr-side-export"
@@ -789,16 +780,13 @@
 						<button
 							type="button"
 							class="cr-nav-item cr-side-export"
-							role="switch"
-							aria-checked={!analyticsOptedOut}
-							title={analyticsOptedOut
-								? 'Usage analytics paused on this device — click to enable'
-								: 'First-party usage analytics active — click to opt out'}
-							onclick={toggleAnalyticsOptOut}
+							onclick={() => {
+								if (isMobile && drawerActive) closeMobileSidebar(false, true);
+								openSettingsModal();
+							}}
 						>
-							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-shield" /></svg>
-							<span>Usage Analytics</span>
-							<span class="cr-trailing">{analyticsOptedOut ? 'Off' : 'On'}</span>
+							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-settings" /></svg>
+							<span>Appearance &amp; Settings</span>
 						</button>
 					</div>
 				</div>
@@ -907,18 +895,20 @@
 			</nav>
 
 			<div class="cr-toolbar-right">
-				<button
-					type="button"
-					class="cr-btn cr-btn--sm"
-					aria-haspopup="dialog"
-					aria-expanded={viceStore.hubOpen}
-					onclick={() => viceStore.toggleHub('heist')}
-					title="Vice City Command Hub"
-					aria-label="Vice City Command Hub"
-				>
-					<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-vice" /></svg>
-					<span class="cr-btn-label">Vice</span>
-				</button>
+				{#if roadmapStore.resolvedTheme === 'vice'}
+					<button
+						type="button"
+						class="cr-btn cr-btn--sm"
+						aria-haspopup="dialog"
+						aria-expanded={viceStore.hubOpen}
+						onclick={() => viceStore.toggleHub('heist')}
+						title="Vice City Command Hub"
+						aria-label="Vice City Command Hub"
+					>
+						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-vice" /></svg>
+						<span class="cr-btn-label">Vice</span>
+					</button>
+				{/if}
 				<button
 					bind:this={moreBtnEl}
 					type="button"
@@ -992,18 +982,6 @@
 							class="cr-pop-item"
 							onclick={() => {
 								closeMoreMenu();
-								openAccountabilityDialog('contract');
-							}}
-						>
-							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-target" /></svg>
-							<span>Contract &amp; Pacts</span>
-							<span class="cr-pop-meta">{gamificationStore.ledger.shields}/{gamificationStore.ledger.maxShields}</span>
-						</button>
-						<button
-							type="button"
-							class="cr-pop-item"
-							onclick={() => {
-								closeMoreMenu();
 								openExportDialog();
 							}}
 						>
@@ -1013,46 +991,31 @@
 					</div>
 
 					<div class="cr-pop-sep"></div>
-					<div class="cr-pop-head">Theme</div>
-					<div class="cr-pop-theme" role="group" aria-label="Theme">
+					<div class="cr-pop-head">Settings</div>
+					<div class="cr-pop-list">
 						<button
 							type="button"
-							class="cr-pop-theme-btn"
-							aria-pressed={roadmapStore.themePreference === 'light'}
-							onclick={() => roadmapStore.setTheme('light')}
+							class="cr-pop-item"
+							onclick={() => {
+								closeMoreMenu();
+								openSettingsModal();
+							}}
 						>
-							<svg class="cr-ico cr-ico--xs" aria-hidden="true"><use href="#cr-i-sun" /></svg>
-							<span>Light</span>
-						</button>
-						<button
-							type="button"
-							class="cr-pop-theme-btn"
-							aria-pressed={roadmapStore.themePreference === 'dark'}
-							onclick={() => roadmapStore.setTheme('dark')}
-						>
-							<svg class="cr-ico cr-ico--xs" aria-hidden="true"><use href="#cr-i-moon" /></svg>
-							<span>Dark</span>
-						</button>
-						<button
-							type="button"
-							class="cr-pop-theme-btn"
-							aria-pressed={roadmapStore.themePreference === 'system'}
-							onclick={() => roadmapStore.setTheme('system')}
-						>
-							<svg class="cr-ico cr-ico--xs" aria-hidden="true"><use href="#cr-i-monitor" /></svg>
-							<span>System</span>
-						</button>
-						<button
-							type="button"
-							class="cr-pop-theme-btn"
-							aria-pressed={roadmapStore.themePreference === 'vice'}
-							onclick={() => roadmapStore.setTheme('vice')}
-						>
-							<svg class="cr-ico cr-ico--xs" aria-hidden="true"><use href="#cr-i-vice" /></svg>
-							<span>Vice City</span>
+							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-settings" /></svg>
+							<span>Appearance &amp; Settings</span>
 						</button>
 					</div>
 				</div>
+				<button
+					type="button"
+					class="cr-btn cr-btn--sm"
+					onclick={openSettingsModal}
+					title="Appearance & Settings"
+					aria-label="Appearance and Settings"
+				>
+					<svg class="cr-ico cr-ico--sm" style="color:#93c5fd;" aria-hidden="true"><use href="#cr-i-settings" /></svg>
+					<span class="cr-btn-label">Settings</span>
+				</button>
 				<button
 					type="button"
 					class={syncStore.user
@@ -1124,8 +1087,8 @@
 				{@render children({
 					openReviewDialog,
 					openSyncDialog,
-					openAccountabilityDialog,
 					openNotesDrawer,
+					openSettingsModal,
 					activeNoteKey: notesDrawerOpen ? (notesDrawerTarget?.noteKey ?? null) : null,
 					rootEl,
 					scrollEl
@@ -1195,8 +1158,9 @@
 
 	{@render overlay?.()}
 
-	<div class="cr-toast" data-visible={roadmapStore.toastVisible} role="status" aria-live="polite">
-		{roadmapStore.toastMsg}
+	<div class="cr-toast glass-elevated" data-visible={roadmapStore.toastVisible} role="status" aria-live="polite" style="display:flex; align-items:center; gap:8px;">
+		<span class="eq-dot eq-dot--emerald" aria-hidden="true"></span>
+		<span>{roadmapStore.toastMsg}</span>
 	</div>
 </div>
 
@@ -1255,13 +1219,12 @@
 	{/await}
 {/if}
 
-{#if accountabilityMounted}
-	{#await import('$lib/components/AccountabilityDialog.svelte') then { default: AccountabilityDialog }}
-		<AccountabilityDialog
-			open={accountabilityOpen}
-			onClose={() => (accountabilityOpen = false)}
-			initialTab={accountabilityTab}
-			onOpenSync={openSyncDialog}
+{#if settingsMounted}
+	{#await import('$lib/components/SettingsModal.svelte') then { default: SettingsModal }}
+		<SettingsModal
+			open={settingsOpen}
+			onClose={() => (settingsOpen = false)}
+			onOpenExport={openExportDialog}
 		/>
 	{/await}
 {/if}

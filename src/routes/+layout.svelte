@@ -6,6 +6,7 @@
 	import '$lib/styles/shared-tools.css';
 	import '$lib/styles/interview-questions.css';
 	import '$lib/styles/vice-theme.css';
+	import '$lib/styles/glass-theme.css';
 	import FocusTimerDock from '$lib/components/FocusTimerDock.svelte';
 	import CompanionStage from '$lib/components/vice/CompanionStage.svelte';
 	import ViceHudOverlay from '$lib/components/vice/ViceHudOverlay.svelte';
@@ -18,6 +19,8 @@
 		trackPageContext
 	} from '$lib/analytics/posthog';
 	import { focusStore } from '$lib/stores/focus.svelte';
+	import { appearanceStore } from '$lib/stores/appearance.svelte';
+	import { dashboardGoalsStore } from '$lib/stores/dashboardGoals.svelte';
 	import { gamificationStore } from '$lib/stores/gamification.svelte';
 	import { notionStore } from '$lib/stores/notion.svelte';
 	import { roadmapStore } from '$lib/stores/roadmap.svelte';
@@ -104,6 +107,8 @@
 
 	onMount(() => {
 		initPostHog({ appVersion: '1.0.0' });
+		appearanceStore.init();
+		dashboardGoalsStore.init();
 		roadmapStore.init();
 		focusStore.init();
 		gamificationStore.init();
@@ -148,7 +153,13 @@
 		});
 
 		const onGlobalKeyDown = (e: KeyboardEvent) => {
-			if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'v' || e.key === 'V')) {
+			if (
+				roadmapStore.resolvedTheme === 'vice' &&
+				e.altKey &&
+				!e.ctrlKey &&
+				!e.metaKey &&
+				(e.key === 'v' || e.key === 'V')
+			) {
 				e.preventDefault();
 				viceStore.toggleCompanion();
 			}
@@ -199,16 +210,18 @@
 {@render children()}
 
 <FocusTimerDock />
-<ViceHudOverlay />
-<CompanionStage />
-{#if viceHubMounted}
-	{#await import('$lib/components/vice/ViceHubDialog.svelte') then { default: ViceHubDialog }}
-		<ViceHubDialog
-			open={viceStore.hubOpen}
-			initialTab={viceStore.hubTab}
-			onClose={() => viceStore.closeHub()}
-		/>
-	{/await}
+{#if roadmapStore.resolvedTheme === 'vice'}
+	<ViceHudOverlay />
+	<CompanionStage />
+	{#if viceHubMounted}
+		{#await import('$lib/components/vice/ViceHubDialog.svelte') then { default: ViceHubDialog }}
+			<ViceHubDialog
+				open={viceStore.hubOpen}
+				initialTab={viceStore.hubTab}
+				onClose={() => viceStore.closeHub()}
+			/>
+		{/await}
+	{/if}
 {/if}
 
 {#if syncStore.toastMessage}

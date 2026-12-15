@@ -3,7 +3,6 @@
 	import { goto } from '$app/navigation';
 	import { trackEvent } from '$lib/analytics/posthog';
 	import AppShell from '$lib/components/AppShell.svelte';
-	import EnrollButton from '$lib/components/EnrollButton.svelte';
 	import NoteEditor from '$lib/components/NoteEditor.svelte';
 	import SectionInfoTip from '$lib/components/SectionInfoTip.svelte';
 	import SeoHead from '$lib/components/SeoHead.svelte';
@@ -13,9 +12,9 @@
 		itemByProgressKey,
 		moduleKind,
 		modules,
-		progressKey,
-		questionToCardSeed
+		progressKey
 	} from '$lib/data/interviewQuestions';
+	import { buildCustomQuestionGuide, type CustomQuestionGuide } from '$lib/data/questionGuide';
 	import type { FlattenedQuestion, QuestionItem, QuestionModule, Track } from '$lib/data/types';
 	import {
 		DATA_STRUCTURE_ENTRIES,
@@ -23,15 +22,29 @@
 		categoryRouteByCategory,
 		getCategoryItems,
 		getCategoryModules,
+		patternEntryBySlug,
 		questionSlug,
 		type CategoryRouteMeta
 	} from '$lib/seo/catalog';
 	import { buildCategoryJsonLd } from '$lib/seo/head';
 	import { getNoteSnippet } from '$lib/markdown/render';
-	import { formatFocusDuration, trackGroupForCategory } from '$lib/focus/protocol';
+	import { formatFocusDuration } from '$lib/focus/protocol';
+	import {
+		computeConsistencyInsight,
+		computeCoreReadinessInsight,
+		computePaceForecastInsight,
+		computeTodayTargetInsight,
+		formatShortMonthDay,
+		getExercisePlatformUrl
+	} from '$lib/analytics/kpiInsights';
+	import {
+		appearanceStore,
+		DEFAULT_APPEARANCE,
+		type LinkPlatform
+	} from '$lib/stores/appearance.svelte';
+	import { dashboardGoalsStore } from '$lib/stores/dashboardGoals.svelte';
 	import { focusStore } from '$lib/stores/focus.svelte';
 	import { QUEUE_KEY, localDateKey, roadmapStore, storage } from '$lib/stores/roadmap.svelte';
-	import { gamificationStore } from '$lib/stores/gamification.svelte';
 	import { studyStore } from '$lib/stores/study.svelte';
 	import { viceStore } from '$lib/stores/vice.svelte';
 	import { COMPANION_ORDER, COMPANIONS } from '$lib/gamification/viceCatalog';
@@ -78,13 +91,26 @@
 	let dsaTech = $state('all');
 	let dsaDs = $state('all');
 	let dsaFreq = $state('all');
+	let dsaPattern = $state('all');
+	let notesFilter = $state<'all' | 'with' | 'without'>('all');
 	let sortBy = $state<QuestionSortOption>('default');
+
+	type TableColKey = 'done' | 'problem' | 'pattern' | 'difficulty' | 'frequency' | 'notes' | 'status';
+	let openColFilter = $state<TableColKey | null>(null);
 
 	let moduleOverrides = $state<Record<string, boolean>>({});
 	let openQuestions = $state<Set<string>>(new Set());
 	let inlineNoteOpen = $state<Set<string>>(new Set());
 	let revealed = $state<Set<string>>(new Set());
 	let dueBannerDismissed = $state(false);
+
+	let readinessScope = $state<'core' | 'all'>('core');
+	let slot4Mode = $state<'pace' | 'review'>('pace');
+	let targetPopoverOpen = $state(false);
+	let interviewPopoverOpen = $state(false);
+	let spotlightId = $state<string | null>(null);
+	let dsaViewMode = $state<'table' | 'modules'>('table');
+	let spotlightTimer: ReturnType<typeof setTimeout> | undefined;
 
 	// Reset filters & module overrides when route changes
 	let lastRoutePath = untrack(() => routeMeta.path);
@@ -177,6 +203,7 @@
 	}
 
 	onMount(() => {
+		dashboardGoalsStore.init();
 		loadQueueFromStorage();
 
 		const urlParams = new URLSearchParams(window.location.search);
@@ -189,9 +216,17 @@
 		if (hmScrollEl) hmScrollEl.scrollLeft = hmScrollEl.scrollWidth;
 
 		const onKeyDown = (e: KeyboardEvent) => {
-			if (e.key === 'Escape' && hmTooltip.visible) {
-				hmTooltip.visible = false;
+			if (e.key === 'Escape') {
+				if (hmTooltip.visible) hmTooltip.visible = false;
+				targetPopoverOpen = false;
+				interviewPopoverOpen = false;
+				openColFilter = null;
 			}
+		};
+		const onDocumentClick = () => {
+			targetPopoverOpen = false;
+			interviewPopoverOpen = false;
+			openColFilter = null;
 		};
 		const onPointerDown = (e: PointerEvent) => {
 			if (!hmTooltip.visible) return;
@@ -202,6 +237,7 @@
 		};
 		window.addEventListener('keydown', onKeyDown);
 		window.addEventListener('pointerdown', onPointerDown);
+		document.addEventListener('click', onDocumentClick);
 
 		// Lightweight integration API preserved
 		(window as unknown as { CodingRoadmap: unknown }).CodingRoadmap = {
@@ -233,8 +269,10 @@
 		};
 
 		return () => {
+			clearTimeout(spotlightTimer);
 			window.removeEventListener('keydown', onKeyDown);
 			window.removeEventListener('pointerdown', onPointerDown);
+			document.removeEventListener('click', onDocumentClick);
 		};
 	});
 
@@ -286,36 +324,123 @@
 		statItems.filter((item) => item.priority === 'P0' && !isChecked(item)).length
 	);
 	const statPct = $derived(pct(statDone, statItems.length));
-	const habitLedger = $derived(gamificationStore.ledger);
-	const habitContract = $derived(gamificationStore.contract);
-	const calSummary = $derived(gamificationStore.calibrationSummary);
-	const activeRepairQuests = $derived(gamificationStore.activeRepairQuests);
 	const viceSnap = $derived(viceStore.snapshot);
 
 	const statEasy = $derived(statItems.filter((i) => i.difficulty === 'Easy'));
 	const statMed = $derived(statItems.filter((i) => i.difficulty === 'Medium'));
 	const statHard = $derived(statItems.filter((i) => i.difficulty === 'Hard'));
 
+	const todayKeyStr = $derived(localDateKey());
+	const solvedTodayCount = $derived((roadmapStore.activity[todayKeyStr] || []).length);
+	const totalGlobalSolved = $derived(Object.keys(roadmapStore.checks).length);
+
+	const todayInsight = $derived(
+		computeTodayTargetInsight({
+			solvedToday: solvedTodayCount,
+			dailyTarget: dashboardGoalsStore.goals.dailyExercises,
+			totalSolved: totalGlobalSolved
+		})
+	);
+
+	const consistencyInsight = $derived(
+		computeConsistencyInsight({
+			activity: roadmapStore.activity,
+			totalSolved: totalGlobalSolved,
+			weeklyGoalDays: 5,
+			todayGoalHit: todayInsight.goalHit
+		})
+	);
+
+	const readinessInsight = $derived(
+		computeCoreReadinessInsight({
+			items: statItems,
+			isChecked: (i) => isChecked(i),
+			isDsa: isDsaView,
+			scope: readinessScope
+		})
+	);
+
+	const paceInsight = $derived(
+		computePaceForecastInsight({
+			activity: roadmapStore.activity,
+			dailyTarget: dashboardGoalsStore.goals.dailyExercises,
+			essentialsSolved: readinessInsight.essentialsSolved,
+			essentialsTotal: readinessInsight.essentialsTotal,
+			interviewDate: dashboardGoalsStore.goals.targetDate
+		})
+	);
+
+	const dueBreakdown = $derived.by(() => {
+		const now = Date.now();
+		const todayStart = new Date();
+		todayStart.setHours(0, 0, 0, 0);
+		const todayMs = todayStart.getTime();
+		let overdue = 0;
+		let dueToday = 0;
+		for (const c of studyStore.dueCards) {
+			const dueMs = new Date(c.card.due).getTime();
+			if (dueMs < todayMs && Number.isFinite(dueMs)) overdue += 1;
+			else if (dueMs <= now || !Number.isFinite(dueMs)) dueToday += 1;
+		}
+		return { overdue, dueToday, total: studyStore.dueCount };
+	});
+
+	const essentialsFilterActive = $derived(isDsaView ? dsaFreq === '4+' : priority === 'P0');
+
+	const displayHeaderTitle = $derived.by(() => {
+		const custom = appearanceStore.settings.title.trim();
+		if (custom && custom !== DEFAULT_APPEARANCE.title) return custom;
+		return routeMeta.path === '/' ? DEFAULT_APPEARANCE.title : routeMeta.h1;
+	});
+
+	const displayHeaderSubtitle = $derived(
+		appearanceStore.settings.subtitle.trim() || DEFAULT_APPEARANCE.subtitle
+	);
+
 	const dsaFilterOptions = $derived.by(() => {
-		if (!isDsaView) return { techs: [] as [string, number][], dss: [] as [string, number][] };
+		if (!isDsaView) {
+			return {
+				techs: [] as [string, number][],
+				dss: [] as [string, number][],
+				patterns: [] as [string, number][]
+			};
+		}
 		const tc = new Map<string, number>();
 		const ds = new Map<string, number>();
+		const pt = new Map<string, number>();
+		const seenPatternKeys = new Set<string>();
 		for (const item of categoryItems) {
 			for (const t of item.tech || []) tc.set(t, (tc.get(t) || 0) + 1);
 			for (const d of item.ds || []) ds.set(d, (ds.get(d) || 0) + 1);
 		}
+		for (const mod of categoryModules) {
+			for (const item of mod.items) {
+				const pk = progressKey(item);
+				if (seenPatternKeys.has(pk)) continue;
+				seenPatternKeys.add(pk);
+				const pat = item.pattern || mod.name;
+				pt.set(pat, (pt.get(pat) || 0) + 1);
+			}
+		}
 		return {
 			techs: [...tc.entries()].sort((a, b) => a[0].localeCompare(b[0])),
-			dss: [...ds.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+			dss: [...ds.entries()].sort((a, b) => a[0].localeCompare(b[0])),
+			patterns: [...pt.entries()].sort((a, b) => a[0].localeCompare(b[0]))
 		};
 	});
 
 	const hasActiveFilters = $derived.by(() => {
-		if (search.trim() || status !== 'all' || difficulty !== 'all' || sortBy !== 'default') {
+		if (
+			search.trim() ||
+			status !== 'all' ||
+			difficulty !== 'all' ||
+			notesFilter !== 'all' ||
+			sortBy !== 'default'
+		) {
 			return true;
 		}
 		if (isDsaView) {
-			return dsaTech !== 'all' || dsaDs !== 'all' || dsaFreq !== 'all';
+			return dsaTech !== 'all' || dsaDs !== 'all' || dsaFreq !== 'all' || dsaPattern !== 'all';
 		}
 		return priority !== 'all';
 	});
@@ -346,15 +471,19 @@
 			}))
 			.filter((item) => {
 				const noteText = studyStore.getNote(`item:${item.pKey}`)?.markdown ?? '';
+				const hasItemNote = noteText.trim().length > 0;
 				if (status === 'done' && !isChecked(item)) return false;
 				if (status === 'todo' && isChecked(item)) return false;
-				if (status === 'notes' && !noteText.trim()) return false;
+				if (status === 'notes' && !hasItemNote) return false;
 				if (status === 'due' && !studyStore.isDue(item.pKey)) return false;
 				if (status === 'srs' && !studyStore.hasCard(item.pKey)) return false;
+				if (notesFilter === 'with' && !hasItemNote) return false;
+				if (notesFilter === 'without' && hasItemNote) return false;
 
 				if (!matchesDifficulty(item, difficulty)) return false;
 
 				if (dsaMode) {
+					if (dsaPattern !== 'all' && (item.pattern || mod.name) !== dsaPattern) return false;
 					if (dsaTech !== 'all' && !(item.tech || []).includes(dsaTech)) return false;
 					if (dsaDs !== 'all' && !(item.ds || []).includes(dsaDs)) return false;
 					if (!matchesFreqFilter(item)) return false;
@@ -382,7 +511,15 @@
 				return terms.every((term) => searchable.includes(term));
 			});
 
-		return sortByQuestionOrder(matched, sortBy, (item) => item);
+		const todayStart = new Date();
+		todayStart.setHours(0, 0, 0, 0);
+		const todayStartMs = todayStart.getTime();
+		return sortByQuestionOrder(matched, sortBy, (item) => item, {
+			getPattern: (item) => item.pattern || mod.name,
+			isDone: (item) => isChecked(item),
+			hasNote: (item) => studyStore.hasNote(`item:${item.pKey}`),
+			getStatusRank: (item) => itemStatusRank(item, todayStartMs)
+		});
 	}
 
 	const visibleRows = $derived.by(() =>
@@ -393,6 +530,79 @@
 	);
 
 	const totalShown = $derived(visibleRows.reduce((n, r) => n + r.items.length, 0));
+
+	function itemStatusRank(item: FlattenedQuestion, todayStartMs: number): number {
+		const isDue = studyStore.isDue(item.pKey);
+		const cardRec = studyStore.cardsByKey.get(item.pKey);
+		const isOverdue =
+			isDue &&
+			Boolean(cardRec) &&
+			new Date(cardRec!.card.due).getTime() < todayStartMs;
+		if (isOverdue) return 0;
+		if (isDue) return 1;
+		const completed = isChecked(item);
+		if (!completed && recommendedNextPKey === item.pKey) return 2;
+		return completed ? 4 : 3;
+	}
+
+	const flatTableRows = $derived.by(() => {
+		const rows = visibleRows.flatMap(({ mod, items }) => items.map((item) => ({ item, mod })));
+		if (sortBy === 'default') return rows;
+		const todayStart = new Date();
+		todayStart.setHours(0, 0, 0, 0);
+		const todayStartMs = todayStart.getTime();
+		return sortByQuestionOrder(rows, sortBy, (r) => r.item, {
+			getPattern: (r) => r.item.pattern || r.mod.name,
+			isDone: (r) => isChecked(r.item),
+			hasNote: (r) => studyStore.hasNote(`item:${r.item.pKey}`),
+			getStatusRank: (r) => itemStatusRank(r.item, todayStartMs)
+		});
+	});
+
+	const recommendedNextPKey = $derived.by(() => {
+		const unsolved = statItems.filter((i) => !isChecked(i));
+		const essential = unsolved.find((i) => (isDsaView ? (i.stars ?? 0) >= 4 : i.priority === 'P0'));
+		return (essential ?? unsolved[0])?.pKey ?? null;
+	});
+
+	const SORT_LABELS: Record<QuestionSortOption, string> = {
+		default: 'Default order',
+		'done-desc': 'Done first',
+		'done-asc': 'To do first',
+		'title-asc': 'Problem A–Z',
+		'title-desc': 'Problem Z–A',
+		'pattern-asc': 'Pattern A–Z',
+		'pattern-desc': 'Pattern Z–A',
+		'diff-asc': 'Difficulty Easy → Hard',
+		'diff-desc': 'Difficulty Hard → Easy',
+		'freq-desc': 'Frequency High → Low',
+		'freq-asc': 'Frequency Low → High',
+		'notes-desc': 'Notes first',
+		'notes-asc': 'No notes first',
+		'status-asc': 'Status Priority',
+		'status-desc': 'Status Reverse'
+	};
+
+	const activeFilterParts = $derived.by(() => {
+		const parts: string[] = [];
+		if (essentialsFilterActive) parts.push(isDsaView ? '4–5★ Essentials' : 'P0 Essentials');
+		else if (isDsaView && dsaFreq !== 'all') parts.push(`${dsaFreq}★`);
+		else if (!isDsaView && priority !== 'all') parts.push(priority);
+		if (dsaPattern !== 'all') parts.push(dsaPattern);
+		if (difficulty !== 'all') parts.push(difficulty === 'Medium' ? 'Med' : difficulty);
+		if (dsaTech !== 'all') parts.push(dsaTech);
+		if (dsaDs !== 'all') parts.push(dsaDs);
+		if (notesFilter === 'with') parts.push('Has notes');
+		else if (notesFilter === 'without') parts.push('No notes');
+		if (status === 'due') parts.push('Due for review');
+		else if (status === 'srs') parts.push('In Daily Review');
+		else if (status === 'done') parts.push('Completed');
+		else if (status === 'todo') parts.push('To do');
+		else if (status !== 'all') parts.push(status);
+		if (search.trim()) parts.push(`"${search.trim()}"`);
+		if (sortBy !== 'default') parts.push(SORT_LABELS[sortBy]);
+		return parts;
+	});
 
 	const reviewNote = $derived.by(() => {
 		if (isLong && format === 'coding') {
@@ -539,10 +749,235 @@
 		dsaTech = 'all';
 		dsaDs = 'all';
 		dsaFreq = 'all';
+		dsaPattern = 'all';
+		notesFilter = 'all';
 		sortBy = 'default';
+		openColFilter = null;
+		spotlightId = null;
 		if (trackReset && hadFilters) {
 			trackEvent('workbench_filters_reset', { category, track });
 		}
+	}
+
+	function clearFilters() {
+		resetFilters(true);
+	}
+
+	function closeAllPopovers() {
+		targetPopoverOpen = false;
+		interviewPopoverOpen = false;
+		openColFilter = null;
+	}
+
+	const COL_SORT_CYCLE: Record<TableColKey, [QuestionSortOption, QuestionSortOption]> = {
+		done: ['done-desc', 'done-asc'],
+		problem: ['title-asc', 'title-desc'],
+		pattern: ['pattern-asc', 'pattern-desc'],
+		difficulty: ['diff-asc', 'diff-desc'],
+		frequency: ['freq-desc', 'freq-asc'],
+		notes: ['notes-desc', 'notes-asc'],
+		status: ['status-asc', 'status-desc']
+	};
+
+	function toggleColumnSort(col: TableColKey) {
+		const [first, second] = COL_SORT_CYCLE[col];
+		if (sortBy === first) sortBy = second;
+		else if (sortBy === second) sortBy = 'default';
+		else sortBy = first;
+		scheduleFilterTracking();
+	}
+
+	function colSortDir(col: TableColKey): 'asc' | 'desc' | null {
+		const [first, second] = COL_SORT_CYCLE[col];
+		if (sortBy === first) {
+			return first.endsWith('-asc') ? 'asc' : 'desc';
+		}
+		if (sortBy === second) {
+			return second.endsWith('-asc') ? 'asc' : 'desc';
+		}
+		return null;
+	}
+
+	function toggleColFilter(col: TableColKey, e: MouseEvent) {
+		e.stopPropagation();
+		const next = openColFilter === col ? null : col;
+		targetPopoverOpen = false;
+		interviewPopoverOpen = false;
+		openColFilter = next;
+	}
+
+	function isColFiltered(col: TableColKey): boolean {
+		switch (col) {
+			case 'done':
+				return status === 'done' || status === 'todo';
+			case 'problem':
+				return search.trim().length > 0;
+			case 'pattern':
+				return dsaPattern !== 'all';
+			case 'difficulty':
+				return difficulty !== 'all';
+			case 'frequency':
+				return dsaFreq !== 'all';
+			case 'notes':
+				return notesFilter !== 'all' || status === 'notes';
+			case 'status':
+				return status !== 'all';
+		}
+	}
+
+	function setLinkPlatform(platform: LinkPlatform) {
+		appearanceStore.setLinkPlatform(platform);
+		roadmapStore.showToast(
+			`Problem titles now link to ${platform === 'leetcode' ? 'LeetCode' : 'NeetCode'}`
+		);
+	}
+
+	function toggleExercise(item: FlattenedQuestion, checked: boolean) {
+		const wasEnrolled = studyStore.hasCard(item.pKey);
+		roadmapStore.setCheck(item, checked, 'workbench');
+		if (checked && spotlightId === item.pKey) {
+			spotlightId = null;
+		}
+		if (checked) {
+			const nextToday = (roadmapStore.activity[localDateKey()] || []).length;
+			const target = dashboardGoalsStore.goals.dailyExercises;
+			if (nextToday === target) {
+				roadmapStore.showToast('Daily target hit! Streak locked in for today.');
+			} else if (nextToday > target) {
+				roadmapStore.showToast(`+${nextToday - target} bonus problem solved today!`);
+			} else if (!wasEnrolled) {
+				roadmapStore.showToast('Solved & added to Daily Review');
+			}
+		}
+	}
+
+	function jumpToNextRecommended() {
+		closeAllPopovers();
+		const targetItems = statItems.filter((i) => !isChecked(i));
+		const next =
+			targetItems.find((i) => (isDsaView ? (i.stars ?? 0) >= 4 : i.priority === 'P0')) ||
+			targetItems[0];
+
+		if (!next) {
+			roadmapStore.showToast('All exercises in this view are solved!');
+			return;
+		}
+
+		// Clear conflicting filters so the recommended exercise is visible
+		priority = 'all';
+		status = 'all';
+		search = '';
+		difficulty = 'all';
+		dsaTech = 'all';
+		dsaDs = 'all';
+		dsaFreq = 'all';
+		dsaPattern = 'all';
+		notesFilter = 'all';
+		format = 'all';
+		moduleOverrides = { ...moduleOverrides, [next.moduleId]: true };
+		spotlightId = next.pKey;
+		clearTimeout(spotlightTimer);
+		spotlightTimer = setTimeout(() => {
+			if (spotlightId === next.pKey) spotlightId = null;
+		}, 1600);
+
+		roadmapStore.showToast(`Highlighted next up: "${next.title}"`);
+		void tick().then(() => {
+			const rowEl =
+				document.getElementById(`ex-row-${next.id}`) ||
+				document.getElementById(`cr-q-${next.id}`);
+			rowEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+		});
+	}
+
+	function toggleEssentialsFilter() {
+		closeAllPopovers();
+		if (isDsaView) {
+			dsaFreq = dsaFreq === '4+' ? 'all' : '4+';
+			roadmapStore.showToast(
+				dsaFreq === '4+' ? 'Filtered table to 4–5★ Essentials' : 'Cleared Essentials filter'
+			);
+		} else {
+			priority = priority === 'P0' ? 'all' : 'P0';
+			roadmapStore.showToast(
+				priority === 'P0' ? 'Filtered table to P0 Essentials' : 'Cleared Essentials filter'
+			);
+		}
+		scheduleFilterTracking();
+	}
+
+	function toggleDifficultyFilter(diff: 'Easy' | 'Medium' | 'Hard') {
+		closeAllPopovers();
+		difficulty = difficulty === diff ? 'all' : diff;
+		scheduleFilterTracking();
+	}
+
+	function setReadinessScope(scope: 'core' | 'all') {
+		readinessScope = scope;
+	}
+
+	function toggleTargetPopover(e: MouseEvent) {
+		e.stopPropagation();
+		const next = !targetPopoverOpen;
+		closeAllPopovers();
+		targetPopoverOpen = next;
+	}
+
+	function setDailyTarget(num: number) {
+		dashboardGoalsStore.updateGoals({ dailyExercises: num });
+		closeAllPopovers();
+		roadmapStore.showToast(`Daily target set to ${num} problem${num > 1 ? 's' : ''}/day`);
+	}
+
+	function setSlot4Mode(mode: 'pace' | 'review') {
+		closeAllPopovers();
+		slot4Mode = mode;
+		if (mode === 'pace' && status === 'due') {
+			status = 'all';
+		}
+	}
+
+	function handleSlot4Click() {
+		if (slot4Mode === 'review') {
+			status = status === 'due' ? 'all' : 'due';
+			roadmapStore.showToast(
+				status === 'due' ? 'Showing exercises due for review' : 'Cleared review filter'
+			);
+		} else {
+			const next = !interviewPopoverOpen;
+			closeAllPopovers();
+			interviewPopoverOpen = next;
+		}
+	}
+
+	function handleSlot4Action(e: MouseEvent) {
+		e.stopPropagation();
+		handleSlot4Click();
+	}
+
+	function setInterviewInDays(days: number) {
+		const d = new Date();
+		d.setDate(d.getDate() + days);
+		const iso = localDateKey(d);
+		dashboardGoalsStore.updateGoals({ targetDate: iso });
+		roadmapStore.showToast(`Interview target set for ${formatShortMonthDay(d)}`);
+	}
+
+	function setCustomInterviewDate(val: string) {
+		if (!val) return;
+		dashboardGoalsStore.updateGoals({ targetDate: val });
+	}
+
+	function clearInterviewDate() {
+		dashboardGoalsStore.updateGoals({ targetDate: '' });
+		closeAllPopovers();
+	}
+
+	function syncTargetToInterview() {
+		const rec = paceInsight.recommendedDailyGoal;
+		dashboardGoalsStore.updateGoals({ dailyExercises: rec });
+		closeAllPopovers();
+		roadmapStore.showToast(`Daily target synced to ${rec}/day`);
 	}
 
 	function selectFormat(nextFormat: 'all' | 'theory' | 'concept' | 'output' | 'coding') {
@@ -596,24 +1031,6 @@
 		trackEvent('inline_note_opened', { question_id: id, category });
 	}
 
-	async function enrollModule(mod: QuestionModule, items: FlattenedQuestion[]) {
-		const added = await studyStore.enrollMany(items.map(questionToCardSeed));
-		trackEvent('module_enrolled_to_srs', {
-			module_id: mod.id,
-			module_name: mod.name,
-			category: mod.category,
-			visible_count: items.length,
-			added_count: added
-		});
-		if (added > 0) {
-			roadmapStore.showToast(
-				`Added ${added} card${added === 1 ? '' : 's'} from ${mod.name} to Daily Review`
-			);
-		} else {
-			roadmapStore.showToast(`All shown questions in ${mod.name} are already in Daily Review`);
-		}
-	}
-
 	function practiceNext() {
 		const nextItems = visibleRows.flatMap(({ mod, items }) =>
 			items.filter((i) => !isChecked(i)).map((i) => ({ ...i, moduleId: mod.id }))
@@ -637,13 +1054,19 @@
 		}
 		moduleOverrides = { ...moduleOverrides, [next.moduleId]: true };
 		openQuestions = new Set([...openQuestions, next.id]);
+		spotlightId = next.pKey;
+		clearTimeout(spotlightTimer);
+		spotlightTimer = setTimeout(() => {
+			if (spotlightId === next.pKey) spotlightId = null;
+		}, 1600);
 		const rNext = new Set(revealed);
 		rNext.delete(next.id);
 		revealed = rNext;
 		queueMicrotask(() => {
-			document
-				.getElementById(`cr-q-${next.id}`)
-				?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+			(
+				document.getElementById(`ex-row-${next.id}`) ||
+				document.getElementById(`cr-q-${next.id}`)
+			)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 		});
 	}
 
@@ -786,20 +1209,51 @@
 		</nav>
 	{/snippet}
 
-	{#snippet children({ openReviewDialog, openAccountabilityDialog, openNotesDrawer, activeNoteKey })}
-		<div class="cr-intro">
-			<div class="cr-heading-row">
-				<div class="cr-title-group">
-					<h1 class="cr-h1" id="cr-title" tabindex="-1">{routeMeta.h1}</h1>
-					<SectionInfoTip text={routeMeta.intro} label={`About ${routeMeta.navLabel}`} />
+	{#snippet children({ openReviewDialog, openNotesDrawer, openSettingsModal, activeNoteKey })}
+		<!-- TOP HEADER BAR (.glass-surface) -->
+		<header class="glass-surface wb-header-bar">
+			<div class="wb-header-left">
+				<div class="wb-header-title-wrap">
+					<div class="wb-header-title-row">
+						<span class="wb-status-dot" aria-hidden="true"></span>
+						<h1 class="wb-header-title" id="cr-title" tabindex="-1">{displayHeaderTitle}</h1>
+						<SectionInfoTip text={routeMeta.intro} label={`About ${routeMeta.navLabel}`} />
+					</div>
+					<p class="wb-header-subtitle">{displayHeaderSubtitle}</p>
 				</div>
+			</div>
+
+			<div class="wb-header-right">
 				{#if !inQueue}
-					<button type="button" class="cr-btn cr-btn--primary" onclick={practiceNext}>
-						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-arrow" /></svg> Practice next
+					<button type="button" class="cr-btn cr-btn--primary cr-btn--sm" onclick={practiceNext}>
+						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-arrow" /></svg>
+						<span>Practice next</span>
 					</button>
 				{/if}
+				<button
+					type="button"
+					class="wb-appearance-btn"
+					onclick={openSettingsModal}
+					title="Open Appearance & Settings"
+				>
+					<svg
+						width="14"
+						height="14"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="#93c5fd"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<circle cx="12" cy="12" r="3"></circle>
+						<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+					</svg>
+					<span>Appearance</span>
+				</button>
 			</div>
-		</div>
+		</header>
 
 		{#if studyStore.dueCount > 0 && !dueBannerDismissed}
 			<section class="cr-review-banner cr-glass" aria-label="Daily Review reminder">
@@ -839,64 +1293,574 @@
 			</section>
 		{/if}
 
-		<div class="cr-stats" aria-label="Roadmap progress summary">
-			<div class="cr-stat cr-glass">
-				<div class="cr-stat-label">
-					<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-grid" /></svg> Total exercises
-				</div>
-				<div class="cr-stat-number">{statItems.length}</div>
-				{#if statEasy.length || statMed.length || statHard.length}
-					<div class="cr-stat-note cr-diff-pills">
-						{#if statEasy.length}
-							<span class="cr-tag cr-tag--xs cr-diff--easy">
-								Easy {statEasy.filter(isChecked).length}/{statEasy.length}
-							</span>
-						{/if}
-						{#if statMed.length}
-							<span class="cr-tag cr-tag--xs cr-diff--medium">
-								Med {statMed.filter(isChecked).length}/{statMed.length}
-							</span>
-						{/if}
-						{#if statHard.length}
-							<span class="cr-tag cr-tag--xs cr-diff--hard">
-								Hard {statHard.filter(isChecked).length}/{statHard.length}
-							</span>
-						{/if}
+		<!-- REDESIGNED 4-CARD MOTIVATIONAL KPI STRIP -->
+		<section class="kpi-strip" aria-label="Motivational Insights KPI Row">
+			<!-- CARD 1: TODAY'S TARGET -->
+			<div
+				id="cardToday"
+				role="button"
+				tabindex="0"
+				class="kpi-card kpi-card--interactive"
+				onclick={jumpToNextRecommended}
+				onkeydown={(e) => {
+					if (e.key === 'Enter' || e.key === ' ') {
+						e.preventDefault();
+						jumpToNextRecommended();
+					}
+				}}
+			>
+				<div class="kpi-top-row">
+					<div class="kpi-eyebrow">
+						<svg
+							width="16"
+							height="16"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="#60a5fa"
+							stroke-width="1.9"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<circle cx="12" cy="12" r="9"></circle>
+							<circle cx="12" cy="12" r="5"></circle>
+							<circle cx="12" cy="12" r="1.5" fill="#60a5fa"></circle>
+						</svg>
+						<span>Today’s target</span>
 					</div>
-				{:else}
-					<div class="cr-stat-note">Curated interview practice</div>
+					<button
+						type="button"
+						class="kpi-micro-btn"
+						title="Adjust daily goal"
+						onclick={toggleTargetPopover}
+					>
+						<svg
+							width="12"
+							height="12"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<path d="M12 20h9"></path>
+							<path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+						</svg>
+						<span>Goal</span>
+					</button>
+				</div>
+
+				<div class="kpi-middle-row">
+					<div class="kpi-hero-group">
+						<span class="kpi-hero-val" class:is-good={todayInsight.goalHit}>
+							{todayInsight.displayCount} / {todayInsight.dailyTarget}
+						</span>
+						<span class="kpi-hero-unit">{todayInsight.unitLabel}</span>
+					</div>
+					{#if todayInsight.bonus > 0}
+						<span class="kpi-pill kpi-pill--emerald">+{todayInsight.bonus} bonus</span>
+					{/if}
+				</div>
+
+				<div class="kpi-footer">
+					<div class="kpi-seg-bar" aria-hidden="true">
+						{#each Array.from({ length: Math.min(10, todayInsight.dailyTarget) }) as _, idx (idx)}
+							{@const threshold =
+								todayInsight.dailyTarget <= 10
+									? idx + 1
+									: Math.ceil(((idx + 1) / 10) * todayInsight.dailyTarget)}
+							{@const filled = todayInsight.solvedToday >= threshold}
+							<div
+								class="kpi-seg-block"
+								class:is-blue={filled && !todayInsight.goalHit}
+								class:is-emerald={filled && todayInsight.goalHit}
+							></div>
+						{/each}
+					</div>
+					<div class="kpi-sub-row">
+						<span class="kpi-subtext" class:is-good={todayInsight.goalHit}>
+							{todayInsight.subtext}
+						</span>
+						<span class="kpi-cta">Next →</span>
+					</div>
+				</div>
+
+				{#if targetPopoverOpen}
+					<!-- svelte-ignore a11y_no_static_element_interactions -->
+					<!-- svelte-ignore a11y_click_events_have_key_events -->
+					<div class="kpi-popover glass-elevated" onclick={(e) => e.stopPropagation()}>
+						<div class="kpi-popover-head">
+							<span>Daily target</span>
+							<button
+								type="button"
+								style="border:0; background:transparent; color:#94a3b8; font-size:12px;"
+								aria-label="Close daily target popover"
+								onclick={() => closeAllPopovers()}
+							>
+								✕
+							</button>
+						</div>
+						<p class="kpi-popover-copy">Pick a sustainable daily pace:</p>
+						<div class="kpi-target-grid">
+							{#each [1, 2, 3, 4, 5] as num (num)}
+								<button
+									type="button"
+									class="kpi-target-opt"
+									class:is-active={todayInsight.dailyTarget === num}
+									onclick={() => setDailyTarget(num)}
+								>
+									{num}
+								</button>
+							{/each}
+						</div>
+					</div>
 				{/if}
 			</div>
-			<div class="cr-stat cr-glass">
-				<div class="cr-stat-label">
-					<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-check" /></svg> Completed
-				</div>
-				<div class="cr-stat-number">{statDone}</div>
-				<div class="cr-stat-note cr-stat-note--accent">{statPct}% complete</div>
-			</div>
-			<div class="cr-stat cr-glass">
-				<div class="cr-stat-label">
-					<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-target" /></svg> Essential
-					remaining
-				</div>
-				<div class="cr-stat-number">{statP0Remaining}</div>
-				<div class="cr-stat-note">
-					{isDsaView ? '4–5★ high-frequency left' : 'P0 priority questions'}
-				</div>
-			</div>
-			<div class="cr-stat cr-glass">
-				<div class="cr-stat-label">
-					<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-activity" /></svg> Overall
-					completion
-				</div>
-				<div class="cr-stat-number">{statPct}<small>%</small></div>
-				<div class="cr-stat-progress cr-progress">
-					<span style="width:{statPct}%"></span>
-				</div>
-			</div>
-		</div>
 
-		{#if roadmapStore.resolvedTheme === 'vice' || viceStore.hudEnabled}
+			<!-- CARD 2: CONSISTENCY -->
+			<div
+				id="cardConsistency"
+				role="button"
+				tabindex="0"
+				class="kpi-card kpi-card--interactive"
+				title="Jump to 53-week practice activity heatmap"
+				onclick={() =>
+					document
+						.getElementById('practiceHeatmap')
+						?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+				onkeydown={(e) => {
+					if (e.key === 'Enter' || e.key === ' ') {
+						e.preventDefault();
+						document
+							.getElementById('practiceHeatmap')
+							?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+					}
+				}}
+			>
+				<div class="kpi-top-row">
+					<div class="kpi-eyebrow">
+						<svg
+							width="16"
+							height="16"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke={consistencyInsight.flameActive ? '#fbbf24' : '#60a5fa'}
+							stroke-width="1.9"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<path d="M12 2c.5 3.5-2.5 5.5-2.5 8.5 0 1.8 1.2 3 2.5 3s2.5-1.2 2.5-3c0-1.2-.5-2.4-1.2-3.5 2.4 1.5 4.2 4 4.2 7A6.5 6.5 0 0 1 11 20.5 6.5 6.5 0 0 1 5.5 14c0-3.2 2-6 4.2-8.2"></path>
+						</svg>
+						<span>Consistency</span>
+					</div>
+					<span class="kpi-secondary-meta">
+						{consistencyInsight.bestStreak > 0
+							? `Best: ${consistencyInsight.bestStreak}d`
+							: 'New journey'}
+					</span>
+				</div>
+
+				<div class="kpi-middle-row">
+					<div class="kpi-hero-group">
+						<span class="kpi-hero-val">{consistencyInsight.heroPrimary}</span>
+						<span class="kpi-hero-unit">{consistencyInsight.heroUnit}</span>
+					</div>
+				</div>
+
+				<div class="kpi-footer">
+					<div class="kpi-week-strip" aria-label="Weekly activity strip">
+						{#each consistencyInsight.weekDays as dayState, idx (idx)}
+							{@const dayLetter = ['M', 'T', 'W', 'T', 'F', 'S', 'S'][idx]}
+							<div class="kpi-week-col">
+								<span
+									class="kpi-week-dot"
+									class:is-done={dayState === 'done'}
+									class:is-today-done={dayState === 'today_done'}
+									class:is-today-pending={dayState === 'today_pending'}
+									class:pulse-today={dayState === 'today_pending'}
+									class:is-missed={dayState === 'missed'}
+									class:is-future={dayState === 'future'}
+								></span>
+								<span class="kpi-week-lbl" class:is-today={dayState.startsWith('today')}>
+									{dayLetter}
+								</span>
+							</div>
+						{/each}
+					</div>
+					<div class="kpi-sub-row">
+						<span class="kpi-subtext">{consistencyInsight.subtext}</span>
+						<span
+							style={`flex-shrink:0; font-weight:500; color:${
+								consistencyInsight.rightTone === 'emerald'
+									? '#6ee7b7'
+									: consistencyInsight.rightTone === 'amber'
+										? '#fcd34d'
+										: consistencyInsight.rightTone === 'blue'
+											? '#93c5fd'
+											: '#cbd5e1'
+							};`}
+						>
+							{consistencyInsight.rightBadge}
+						</span>
+					</div>
+				</div>
+			</div>
+
+			<!-- CARD 3: CORE READINESS -->
+			<div
+				id="cardReadiness"
+				role="button"
+				tabindex="0"
+				class="kpi-card kpi-card--interactive"
+				class:kpi-card-active={essentialsFilterActive}
+				onclick={toggleEssentialsFilter}
+				onkeydown={(e) => {
+					if (e.key === 'Enter' || e.key === ' ') {
+						e.preventDefault();
+						toggleEssentialsFilter();
+					}
+				}}
+			>
+				<div class="kpi-top-row">
+					<div class="kpi-eyebrow">
+						<svg
+							width="16"
+							height="16"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="#34d399"
+							stroke-width="1.9"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+							<path d="m9 12 2 2 4-4"></path>
+						</svg>
+						<span>Core readiness</span>
+					</div>
+
+					<!-- svelte-ignore a11y_no_static_element_interactions -->
+					<!-- svelte-ignore a11y_click_events_have_key_events -->
+					<div class="kpi-mini-seg" onclick={(e) => e.stopPropagation()}>
+						<button
+							type="button"
+							class:is-active={readinessScope === 'core'}
+							onclick={() => setReadinessScope('core')}
+						>
+							{isDsaView ? '4–5★' : 'P0'}
+						</button>
+						<button
+							type="button"
+							class:is-active={readinessScope === 'all'}
+							onclick={() => setReadinessScope('all')}
+						>
+							All
+						</button>
+					</div>
+				</div>
+
+				<div class="kpi-middle-row">
+					<div class="kpi-hero-group">
+						<span class="kpi-hero-val">{readinessInsight.pct}%</span>
+						<span class="kpi-hero-unit">
+							{readinessScope === 'core'
+								? `${readinessInsight.essentialsSolved} / ${readinessInsight.essentialsTotal} essentials`
+								: `${readinessInsight.totalSolved} / ${readinessInsight.totalExercises} total`}
+						</span>
+					</div>
+					<span class="kpi-secondary-meta">
+						{readinessScope === 'core'
+							? `${readinessInsight.totalSolved} / ${readinessInsight.totalExercises} all`
+							: `${readinessInsight.essentialsSolved} / ${readinessInsight.essentialsTotal} core`}
+					</span>
+				</div>
+
+				<div class="kpi-footer">
+					<div class="kpi-stacked-track" aria-hidden="true">
+						<div
+							style={`width:${readinessInsight.easyBarPct}%; height:100%; background:#34d399; transition:width 450ms ease;`}
+						></div>
+						<div
+							style={`width:${readinessInsight.medBarPct}%; height:100%; background:#fbbf24; transition:width 450ms ease;`}
+						></div>
+						<div
+							style={`width:${readinessInsight.hardBarPct}%; height:100%; background:#fb7185; transition:width 450ms ease;`}
+						></div>
+					</div>
+
+					<!-- svelte-ignore a11y_no_static_element_interactions -->
+					<!-- svelte-ignore a11y_click_events_have_key_events -->
+					<div class="kpi-diff-pills" onclick={(e) => e.stopPropagation()}>
+						<button
+							type="button"
+							class="kpi-diff-pill kpi-diff-pill--easy"
+							class:is-active={difficulty === 'Easy'}
+							onclick={() => toggleDifficultyFilter('Easy')}
+						>
+							E {readinessInsight.easySolved}/{readinessInsight.easyTotal}
+						</button>
+						<button
+							type="button"
+							class="kpi-diff-pill kpi-diff-pill--med"
+							class:is-active={difficulty === 'Medium'}
+							onclick={() => toggleDifficultyFilter('Medium')}
+						>
+							M {readinessInsight.medSolved}/{readinessInsight.medTotal}
+						</button>
+						<button
+							type="button"
+							class="kpi-diff-pill kpi-diff-pill--hard"
+							class:is-active={difficulty === 'Hard'}
+							onclick={() => toggleDifficultyFilter('Hard')}
+						>
+							H {readinessInsight.hardSolved}/{readinessInsight.hardTotal}
+						</button>
+					</div>
+				</div>
+			</div>
+
+			<!-- CARD 4: PROJECTED FINISH / INTERVIEW COUNTDOWN (OR REVIEW QUEUE) -->
+			<div
+				id="cardSlot4"
+				role="button"
+				tabindex="0"
+				class="kpi-card kpi-card--interactive"
+				class:kpi-card-active={slot4Mode === 'review' && status === 'due'}
+				onclick={handleSlot4Click}
+				onkeydown={(e) => {
+					if (e.key === 'Enter' || e.key === ' ') {
+						e.preventDefault();
+						handleSlot4Click();
+					}
+				}}
+			>
+				<div class="kpi-top-row">
+					<div class="kpi-eyebrow">
+						{#if slot4Mode === 'pace'}
+							<svg
+								width="16"
+								height="16"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="#a5b4fc"
+								stroke-width="1.9"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+								<line x1="16" y1="2" x2="16" y2="6"></line>
+								<line x1="8" y1="2" x2="8" y2="6"></line>
+								<line x1="3" y1="10" x2="21" y2="10"></line>
+							</svg>
+							<span>{paceInsight.hasInterviewDate ? 'Interview ETA' : 'Projected finish'}</span>
+						{:else}
+							<svg
+								width="16"
+								height="16"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="#fcd34d"
+								stroke-width="1.9"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<polyline points="1 4 1 10 7 10"></polyline>
+								<path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+							</svg>
+							<span>Due for review</span>
+						{/if}
+					</div>
+
+					<!-- svelte-ignore a11y_no_static_element_interactions -->
+					<!-- svelte-ignore a11y_click_events_have_key_events -->
+					<div class="kpi-top-right" onclick={(e) => e.stopPropagation()}>
+						{#if studyStore.enrolledCount > 0}
+							<div class="kpi-mini-seg" title="Switch card mode">
+								<button
+									type="button"
+									class:is-active={slot4Mode === 'pace'}
+									onclick={() => setSlot4Mode('pace')}
+								>
+									ETA
+								</button>
+								<button
+									type="button"
+									class:is-active={slot4Mode === 'review'}
+									onclick={() => setSlot4Mode('review')}
+								>
+									SRS
+								</button>
+							</div>
+						{/if}
+						<button
+							type="button"
+							class="kpi-micro-btn"
+							title={slot4Mode === 'pace'
+								? paceInsight.hasInterviewDate
+									? 'Edit target interview date'
+									: 'Set target interview date'
+								: 'Filter table to due review cards'}
+							onclick={handleSlot4Action}
+						>
+							{#if slot4Mode === 'pace'}
+								{paceInsight.hasInterviewDate ? 'Edit' : 'Date'}
+							{:else}
+								{status === 'due' ? 'Due' : 'Filter'}
+							{/if}
+						</button>
+					</div>
+				</div>
+
+				{#if slot4Mode === 'pace'}
+					<div class="kpi-middle-row">
+						<div class="kpi-hero-group">
+							{#if paceInsight.hasInterviewDate}
+								<span class="kpi-hero-val">{paceInsight.daysLeft}d left</span>
+								<span class="kpi-hero-unit">to {paceInsight.targetDateShort}</span>
+							{:else}
+								<span class="kpi-hero-val">{paceInsight.projectedDateShort}</span>
+								<span class="kpi-hero-unit">essentials</span>
+							{/if}
+						</div>
+						<span
+							class="kpi-pill"
+							class:kpi-pill--emerald={paceInsight.hasInterviewDate && paceInsight.onTrack}
+							class:kpi-pill--amber={paceInsight.hasInterviewDate && !paceInsight.onTrack}
+							class:kpi-pill--indigo={!paceInsight.hasInterviewDate}
+						>
+							{paceInsight.badgeText}
+						</span>
+					</div>
+
+					<div class="kpi-footer">
+						<div class="kpi-stacked-track" aria-hidden="true">
+							<div
+								style={`width:${paceInsight.fillPct}%; height:100%; border-radius:9999px; transition:width 450ms ease; background:${
+									paceInsight.hasInterviewDate
+										? paceInsight.onTrack
+											? '#34d399'
+											: '#fbbf24'
+										: 'linear-gradient(90deg, #818cf8, #60a5fa)'
+								};`}
+							></div>
+						</div>
+						<div class="kpi-sub-row">
+							<span class="kpi-subtext">{paceInsight.subtext}</span>
+						</div>
+					</div>
+				{:else}
+					<div class="kpi-middle-row">
+						<div class="kpi-hero-group">
+							<span class="kpi-hero-val">
+								{dueBreakdown.total === 0 ? 'All clear' : `${dueBreakdown.total} due`}
+							</span>
+							<span class="kpi-hero-unit">
+								{dueBreakdown.total === 0 ? 'memory fresh' : 'today'}
+							</span>
+						</div>
+						<span
+							class="kpi-pill"
+							class:kpi-pill--emerald={dueBreakdown.total === 0}
+							class:kpi-pill--amber={dueBreakdown.overdue > 0}
+							class:kpi-pill--blue={dueBreakdown.total > 0 && dueBreakdown.overdue === 0}
+						>
+							{dueBreakdown.total === 0
+								? '0 overdue'
+								: dueBreakdown.overdue > 0
+									? `${dueBreakdown.overdue} overdue`
+									: 'On schedule'}
+						</span>
+					</div>
+
+					<div class="kpi-footer">
+						<div class="kpi-stacked-track" style="gap:2px;" aria-hidden="true">
+							{#if dueBreakdown.total === 0}
+								<div style="width:100%; height:100%; background:rgba(52,211,153,0.5);"></div>
+							{:else}
+								{@const overduePct = Math.round((dueBreakdown.overdue / dueBreakdown.total) * 100)}
+								<div style={`width:${overduePct}%; height:100%; background:#fbbf24;`}></div>
+								<div style={`width:${100 - overduePct}%; height:100%; background:#60a5fa;`}></div>
+							{/if}
+						</div>
+						<div class="kpi-sub-row">
+							<span class="kpi-subtext">
+								{dueBreakdown.total === 0
+									? 'Solved problems return here for retention'
+									: `${dueBreakdown.overdue} overdue · ${dueBreakdown.dueToday} due today`}
+							</span>
+							{#if dueBreakdown.total > 0}
+								<span class="kpi-cta">Review →</span>
+							{/if}
+						</div>
+					</div>
+				{/if}
+
+				{#if interviewPopoverOpen}
+					<!-- svelte-ignore a11y_no_static_element_interactions -->
+					<!-- svelte-ignore a11y_click_events_have_key_events -->
+					<div class="kpi-popover kpi-popover--wide glass-elevated" onclick={(e) => e.stopPropagation()}>
+						<div class="kpi-popover-head">
+							<span>Target interview date</span>
+							<button
+								type="button"
+								style="border:0; background:transparent; color:#94a3b8; font-size:12px;"
+								aria-label="Close interview date popover"
+								onclick={() => closeAllPopovers()}
+							>
+								✕
+							</button>
+						</div>
+						<p class="kpi-popover-copy">
+							We’ll compute the daily pace needed to finish all {isDsaView ? '4–5★' : 'P0'} essentials on time.
+						</p>
+						<div class="kpi-quick-days">
+							<button type="button" class="kpi-quick-day-btn" onclick={() => setInterviewInDays(30)}>
+								In 30d
+							</button>
+							<button type="button" class="kpi-quick-day-btn" onclick={() => setInterviewInDays(45)}>
+								In 45d
+							</button>
+							<button type="button" class="kpi-quick-day-btn" onclick={() => setInterviewInDays(60)}>
+								In 60d
+							</button>
+						</div>
+						<input
+							type="date"
+							class="kpi-date-input"
+							aria-label="Interview date"
+							value={dashboardGoalsStore.goals.targetDate}
+							onchange={(e) => setCustomInterviewDate(e.currentTarget.value)}
+						/>
+						<div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+							<button
+								type="button"
+								style="border:0; background:transparent; color:#cbd5e1; font-size:11px; cursor:pointer;"
+								onclick={clearInterviewDate}
+							>
+								Clear date
+							</button>
+							{#if paceInsight.hasInterviewDate && !paceInsight.onTrack}
+								<button
+									type="button"
+									class="cr-btn cr-btn--primary cr-btn--sm"
+									onclick={syncTargetToInterview}
+								>
+									Set goal to {paceInsight.recommendedDailyGoal}/day
+								</button>
+							{/if}
+						</div>
+					</div>
+				{/if}
+			</div>
+		</section>
+
+		{#if roadmapStore.resolvedTheme === 'vice'}
 			<section class="vice-workbench-hero" aria-label="Vice City Crew and Heist Status">
 				<div class="vice-wb-left">
 					<div class="vice-wb-kicker">LEONIDA // OCEAN DRIVE · {viceSnap.weekKey}</div>
@@ -958,91 +1922,7 @@
 			</section>
 		{/if}
 
-		<section class="cr-habit-strip cr-glass" aria-label="Habit contract and cognitive calibration">
-			<div class="cr-habit-metrics">
-				<div class="cr-habit-metric">
-					<span class="cr-habit-label">Daily MVP</span>
-					<strong class="cr-habit-val" class:is-met={habitLedger.todayMet}>
-						{habitLedger.todayReviews}/{habitContract.dailyReviewFloor} cards
-						{#if habitLedger.todayMet}· ✓{/if}
-					</strong>
-					{#if habitContract.implementationIntention.cue || habitContract.implementationIntention.place}
-						<span class="cr-habit-sub">
-							{[habitContract.implementationIntention.cue, habitContract.implementationIntention.place]
-								.filter(Boolean)
-								.join(' · ')}
-						</span>
-					{/if}
-				</div>
-				<div class="cr-habit-metric">
-					<span class="cr-habit-label">Weekly Cadence</span>
-					<strong class="cr-habit-val">
-						{habitLedger.weeklyHits}/{habitLedger.weeklyTarget} days
-					</strong>
-					<span class="cr-habit-sub">
-						{7 - habitLedger.weeklyTarget} rest day{7 - habitLedger.weeklyTarget === 1 ? '' : 's'}/wk · {habitLedger.effectiveStreakDays}d streak
-					</span>
-				</div>
-				<div class="cr-habit-metric">
-					<span class="cr-habit-label">Recovery Shields</span>
-					<strong class="cr-habit-val">
-						{habitLedger.shields}/{habitLedger.maxShields} 🛡
-					</strong>
-					<span class="cr-habit-sub">
-						{habitLedger.shields >= habitLedger.maxShields
-							? 'Max capacity'
-							: `${habitLedger.shieldProgress}/100 to next`}
-					</span>
-				</div>
-				<div class="cr-habit-metric">
-					<span class="cr-habit-label">Calibration (30d)</span>
-					<strong class="cr-habit-val">
-						{calSummary.sampleCount > 0 ? `${calSummary.brierScore}/100` : '—'}
-					</strong>
-					<span class="cr-habit-sub">
-						{calSummary.sampleCount > 0
-							? `${calSummary.biasLabel} (${calSummary.sampleCount})`
-							: 'Bet Q/W/E in Review'}
-					</span>
-				</div>
-			</div>
-			<div class="cr-habit-actions">
-				{#if activeRepairQuests.length > 0}
-					<button
-						type="button"
-						class="cr-btn cr-btn--sm"
-						onclick={() => openReviewDialog('review', activeRepairQuests[0].cardKey)}
-						title="Practice your top Weak-Spot Repair Quest"
-					>
-						Repair ({activeRepairQuests.length})
-					</button>
-				{/if}
-				<button
-					type="button"
-					class="cr-btn cr-btn--sm"
-					onclick={() => openAccountabilityDialog('contract')}
-				>
-					Contract
-				</button>
-				<button
-					type="button"
-					class="cr-btn cr-btn--sm"
-					onclick={() => openAccountabilityDialog('peers')}
-				>
-					Study Pacts
-				</button>
-				<button
-					type="button"
-					class="cr-btn cr-btn--sm"
-					onclick={() => viceStore.openHub('heist')}
-					title="Open Vice City Command Hub"
-				>
-					★{viceSnap.heatStars} Vice ({viceSnap.weeklyHeist.cutPct}%)
-				</button>
-			</div>
-		</section>
-
-		<section class="cr-heatmap-card cr-glass" aria-label="Daily practice heatmap">
+		<section id="practiceHeatmap" class="cr-heatmap-card cr-glass" aria-label="Daily practice heatmap">
 			<div class="cr-hm-head">
 				<div class="cr-hm-summary">
 					<span><strong>{heatmapData.totalYear}</strong> solved in the last year</span>
@@ -1174,139 +2054,961 @@
 			</div>
 		{/if}
 
-		{#if !inQueue}
-			<search class="cr-filters">
-				<label class="cr-search">
-					<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-search" /></svg>
-					<input
-						type="search"
-						bind:value={search}
-						placeholder="Search questions, topics, and your notes…"
-						aria-label="Search exercises and notes"
-						autocomplete="off"
-						oninput={() => {
-							if (search.trim()) openVisibleModules();
-							scheduleFilterTracking();
-						}}
-					/>
-				</label>
+		{#snippet customGuideGrid(guide: CustomQuestionGuide, item: FlattenedQuestion, showTags: boolean)}
+			<div class="eq-guide-grid">
+				<div class="eq-guide-card">
+					<div class="eq-guide-kicker">
+						<span>Question Gameplan · {item.title}</span>
+						<span>{item.difficulty}{item.stars ? ` · ${item.stars}★` : ''}</span>
+					</div>
+					<p class="eq-guide-sub">{guide.questionFocus}</p>
+					<ul class="eq-guide-list">
+						{#each guide.strategySteps as step}
+							<li>{step}</li>
+						{/each}
+					</ul>
+					<div class="eq-guide-meta-line">
+						<strong>Edge cases:</strong>
+						{guide.edgeCases.join(' · ')}
+					</div>
+					{#if showTags && (item.tech?.length || 0) + (item.ds?.length || 0) > 0}
+						<div class="eq-guide-tags">
+							{#each item.tech || [] as t}
+								<span class="cr-tag">{t}</span>
+							{/each}
+							{#each item.ds || [] as d}
+								<span class="cr-tag cr-tag--topic">{d}</span>
+							{/each}
+						</div>
+					{/if}
+				</div>
 
-				{#if !isDsaView}
+				<div class="eq-guide-card">
+					<div class="eq-guide-kicker eq-guide-kicker--pattern">
+						<span>Pattern Playbook · {guide.patternPlaybook.name}</span>
+					</div>
+					<div class="eq-guide-meta-line">
+						<strong>When to spot it:</strong>
+						{guide.patternPlaybook.recognition}
+					</div>
+					<div class="eq-guide-meta-line">
+						<strong>Mental model:</strong>
+						{guide.patternPlaybook.mentalModel}
+					</div>
+					<div class="eq-guide-meta-line">
+						<strong>Target complexity:</strong>
+						{guide.patternPlaybook.complexityHint}
+					</div>
+					<div class="eq-guide-meta-line">
+						<strong>Watch out for:</strong>
+						{guide.patternPlaybook.pitfall}
+					</div>
+				</div>
+			</div>
+		{/snippet}
+
+		{#if !inQueue}
+			<section class="glass-surface eq-container" aria-label="Exercise Queue">
+				<!-- Table Toolbar -->
+				<div class="eq-toolbar">
+					<div class="eq-toolbar-left">
+						<h2 class="eq-title">Exercise Queue</h2>
+						<span class="eq-hint-badge">
+							Click titles to practice · Click pencil for notes
+						</span>
+						{#if isDsaView}
+							<div class="kpi-mini-seg" role="group" aria-label="Queue layout">
+								<button
+									type="button"
+									class:is-active={dsaViewMode === 'table'}
+									onclick={() => (dsaViewMode = 'table')}
+								>
+									Table
+								</button>
+								<button
+									type="button"
+									class:is-active={dsaViewMode === 'modules'}
+									onclick={() => (dsaViewMode = 'modules')}
+								>
+									Modules
+								</button>
+							</div>
+						{/if}
+					</div>
+
+					<!-- Right Cluster: Active Filters + Reset + Divider + LeetCode / NeetCode Switcher -->
+					<div class="eq-toolbar-right">
+						<div class="eq-filter-cluster">
+							<span class="eq-filter-summary" aria-live="polite">
+								{#if activeFilterParts.length > 0}
+									Filtered by: <strong>{activeFilterParts.join(' + ')}</strong> ({totalShown})
+								{:else}
+									Showing {totalShown} {totalShown === 1 ? 'exercise' : 'exercises'}
+								{/if}
+							</span>
+							{#if hasActiveFilters}
+								<button type="button" class="eq-reset-btn" onclick={clearFilters}>
+									Reset filter ✕
+								</button>
+							{/if}
+						</div>
+
+						{#if isDsaView}
+							<span class="eq-divider" aria-hidden="true">|</span>
+							<div class="eq-platform-wrap" title="Choose where exercise title links open">
+								<span class="eq-platform-lbl">Open on:</span>
+								<div class="eq-platform-pill" role="group" aria-label="External problem platform">
+									<button
+										type="button"
+										class="eq-platform-btn"
+										class:is-leetcode={appearanceStore.linkPlatform === 'leetcode'}
+										aria-pressed={appearanceStore.linkPlatform === 'leetcode'}
+										onclick={() => setLinkPlatform('leetcode')}
+									>
+										<span class="eq-dot eq-dot--amber" aria-hidden="true"></span>
+										<span>LeetCode</span>
+									</button>
+									<button
+										type="button"
+										class="eq-platform-btn"
+										class:is-neetcode={appearanceStore.linkPlatform === 'neetcode'}
+										aria-pressed={appearanceStore.linkPlatform === 'neetcode'}
+										onclick={() => setLinkPlatform('neetcode')}
+									>
+										<span class="eq-dot eq-dot--emerald" aria-hidden="true"></span>
+										<span>NeetCode</span>
+									</button>
+								</div>
+							</div>
+						{/if}
+					</div>
+				</div>
+
+				<!-- Search & Granular Filters -->
+				<search class="eq-filter-bar">
+					<label class="cr-search">
+						<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-search" /></svg>
+						<input
+							type="search"
+							bind:value={search}
+							placeholder="Search questions, topics, and your notes…"
+							aria-label="Search exercises and notes"
+							autocomplete="off"
+							oninput={() => {
+								if (search.trim()) openVisibleModules();
+								scheduleFilterTracking();
+							}}
+						/>
+					</label>
+
+					{#if !isDsaView}
+						<select
+							class="cr-select"
+							bind:value={priority}
+							aria-label="Filter priority"
+							onchange={() => scheduleFilterTracking()}
+						>
+							<option value="all">All priorities</option>
+							<option value="P0">P0 · Essential</option>
+							<option value="P1">P1 · Important</option>
+							<option value="P2">P2 · Advanced</option>
+						</select>
+					{/if}
+
 					<select
 						class="cr-select"
-						bind:value={priority}
-						aria-label="Filter priority"
+						bind:value={difficulty}
+						aria-label="Filter difficulty"
+						onchange={() => {
+							if (difficulty !== 'all') openVisibleModules();
+							scheduleFilterTracking();
+						}}
+					>
+						<option value="all">All difficulties</option>
+						<option value="Easy">Easy</option>
+						<option value="Medium">Medium</option>
+						<option value="Hard">Hard</option>
+					</select>
+
+					{#if isDsaView}
+						<select
+							class="cr-select"
+							bind:value={dsaTech}
+							aria-label="Filter technique or algorithm"
+							onchange={() => {
+								if (dsaTech !== 'all') openVisibleModules();
+								scheduleFilterTracking();
+							}}
+						>
+							<option value="all">All techniques / algos</option>
+							{#each dsaFilterOptions.techs as [name, count]}
+								<option value={name}>{name} ({count})</option>
+							{/each}
+						</select>
+						<select
+							class="cr-select"
+							bind:value={dsaDs}
+							aria-label="Filter data structure"
+							onchange={() => {
+								if (dsaDs !== 'all') openVisibleModules();
+								scheduleFilterTracking();
+							}}
+						>
+							<option value="all">All data structures</option>
+							{#each dsaFilterOptions.dss as [name, count]}
+								<option value={name}>{name} ({count})</option>
+							{/each}
+						</select>
+						<select
+							class="cr-select"
+							bind:value={dsaFreq}
+							aria-label="Filter interview frequency"
+							onchange={() => {
+								if (dsaFreq !== 'all') openVisibleModules();
+								scheduleFilterTracking();
+							}}
+						>
+							<option value="all">All frequencies</option>
+							<option value="5">★★★★★ (5★ Very high)</option>
+							<option value="4+">★★★★+ (4–5★ High)</option>
+							<option value="3+">★★★+ (3–5★ Medium+)</option>
+							<option value="2">★★ (2★ Low-Med)</option>
+							<option value="1">★ (1★ Niche)</option>
+						</select>
+					{/if}
+
+					<select
+						class="cr-select"
+						bind:value={sortBy}
+						aria-label="Sort problems"
 						onchange={() => scheduleFilterTracking()}
 					>
-						<option value="all">All priorities</option>
-						<option value="P0">P0 · Essential</option>
-						<option value="P1">P1 · Important</option>
-						<option value="P2">P2 · Advanced</option>
+						<option value="default">Default order</option>
+						<option value="done-desc">Done (Completed first)</option>
+						<option value="done-asc">Done (To do first)</option>
+						<option value="title-asc">Problem (A → Z)</option>
+						<option value="title-desc">Problem (Z → A)</option>
+						{#if isDsaView}
+							<option value="pattern-asc">Pattern (A → Z)</option>
+							<option value="pattern-desc">Pattern (Z → A)</option>
+							<option value="freq-desc">Frequency (High → Low)</option>
+							<option value="freq-asc">Frequency (Low → High)</option>
+						{/if}
+						<option value="diff-asc">Difficulty (Easy → Hard)</option>
+						<option value="diff-desc">Difficulty (Hard → Easy)</option>
+						<option value="notes-desc">Notes (Has notes first)</option>
+						<option value="notes-asc">Notes (No notes first)</option>
+						<option value="status-asc">Status (Due → Solved)</option>
+						<option value="status-desc">Status (Solved → Due)</option>
 					</select>
-				{/if}
 
-				<select
-					class="cr-select"
-					bind:value={difficulty}
-					aria-label="Filter difficulty"
-					onchange={() => {
-						if (difficulty !== 'all') openVisibleModules();
-						scheduleFilterTracking();
-					}}
-				>
-					<option value="all">All difficulties</option>
-					<option value="Easy">Easy</option>
-					<option value="Medium">Medium</option>
-					<option value="Hard">Hard</option>
-				</select>
-
-				{#if isDsaView}
 					<select
 						class="cr-select"
-						bind:value={dsaTech}
-						aria-label="Filter technique or algorithm"
-						onchange={() => {
-							if (dsaTech !== 'all') openVisibleModules();
-							scheduleFilterTracking();
-						}}
+						bind:value={status}
+						aria-label="Filter completion status"
+						onchange={() => scheduleFilterTracking()}
 					>
-						<option value="all">All techniques / algos</option>
-						{#each dsaFilterOptions.techs as [name, count]}
-							<option value={name}>{name} ({count})</option>
-						{/each}
+						<option value="all">All status</option>
+						<option value="todo">To do</option>
+						<option value="done">Completed</option>
+						<option value="notes">Has notes</option>
+						<option value="due">Due for review</option>
+						<option value="srs">In Daily Review</option>
 					</select>
-					<select
-						class="cr-select"
-						bind:value={dsaDs}
-						aria-label="Filter data structure"
-						onchange={() => {
-							if (dsaDs !== 'all') openVisibleModules();
-							scheduleFilterTracking();
-						}}
-					>
-						<option value="all">All data structures</option>
-						{#each dsaFilterOptions.dss as [name, count]}
-							<option value={name}>{name} ({count})</option>
-						{/each}
-					</select>
-					<select
-						class="cr-select"
-						bind:value={dsaFreq}
-						aria-label="Filter interview frequency"
-						onchange={() => {
-							if (dsaFreq !== 'all') openVisibleModules();
-							scheduleFilterTracking();
-						}}
-					>
-						<option value="all">All frequencies</option>
-						<option value="5">★★★★★ (5★ Very high)</option>
-						<option value="4+">★★★★+ (4–5★ High)</option>
-						<option value="3+">★★★+ (3–5★ Medium+)</option>
-						<option value="2">★★ (2★ Low-Med)</option>
-						<option value="1">★ (1★ Niche)</option>
-					</select>
-				{/if}
+				</search>
 
-				<select
-					class="cr-select"
-					bind:value={sortBy}
-					aria-label="Sort problems"
-					onchange={() => scheduleFilterTracking()}
-				>
-					<option value="default">Default order</option>
-					{#if isDsaView}
-						<option value="freq-desc">Frequency (High → Low)</option>
-						<option value="freq-asc">Frequency (Low → High)</option>
-					{/if}
-					<option value="diff-asc">Difficulty (Easy → Hard)</option>
-					<option value="diff-desc">Difficulty (Hard → Easy)</option>
-				</select>
+				{#if isDsaView && dsaViewMode === 'table'}
+					<!-- EXERCISE QUEUE TABLE -->
+					<div class="eq-table-scroll">
+						<table class="eq-table">
+							<thead>
+								<tr>
+									<th>
+										<div class="eq-th-inner">
+											<button
+												type="button"
+												class="eq-th-sort"
+												class:is-sorted={Boolean(colSortDir('done'))}
+												onclick={() => toggleColumnSort('done')}
+												title="Sort by completion"
+											>
+												<span>Done</span>
+												{#if colSortDir('done') === 'desc'}
+													<span class="eq-sort-arrow" aria-hidden="true">↓</span>
+												{:else if colSortDir('done') === 'asc'}
+													<span class="eq-sort-arrow" aria-hidden="true">↑</span>
+												{:else}
+													<span class="eq-sort-arrow is-idle" aria-hidden="true">↕</span>
+												{/if}
+											</button>
+											<button
+												type="button"
+												class="eq-th-filter"
+												class:is-active={isColFiltered('done') || openColFilter === 'done'}
+												aria-label="Filter Done column"
+												aria-expanded={openColFilter === 'done'}
+												onclick={(e) => toggleColFilter('done', e)}
+											>
+												▽
+											</button>
+										</div>
+										{#if openColFilter === 'done'}
+											<!-- svelte-ignore a11y_click_events_have_key_events -->
+											<!-- svelte-ignore a11y_no_static_element_interactions -->
+											<div class="glass-elevated eq-col-popover" onclick={(e) => e.stopPropagation()}>
+												<button
+													type="button"
+													class="eq-col-opt"
+													class:is-selected={status !== 'done' && status !== 'todo'}
+													onclick={() => {
+														if (status === 'done' || status === 'todo') status = 'all';
+														openColFilter = null;
+														scheduleFilterTracking();
+													}}
+												>All exercises</button>
+												<button
+													type="button"
+													class="eq-col-opt"
+													class:is-selected={status === 'todo'}
+													onclick={() => {
+														status = status === 'todo' ? 'all' : 'todo';
+														openColFilter = null;
+														scheduleFilterTracking();
+													}}
+												>To do only</button>
+												<button
+													type="button"
+													class="eq-col-opt"
+													class:is-selected={status === 'done'}
+													onclick={() => {
+														status = status === 'done' ? 'all' : 'done';
+														openColFilter = null;
+														scheduleFilterTracking();
+													}}
+												>Completed only</button>
+											</div>
+										{/if}
+									</th>
 
-				<select
-					class="cr-select"
-					bind:value={status}
-					aria-label="Filter completion status"
-					onchange={() => scheduleFilterTracking()}
-				>
-					<option value="all">All status</option>
-					<option value="todo">To do</option>
-					<option value="done">Completed</option>
-					<option value="notes">Has notes</option>
-					<option value="due">Due for review</option>
-					<option value="srs">In Daily Review</option>
-				</select>
+									<th>
+										<div class="eq-th-inner">
+											<button
+												type="button"
+												class="eq-th-sort"
+												class:is-sorted={Boolean(colSortDir('problem'))}
+												onclick={() => toggleColumnSort('problem')}
+												title="Sort by Problem title (A–Z / Z–A)"
+											>
+												<span>Problem</span>
+												{#if colSortDir('problem') === 'asc'}
+													<span class="eq-sort-arrow" aria-hidden="true">↑</span>
+												{:else if colSortDir('problem') === 'desc'}
+													<span class="eq-sort-arrow" aria-hidden="true">↓</span>
+												{:else}
+													<span class="eq-sort-arrow is-idle" aria-hidden="true">↕</span>
+												{/if}
+											</button>
+											<button
+												type="button"
+												class="eq-th-filter"
+												class:is-active={isColFiltered('problem') || openColFilter === 'problem'}
+												aria-label="Filter Problem column"
+												aria-expanded={openColFilter === 'problem'}
+												onclick={(e) => toggleColFilter('problem', e)}
+											>
+												▽
+											</button>
+										</div>
+										{#if openColFilter === 'problem'}
+											<!-- svelte-ignore a11y_click_events_have_key_events -->
+											<!-- svelte-ignore a11y_no_static_element_interactions -->
+											<div class="glass-elevated eq-col-popover eq-col-popover--wide" onclick={(e) => e.stopPropagation()}>
+												<input
+													type="search"
+													class="eq-col-search"
+													bind:value={search}
+													placeholder="Filter problem title or topic…"
+													aria-label="Filter problem text"
+													oninput={() => scheduleFilterTracking()}
+												/>
+												{#if search.trim()}
+													<button
+														type="button"
+														class="eq-col-opt"
+														onclick={() => {
+															search = '';
+															openColFilter = null;
+															scheduleFilterTracking();
+														}}
+													>Clear text filter</button>
+												{/if}
+											</div>
+										{/if}
+									</th>
 
-				{#if hasActiveFilters}
-					<button type="button" class="cr-btn cr-btn--sm" onclick={() => resetFilters()}>
-						Reset filters
-					</button>
-				{/if}
-				<span class="cr-filter-note" aria-live="polite">
-					{totalShown} {totalShown === 1 ? 'exercise' : 'exercises'} shown
-				</span>
-			</search>
+									<th>
+										<div class="eq-th-inner">
+											<button
+												type="button"
+												class="eq-th-sort"
+												class:is-sorted={Boolean(colSortDir('pattern'))}
+												onclick={() => toggleColumnSort('pattern')}
+												title="Sort by Pattern (A–Z / Z–A)"
+											>
+												<span>Pattern</span>
+												{#if colSortDir('pattern') === 'asc'}
+													<span class="eq-sort-arrow" aria-hidden="true">↑</span>
+												{:else if colSortDir('pattern') === 'desc'}
+													<span class="eq-sort-arrow" aria-hidden="true">↓</span>
+												{:else}
+													<span class="eq-sort-arrow is-idle" aria-hidden="true">↕</span>
+												{/if}
+											</button>
+											<button
+												type="button"
+												class="eq-th-filter"
+												class:is-active={isColFiltered('pattern') || openColFilter === 'pattern'}
+												aria-label="Filter Pattern column"
+												aria-expanded={openColFilter === 'pattern'}
+												onclick={(e) => toggleColFilter('pattern', e)}
+											>
+												▽
+											</button>
+										</div>
+										{#if openColFilter === 'pattern'}
+											<!-- svelte-ignore a11y_click_events_have_key_events -->
+											<!-- svelte-ignore a11y_no_static_element_interactions -->
+											<div class="glass-elevated eq-col-popover eq-col-popover--scroll" onclick={(e) => e.stopPropagation()}>
+												<button
+													type="button"
+													class="eq-col-opt"
+													class:is-selected={dsaPattern === 'all'}
+													onclick={() => {
+														dsaPattern = 'all';
+														openColFilter = null;
+														scheduleFilterTracking();
+													}}
+												>All patterns</button>
+												{#each dsaFilterOptions.patterns as [pat, count]}
+													<button
+														type="button"
+														class="eq-col-opt"
+														class:is-selected={dsaPattern === pat}
+														onclick={() => {
+															dsaPattern = dsaPattern === pat ? 'all' : pat;
+															openColFilter = null;
+															scheduleFilterTracking();
+														}}
+													>
+														<span>{pat}</span>
+														<span class="eq-col-count">{count}</span>
+													</button>
+												{/each}
+											</div>
+										{/if}
+									</th>
 
-			<div class="cr-module-stack" aria-label="Coding modules">
+									<th>
+										<div class="eq-th-inner">
+											<button
+												type="button"
+												class="eq-th-sort"
+												class:is-sorted={Boolean(colSortDir('difficulty'))}
+												onclick={() => toggleColumnSort('difficulty')}
+												title="Sort by Difficulty (Easy → Hard / Hard → Easy)"
+											>
+												<span>Difficulty</span>
+												{#if colSortDir('difficulty') === 'asc'}
+													<span class="eq-sort-arrow" aria-hidden="true">↑</span>
+												{:else if colSortDir('difficulty') === 'desc'}
+													<span class="eq-sort-arrow" aria-hidden="true">↓</span>
+												{:else}
+													<span class="eq-sort-arrow is-idle" aria-hidden="true">↕</span>
+												{/if}
+											</button>
+											<button
+												type="button"
+												class="eq-th-filter"
+												class:is-active={isColFiltered('difficulty') || openColFilter === 'difficulty'}
+												aria-label="Filter Difficulty column"
+												aria-expanded={openColFilter === 'difficulty'}
+												onclick={(e) => toggleColFilter('difficulty', e)}
+											>
+												▽
+											</button>
+										</div>
+										{#if openColFilter === 'difficulty'}
+											<!-- svelte-ignore a11y_click_events_have_key_events -->
+											<!-- svelte-ignore a11y_no_static_element_interactions -->
+											<div class="glass-elevated eq-col-popover" onclick={(e) => e.stopPropagation()}>
+												{#each ['all', 'Easy', 'Medium', 'Hard'] as opt}
+													<button
+														type="button"
+														class="eq-col-opt"
+														class:is-selected={difficulty === opt}
+														onclick={() => {
+															difficulty = opt as DifficultyFilter;
+															openColFilter = null;
+															scheduleFilterTracking();
+														}}
+													>{opt === 'all' ? 'All difficulties' : opt}</button>
+												{/each}
+											</div>
+										{/if}
+									</th>
+
+									<th>
+										<div class="eq-th-inner">
+											<button
+												type="button"
+												class="eq-th-sort"
+												class:is-sorted={Boolean(colSortDir('frequency'))}
+												onclick={() => toggleColumnSort('frequency')}
+												title="Sort by Frequency (stars)"
+											>
+												<span>Frequency</span>
+												{#if colSortDir('frequency') === 'desc'}
+													<span class="eq-sort-arrow" aria-hidden="true">↓</span>
+												{:else if colSortDir('frequency') === 'asc'}
+													<span class="eq-sort-arrow" aria-hidden="true">↑</span>
+												{:else}
+													<span class="eq-sort-arrow is-idle" aria-hidden="true">↕</span>
+												{/if}
+											</button>
+											<button
+												type="button"
+												class="eq-th-filter"
+												class:is-active={isColFiltered('frequency') || openColFilter === 'frequency'}
+												aria-label="Filter Frequency column"
+												aria-expanded={openColFilter === 'frequency'}
+												onclick={(e) => toggleColFilter('frequency', e)}
+											>
+												▽
+											</button>
+										</div>
+										{#if openColFilter === 'frequency'}
+											<!-- svelte-ignore a11y_click_events_have_key_events -->
+											<!-- svelte-ignore a11y_no_static_element_interactions -->
+											<div class="glass-elevated eq-col-popover" onclick={(e) => e.stopPropagation()}>
+												{#each [
+													['all', 'All frequencies'],
+													['5', '5★ Very high'],
+													['4+', '4–5★ Essentials'],
+													['3+', '3–5★ Medium+'],
+													['2', '2★ Low-Med'],
+													['1', '1★ Niche']
+												] as [val, label]}
+													<button
+														type="button"
+														class="eq-col-opt"
+														class:is-selected={dsaFreq === val}
+														onclick={() => {
+															dsaFreq = val;
+															openColFilter = null;
+															scheduleFilterTracking();
+														}}
+													>{label}</button>
+												{/each}
+											</div>
+										{/if}
+									</th>
+
+									<th style="text-align:center; width:92px;">
+										<div class="eq-th-inner eq-th-inner--center">
+											<button
+												type="button"
+												class="eq-th-sort"
+												class:is-sorted={Boolean(colSortDir('notes'))}
+												onclick={() => toggleColumnSort('notes')}
+												title="Sort by Notes"
+											>
+												<span>Notes</span>
+												{#if colSortDir('notes') === 'desc'}
+													<span class="eq-sort-arrow" aria-hidden="true">↓</span>
+												{:else if colSortDir('notes') === 'asc'}
+													<span class="eq-sort-arrow" aria-hidden="true">↑</span>
+												{:else}
+													<span class="eq-sort-arrow is-idle" aria-hidden="true">↕</span>
+												{/if}
+											</button>
+											<button
+												type="button"
+												class="eq-th-filter"
+												class:is-active={isColFiltered('notes') || openColFilter === 'notes'}
+												aria-label="Filter Notes column"
+												aria-expanded={openColFilter === 'notes'}
+												onclick={(e) => toggleColFilter('notes', e)}
+											>
+												▽
+											</button>
+										</div>
+										{#if openColFilter === 'notes'}
+											<!-- svelte-ignore a11y_click_events_have_key_events -->
+											<!-- svelte-ignore a11y_no_static_element_interactions -->
+											<div class="glass-elevated eq-col-popover eq-col-popover--right" onclick={(e) => e.stopPropagation()}>
+												<button
+													type="button"
+													class="eq-col-opt"
+													class:is-selected={notesFilter === 'all'}
+													onclick={() => {
+														notesFilter = 'all';
+														openColFilter = null;
+														scheduleFilterTracking();
+													}}
+												>All notes</button>
+												<button
+													type="button"
+													class="eq-col-opt"
+													class:is-selected={notesFilter === 'with'}
+													onclick={() => {
+														notesFilter = notesFilter === 'with' ? 'all' : 'with';
+														openColFilter = null;
+														scheduleFilterTracking();
+													}}
+												>Has notes</button>
+												<button
+													type="button"
+													class="eq-col-opt"
+													class:is-selected={notesFilter === 'without'}
+													onclick={() => {
+														notesFilter = notesFilter === 'without' ? 'all' : 'without';
+														openColFilter = null;
+														scheduleFilterTracking();
+													}}
+												>No notes</button>
+											</div>
+										{/if}
+									</th>
+
+									<th>
+										<div class="eq-th-inner">
+											<button
+												type="button"
+												class="eq-th-sort"
+												class:is-sorted={Boolean(colSortDir('status'))}
+												onclick={() => toggleColumnSort('status')}
+												title="Sort by Review & Status"
+											>
+												<span>Status</span>
+												{#if colSortDir('status') === 'asc'}
+													<span class="eq-sort-arrow" aria-hidden="true">↑</span>
+												{:else if colSortDir('status') === 'desc'}
+													<span class="eq-sort-arrow" aria-hidden="true">↓</span>
+												{:else}
+													<span class="eq-sort-arrow is-idle" aria-hidden="true">↕</span>
+												{/if}
+											</button>
+											<button
+												type="button"
+												class="eq-th-filter"
+												class:is-active={isColFiltered('status') || openColFilter === 'status'}
+												aria-label="Filter Status column"
+												aria-expanded={openColFilter === 'status'}
+												onclick={(e) => toggleColFilter('status', e)}
+											>
+												▽
+											</button>
+										</div>
+										{#if openColFilter === 'status'}
+											<!-- svelte-ignore a11y_click_events_have_key_events -->
+											<!-- svelte-ignore a11y_no_static_element_interactions -->
+											<div class="glass-elevated eq-col-popover eq-col-popover--right" onclick={(e) => e.stopPropagation()}>
+												{#each [
+													['all', 'All status'],
+													['due', 'Due for review'],
+													['srs', 'In Daily Review'],
+													['todo', 'To do'],
+													['done', 'Completed'],
+													['notes', 'Has notes']
+												] as [val, label]}
+													<button
+														type="button"
+														class="eq-col-opt"
+														class:is-selected={status === val}
+														onclick={() => {
+															status = val as typeof status;
+															openColFilter = null;
+															scheduleFilterTracking();
+														}}
+													>{label}</button>
+												{/each}
+											</div>
+										{/if}
+									</th>
+								</tr>
+							</thead>
+							<tbody>
+								{#if flatTableRows.length === 0}
+									<tr>
+										<td colspan="7" style="padding:36px 20px; text-align:center; font-size:13px; color:#cbd5e1;">
+											No exercises match this filter right now.
+											<button
+												type="button"
+												style="margin-left:6px; border:0; background:transparent; color:#93c5fd; font-weight:600; text-decoration:underline; cursor:pointer;"
+												onclick={clearFilters}
+											>
+												Reset filters
+											</button>
+										</td>
+									</tr>
+								{:else}
+									{#each flatTableRows as { item, mod } (item.id)}
+										{@const completed = isChecked(item)}
+										{@const itemNoteKey = `item:${item.pKey}`}
+										{@const hasNote = studyStore.hasNote(itemNoteKey)}
+										{@const noteSnippet = hasNote
+											? getNoteSnippet(studyStore.getNote(itemNoteKey)?.markdown ?? '', 80)
+											: ''}
+										{@const qHref = `/questions/${questionSlug(item)}`}
+										{@const problemUrl =
+											getExercisePlatformUrl(item, appearanceStore.linkPlatform) || qHref}
+										{@const platformLabel =
+											appearanceStore.linkPlatform === 'leetcode' ? 'LeetCode' : 'NeetCode'}
+										{@const isEssential = (item.stars ?? 0) >= 4}
+										{@const isSpotlight = spotlightId === item.pKey}
+										{@const cardRec = studyStore.cardsByKey.get(item.pKey)}
+										{@const isDue = studyStore.isDue(item.pKey)}
+										{@const isOverdue =
+											isDue &&
+											cardRec &&
+											new Date(cardRec.card.due).getTime() <
+												new Date().setHours(0, 0, 0, 0)}
+										{@const isRecommended = !completed && recommendedNextPKey === item.pKey}
+										{@const isGuideOpen = openQuestions.has(item.id)}
+
+										<tr id={`ex-row-${item.id}`} class:spotlight-row={isSpotlight}>
+											<td>
+												<button
+													type="button"
+													role="checkbox"
+													aria-checked={completed}
+													class="eq-check-btn"
+													class:is-solved={completed}
+													aria-label={`Mark ${item.title} ${completed ? 'unsolved' : 'completed'}`}
+													onclick={() => toggleExercise(item, !completed)}
+												>
+													<svg
+														width="13"
+														height="13"
+														viewBox="0 0 24 24"
+														fill="none"
+														stroke="currentColor"
+														stroke-width="3"
+														stroke-linecap="round"
+														stroke-linejoin="round"
+														aria-hidden="true"
+													>
+														<polyline points="20 6 9 17 4 12"></polyline>
+													</svg>
+												</button>
+											</td>
+
+											<td>
+												<div class="eq-problem-cell">
+													<div class="eq-problem-top">
+														<a
+															href={problemUrl}
+															target="_blank"
+															rel="noopener noreferrer"
+															title={`Open ${item.title} on ${platformLabel}`}
+															class="eq-problem-link"
+															class:is-solved={completed}
+														>
+															<span>{item.title}</span>
+															<svg
+																class="eq-ext-ico"
+																viewBox="0 0 24 24"
+																fill="none"
+																stroke="currentColor"
+																stroke-width="2"
+																stroke-linecap="round"
+																stroke-linejoin="round"
+																aria-hidden="true"
+															>
+																<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+																<polyline points="15 3 21 3 21 9"></polyline>
+																<line x1="10" y1="14" x2="21" y2="3"></line>
+															</svg>
+														</a>
+													</div>
+												</div>
+											</td>
+
+											<td style="font-size:12px; color:var(--cr-secondary, #cbd5e1);">
+												{item.pattern || mod.name}
+											</td>
+
+											<td>
+												<span class={`cr-tag ${diffClass(item.difficulty)}`}>
+													{item.difficulty === 'Medium' ? 'Med' : item.difficulty}
+												</span>
+											</td>
+
+											<td
+												style={`font-size:12px; white-space:nowrap; color:${isEssential ? '#fcd34d' : '#64748b'};`}
+												title={item.freqSummary || `Frequency ${item.stars ?? 0}/5`}
+											>
+												{'★'.repeat(item.stars ?? 0)}{'☆'.repeat(Math.max(0, 5 - (item.stars ?? 0)))}
+											</td>
+
+											<td style="text-align:center;">
+												<button
+													type="button"
+													class="eq-pencil-btn"
+													class:has-note={hasNote}
+													aria-pressed={activeNoteKey === itemNoteKey}
+													title={noteSnippet || `Add notes for ${item.title}`}
+													aria-label={hasNote ? `Edit notes for ${item.title}` : `Add notes for ${item.title}`}
+													onclick={(e) => {
+														e.stopPropagation();
+														openNotesDrawer({
+															noteKey: itemNoteKey,
+															scope: 'item',
+															page: 'interview-questions',
+															title: item.title,
+															href: qHref,
+															subtitle: item.pattern || mod.name
+														});
+													}}
+												>
+													<svg
+														width="14"
+														height="14"
+														viewBox="0 0 24 24"
+														fill="none"
+														stroke="currentColor"
+														stroke-width="2"
+														stroke-linecap="round"
+														stroke-linejoin="round"
+														aria-hidden="true"
+													>
+														<path d="M12 20h9"></path>
+														<path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+													</svg>
+													{#if hasNote}
+														<span class="eq-pencil-dot" aria-hidden="true"></span>
+													{/if}
+												</button>
+											</td>
+
+											<td>
+												<div class="eq-status-cell">
+													{#if isOverdue}
+														<button
+															type="button"
+															class="eq-status-pill eq-status-pill--overdue eq-status-pill-btn"
+															onclick={() => openReviewDialog('review', item.pKey)}
+															title="Open due review card"
+														>
+															Review overdue
+														</button>
+													{:else if isDue}
+														<button
+															type="button"
+															class="eq-status-pill eq-status-pill--due eq-status-pill-btn"
+															onclick={() => openReviewDialog('review', item.pKey)}
+															title="Open due review card"
+														>
+															Due today
+														</button>
+													{:else if isRecommended}
+														<span class="eq-status-pill eq-status-pill--rec">Recommended next</span>
+													{:else if completed}
+														<span class="eq-status-text--done">Completed</span>
+													{:else}
+														<span class="eq-status-text--todo">Unsolved</span>
+													{/if}
+
+													<button
+														type="button"
+														class="eq-guide-btn"
+														class:is-open={isGuideOpen}
+														aria-expanded={isGuideOpen}
+														aria-controls={`eq-guide-${item.id}`}
+														title={isGuideOpen
+															? `Hide guide for ${item.title}`
+															: `Show guide & pattern playbook for ${item.title}`}
+														aria-label={isGuideOpen
+															? `Hide guide for ${item.title}`
+															: `Show guide & pattern playbook for ${item.title}`}
+														onclick={(e) => {
+															e.stopPropagation();
+															toggleQuestion(item.id);
+														}}
+													>
+														<svg
+															width="14"
+															height="14"
+															viewBox="0 0 24 24"
+															fill="none"
+															stroke="currentColor"
+															stroke-width="2"
+															stroke-linecap="round"
+															stroke-linejoin="round"
+															aria-hidden="true"
+														>
+															<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
+															<path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
+														</svg>
+													</button>
+												</div>
+											</td>
+										</tr>
+										{#if isGuideOpen}
+											{@const guide = buildCustomQuestionGuide(item, item.pattern || mod.name)}
+											{@const patHub = guide.patternPlaybook.patternHubSlug
+												? patternEntryBySlug(guide.patternPlaybook.patternHubSlug)
+												: undefined}
+											<tr class="eq-accordion-row" id={`eq-guide-${item.id}`}>
+												<td colspan="7" class="eq-accordion-cell">
+													<div class="eq-accordion-panel">
+														{@render customGuideGrid(guide, item, true)}
+
+														<div class="eq-guide-foot">
+															<div class="eq-guide-actions">
+																<a class="cr-ref-link" href={qHref}>Full guide page →</a>
+																{#if patHub}
+																	<a class="cr-ref-link" href={patHub.path}>
+																		{patHub.name} hub ({patHub.problems.length}) →
+																	</a>
+																{/if}
+																<a
+																	class="cr-ref-link"
+																	href={problemUrl}
+																	target="_blank"
+																	rel="noopener noreferrer"
+																>
+																	Practice on {platformLabel} ↗
+																</a>
+															</div>
+															<button
+																type="button"
+																class="cr-note-btn"
+																class:cr-note-btn--filled={hasNote}
+																onclick={() =>
+																	openNotesDrawer({
+																		noteKey: itemNoteKey,
+																		scope: 'item',
+																		page: 'interview-questions',
+																		title: item.title,
+																		href: qHref,
+																		subtitle: item.pattern || mod.name
+																	})}
+															>
+																{hasNote ? 'Edit personal notes' : '+ Add personal notes'}
+															</button>
+														</div>
+													</div>
+												</td>
+											</tr>
+										{/if}
+									{/each}
+								{/if}
+							</tbody>
+						</table>
+					</div>
+				{:else}
+					<div class="cr-module-stack" style="padding:16px;" aria-label="Coding modules">
 				{#if visibleRows.length === 0}
 					<div class="cr-empty cr-glass">
 						<div class="cr-empty-icon">
@@ -1326,8 +3028,6 @@
 						{@const modNoteSnippet = modHasNote
 							? getNoteSnippet(studyStore.getNote(modNoteKey)?.markdown ?? '')
 							: ''}
-						{@const modInSrsCount = items.filter((i) => studyStore.hasCard(i.pKey)).length}
-						{@const modAllInSrs = items.length > 0 && modInSrsCount === items.length}
 						{@const activeListName = categoryListName[mod.category]}
 						<article class="cr-module">
 							<div class="cr-module-header">
@@ -1340,17 +3040,6 @@
 									<h2 class="cr-module-name">{mod.name}</h2>
 									<div class="cr-module-desc">{mod.description}</div>
 								</div>
-								<button
-									type="button"
-									class="cr-note-btn"
-									class:cr-note-btn--filled={modAllInSrs}
-									onclick={() => enrollModule(mod, items)}
-									title="Add all visible questions in this module to Daily Review"
-								>
-									{modAllInSrs
-										? `✓ Review (${modInSrsCount}/${items.length})`
-										: `+ Review (${items.length - modInSrsCount})`}
-								</button>
 								<button
 									type="button"
 									class="cr-note-btn"
@@ -1401,8 +3090,6 @@
 											: ''}
 										{@const qHref = `/questions/${questionSlug(item)}`}
 										{@const qFocusMs = focusStore.getQuestionFocusMs(item.pKey)}
-										{@const qTaskId = `${item.pKey}:solve`}
-										{@const qFocusing = focusStore.isContextActive(qTaskId)}
 
 										<div class="cr-question" id={`cr-q-${item.id}`} data-open={isOpen}>
 											<div class="cr-question-row">
@@ -1422,7 +3109,7 @@
 															type="checkbox"
 															checked={completed}
 															aria-label={`Mark ${item.title} completed`}
-															onchange={(e) => roadmapStore.setCheck(item, e.currentTarget.checked, 'workbench')}
+															onchange={(e) => toggleExercise(item, e.currentTarget.checked)}
 														/>
 														<span class="cr-check-ui"
 															><svg class="cr-ico" aria-hidden="true"
@@ -1433,20 +3120,31 @@
 												{/if}
 
 												{#if isDsa}
+													{@const modPlatformUrl =
+														getExercisePlatformUrl(item, appearanceStore.linkPlatform) || item.ref}
+													{@const modPlatformLabel =
+														appearanceStore.linkPlatform === 'leetcode' ? 'LeetCode' : 'NeetCode'}
 													<div class="cr-question-main cr-question-link">
 														<span class="cr-q-head">
 															<span class="cr-q-title-row">
-																<a class="cr-q-title" class:cr-completed={completed} href={qHref}
-																	>{item.title}</a
+																<a
+																	class="cr-q-title"
+																	class:cr-completed={completed}
+																	href={modPlatformUrl || qHref}
+																	target={modPlatformUrl ? '_blank' : undefined}
+																	rel={modPlatformUrl ? 'noopener noreferrer' : undefined}
+																	title={modPlatformUrl ? `Open on ${modPlatformLabel}` : item.title}
 																>
-																{#if item.ref}
+																	{item.title}
+																</a>
+																{#if modPlatformUrl}
 																	<a
 																		class="cr-q-ext-link"
-																		href={item.ref}
+																		href={modPlatformUrl}
 																		target="_blank"
 																		rel="noopener noreferrer"
-																		title={`Solve ${item.title} on LeetCode`}
-																		aria-label={`Solve ${item.title} on LeetCode`}
+																		title={`Solve ${item.title} on ${modPlatformLabel}`}
+																		aria-label={`Solve ${item.title} on ${modPlatformLabel}`}
 																	>
 																		<svg class="cr-ico cr-ico--xs" aria-hidden="true"
 																			><use href="#cr-i-external" /></svg
@@ -1454,11 +3152,6 @@
 																	</a>
 																{/if}
 															</span>
-															{#if (item.tech?.length || 0) + (item.ds?.length || 0) > 0}
-																<span class="cr-q-sub">
-																	{[...(item.tech || []), ...(item.ds || [])].join(' · ')}
-																</span>
-															{/if}
 														</span>
 														<span class="cr-q-meta">
 															{#each (item.lists || []).filter((n) => n !== activeListName) as name}
@@ -1488,34 +3181,8 @@
 													<div class="cr-row-actions">
 														<button
 															type="button"
-															class="cr-note-btn"
-															class:cr-note-btn--focus={qFocusing}
-															aria-pressed={qFocusing}
-															title={qFocusing
-																? `Focusing on ${item.title}`
-																: `Start Pomodoro focus timer on ${item.title}`}
-															onclick={() =>
-																focusStore.requestFocus({
-																	source: 'prepin',
-																	trackGroup: trackGroupForCategory(item.category),
-																	topicId: item.category,
-																	topicLabel: routeMeta.navLabel,
-																	questionKey: item.pKey,
-																	questionTitle: item.title,
-																	taskId: qTaskId,
-																	taskKind: 'solve',
-																	taskLabel: item.title
-																})}
-														>
-															<svg class="cr-ico cr-ico--xs" aria-hidden="true"
-																><use href="#cr-i-timer" /></svg
-															>
-															<span>{qFocusing ? focusStore.formattedRemaining : 'Focus'}</span>
-														</button>
-														<button
-															type="button"
-															class="cr-note-btn cr-note-btn--icon"
-															class:cr-note-btn--filled={hasNote}
+															class="eq-pencil-btn"
+															class:has-note={hasNote}
 															aria-pressed={activeNoteKey === itemNoteKey}
 															title={noteSnippet
 																? `Note: ${noteSnippet}`
@@ -1533,25 +3200,47 @@
 																	subtitle: mod.name
 																})}
 														>
-															<svg class="cr-ico cr-ico--xs" aria-hidden="true"
-																><use href="#cr-i-note" /></svg
+															<svg
+																width="14"
+																height="14"
+																viewBox="0 0 24 24"
+																fill="none"
+																stroke="currentColor"
+																stroke-width="2"
+																stroke-linecap="round"
+																stroke-linejoin="round"
+																aria-hidden="true"
 															>
+																<path d="M12 20h9"></path>
+																<path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+															</svg>
+															{#if hasNote}
+																<span class="eq-pencil-dot" aria-hidden="true"></span>
+															{/if}
 														</button>
-														<EnrollButton
-															seed={questionToCardSeed(item)}
-															onOpenReview={(k) => openReviewDialog('review', k)}
-															onToggled={(added) =>
-																roadmapStore.showToast(
-																	added ? 'Added to Daily Review' : 'Removed from Daily Review'
-																)}
-														/>
 														<button
 															type="button"
-															class="cr-note-btn"
+															class="eq-guide-btn"
+															class:is-open={isOpen}
 															aria-expanded={isOpen}
+															title={isOpen ? `Hide guide for ${item.title}` : `Show guide for ${item.title}`}
+															aria-label={isOpen ? `Hide guide for ${item.title}` : `Show guide for ${item.title}`}
 															onclick={() => toggleQuestion(item.id)}
 														>
-															Details
+															<svg
+																width="14"
+																height="14"
+																viewBox="0 0 24 24"
+																fill="none"
+																stroke="currentColor"
+																stroke-width="2"
+																stroke-linecap="round"
+																stroke-linejoin="round"
+																aria-hidden="true"
+															>
+																<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
+																<path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
+															</svg>
 														</button>
 													</div>
 												{:else}
@@ -1585,47 +3274,6 @@
 														</span>
 													</button>
 													<div class="cr-row-actions">
-														<a
-															class="cr-note-btn cr-detail-link"
-															href={qHref}
-															title={`Open full page for ${item.title}`}
-														>
-															Guide
-														</a>
-														<EnrollButton
-															seed={questionToCardSeed(item)}
-															onOpenReview={(k) => openReviewDialog('review', k)}
-															onToggled={(added) =>
-																roadmapStore.showToast(
-																	added ? 'Added to Daily Review' : 'Removed from Daily Review'
-																)}
-														/>
-														<button
-															type="button"
-															class="cr-note-btn"
-															class:cr-note-btn--focus={qFocusing}
-															aria-pressed={qFocusing}
-															title={qFocusing
-																? `Focusing on ${item.title}`
-																: `Start Pomodoro focus timer on ${item.title}`}
-															onclick={() =>
-																focusStore.requestFocus({
-																	source: 'prepin',
-																	trackGroup: trackGroupForCategory(item.category),
-																	topicId: item.category,
-																	topicLabel: routeMeta.navLabel,
-																	questionKey: item.pKey,
-																	questionTitle: item.title,
-																	taskId: qTaskId,
-																	taskKind: 'solve',
-																	taskLabel: item.title
-																})}
-														>
-															<svg class="cr-ico cr-ico--xs" aria-hidden="true"
-																><use href="#cr-i-timer" /></svg
-															>
-															<span>{qFocusing ? focusStore.formattedRemaining : 'Focus'}</span>
-														</button>
 														<button
 															type="button"
 															class="cr-note-btn"
@@ -1649,6 +3297,27 @@
 															>
 															<span>{hasNote ? 'Note •' : 'Note'}</span>
 														</button>
+														<a
+															class="eq-guide-btn"
+															href={qHref}
+															title={`Open full guide page for ${item.title}`}
+															aria-label={`Open full guide page for ${item.title}`}
+														>
+															<svg
+																width="14"
+																height="14"
+																viewBox="0 0 24 24"
+																fill="none"
+																stroke="currentColor"
+																stroke-width="2"
+																stroke-linecap="round"
+																stroke-linejoin="round"
+																aria-hidden="true"
+															>
+																<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
+																<path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
+															</svg>
+														</a>
 													</div>
 												{/if}
 											</div>
@@ -1668,6 +3337,10 @@
 															<a class="cr-ref-link" href={qHref}>Full guide page →</a>
 														</div>
 													{:else if isDsa}
+														{@const modGuide = buildCustomQuestionGuide(item, item.pattern || mod.name)}
+														<div style="margin-bottom:12px;">
+															{@render customGuideGrid(modGuide, item, false)}
+														</div>
 														<div class="cr-dsa-meta-grid">
 															<div class="cr-dsa-meta-row">
 																<span class="cr-dsa-meta-label">Technique / Algo</span>
@@ -1888,6 +3561,8 @@
 					{/each}
 				{/if}
 			</div>
+				{/if}
+			</section>
 		{:else}
 			<section class="cr-queue cr-glass" aria-label="Concept practice queue">
 				<div class="cr-queue-header">
@@ -2038,15 +3713,6 @@
 								>
 									{isChecked(activeQueueItem) ? 'Reviewed · undo' : 'Mark reviewed'}
 								</button>
-								<EnrollButton
-									seed={questionToCardSeed(activeQueueItem)}
-									compact={false}
-									onOpenReview={(k) => openReviewDialog('review', k)}
-									onToggled={(added) =>
-										roadmapStore.showToast(
-											added ? 'Added to Daily Review' : 'Removed from Daily Review'
-										)}
-								/>
 							</div>
 							<div style="margin-top:14px">
 								<NoteEditor

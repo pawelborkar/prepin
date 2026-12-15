@@ -304,22 +304,30 @@
 		</nav>
 	{/snippet}
 
-	{#snippet children({ openReviewDialog, openNotesDrawer })}
+	{#snippet children({ openReviewDialog, openNotesDrawer, openSettingsModal })}
 		<div class="cr-dash">
 			<!-- 1. HERO & GOALS -->
 			<section class="cr-dash-section" aria-labelledby="cr-title">
-				<div class="cr-heading-row">
-					<div class="cr-title-group">
-						<h1 class="cr-h1" id="cr-title" tabindex="-1">Progress Dashboard</h1>
-						<SectionInfoTip
-							text={`Unified command center across ${snapshot.overall.total} unique questions, DSA patterns, Concept Queue, FSRS spaced repetition, and personal notes.`}
-							label="About Progress Dashboard"
-						/>
+				<header class="glass-surface wb-header-bar">
+					<div class="wb-header-left">
+						<div class="wb-header-title-wrap">
+							<div class="wb-header-title-row">
+								<span class="wb-status-dot" aria-hidden="true"></span>
+								<h1 class="wb-header-title" id="cr-title" tabindex="-1">Progress Dashboard</h1>
+								<SectionInfoTip
+									text={`Unified command center across ${snapshot.overall.total} unique questions, DSA patterns, Concept Queue, FSRS spaced repetition, and personal notes.`}
+									label="About Progress Dashboard"
+								/>
+							</div>
+							<p class="wb-header-subtitle">
+								Unified readiness, FSRS retention &amp; velocity analytics
+							</p>
+						</div>
 					</div>
 					<div class="cr-dash-actions">
 						<button
 							type="button"
-							class="cr-btn cr-btn--primary"
+							class="cr-btn cr-btn--primary cr-btn--sm"
 							onclick={() => openReviewDialog('review')}
 						>
 							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-cards" /></svg>
@@ -327,7 +335,7 @@
 						</button>
 						<button
 							type="button"
-							class="cr-btn"
+							class="cr-btn cr-btn--sm"
 							aria-expanded={goalsOpen}
 							onclick={openGoalsEditor}
 						>
@@ -338,7 +346,7 @@
 							href={POMODORO_DASHBOARD_URL}
 							target="_blank"
 							rel="noopener noreferrer"
-							class="cr-btn"
+							class="cr-btn cr-btn--sm"
 							title="Open Pomodoro.in for deep focus analytics, peak hours, and coach insights"
 						>
 							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-timer" /></svg>
@@ -348,8 +356,19 @@
 								Pomodoro.in Analytics ↗
 							{/if}
 						</a>
+						<button
+							type="button"
+							class="wb-appearance-btn"
+							onclick={openSettingsModal}
+							title="Open Appearance & Settings"
+						>
+							<svg class="cr-ico cr-ico--sm" style="color:#93c5fd;" aria-hidden="true"
+								><use href="#cr-i-settings" /></svg
+							>
+							<span>Appearance</span>
+						</button>
 					</div>
-				</div>
+				</header>
 
 				{#if goalsOpen}
 					<form class="cr-goals-panel cr-glass" onsubmit={saveGoals}>
