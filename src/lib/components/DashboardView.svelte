@@ -319,9 +319,6 @@
 									label="About Progress Dashboard"
 								/>
 							</div>
-							<p class="wb-header-subtitle">
-								Unified readiness, FSRS retention &amp; velocity analytics
-							</p>
 						</div>
 					</div>
 					<div class="cr-dash-actions">

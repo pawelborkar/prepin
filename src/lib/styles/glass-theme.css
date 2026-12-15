@@ -21,6 +21,10 @@ html[data-theme="dark"] {
   color-scheme: dark;
 }
 
+.cr-app .cr-content {
+  padding-top: 14px;
+}
+
 /* Override base dark theme tokens cleanly for high-craft dark glassmorphism */
 .cr-app[data-theme="dark"] {
   --cr-bg: #070a10;
@@ -147,8 +151,8 @@ html[data-theme="dark"] {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  min-height: 158px;
-  padding: 16px;
+  min-height: 138px;
+  padding: 14px 16px;
   text-align: left;
   min-width: 0;
   background: linear-gradient(
@@ -357,8 +361,8 @@ input[type="range"].glass-slider::-webkit-slider-thumb:hover {
 .wb-header-bar {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 16px;
+  gap: 10px;
+  padding: 10px 14px;
 }
 
 @media (min-width: 768px) {
@@ -464,8 +468,8 @@ input[type="range"].glass-slider::-webkit-slider-thumb:hover {
 .kpi-strip {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  margin-top: 16px;
+  gap: 14px;
+  margin-top: 12px;
 }
 
 @media (min-width: 640px) {
@@ -646,10 +650,10 @@ input[type="range"].glass-slider::-webkit-slider-thumb:hover {
 }
 
 .kpi-footer {
-  margin-top: 12px;
+  margin-top: 10px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .kpi-seg-bar {

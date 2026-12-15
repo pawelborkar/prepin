@@ -39,7 +39,6 @@
 	} from '$lib/analytics/kpiInsights';
 	import {
 		appearanceStore,
-		DEFAULT_APPEARANCE,
 		type LinkPlatform
 	} from '$lib/stores/appearance.svelte';
 	import { dashboardGoalsStore } from '$lib/stores/dashboardGoals.svelte';
@@ -387,15 +386,7 @@
 
 	const essentialsFilterActive = $derived(isDsaView ? dsaFreq === '4+' : priority === 'P0');
 
-	const displayHeaderTitle = $derived.by(() => {
-		const custom = appearanceStore.settings.title.trim();
-		if (custom && custom !== DEFAULT_APPEARANCE.title) return custom;
-		return routeMeta.path === '/' ? DEFAULT_APPEARANCE.title : routeMeta.h1;
-	});
-
-	const displayHeaderSubtitle = $derived(
-		appearanceStore.settings.subtitle.trim() || DEFAULT_APPEARANCE.subtitle
-	);
+	const displayHeaderTitle = $derived(routeMeta.h1);
 
 	const dsaFilterOptions = $derived.by(() => {
 		if (!isDsaView) {
@@ -1219,7 +1210,6 @@
 						<h1 class="wb-header-title" id="cr-title" tabindex="-1">{displayHeaderTitle}</h1>
 						<SectionInfoTip text={routeMeta.intro} label={`About ${routeMeta.navLabel}`} />
 					</div>
-					<p class="wb-header-subtitle">{displayHeaderSubtitle}</p>
 				</div>
 			</div>
 
