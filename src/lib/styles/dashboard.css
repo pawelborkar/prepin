@@ -207,11 +207,11 @@ progress.cr-bar-progress {
   border-radius: 999px;
   overflow: clip;
   background: var(--cr-track);
-  --bar-fill: linear-gradient(90deg, var(--cr-accent), #60a5fa);
+  --bar-fill: linear-gradient(90deg, var(--cr-accent), color-mix(in srgb, var(--cr-accent) 72%, #ffffff));
 }
 
 progress.cr-bar-progress.is-good {
-  --bar-fill: linear-gradient(90deg, var(--cr-good), #10b981);
+  --bar-fill: linear-gradient(90deg, var(--cr-good), color-mix(in srgb, var(--cr-good) 75%, #059669));
 }
 
 progress.cr-bar-progress::-webkit-progress-inner-element {

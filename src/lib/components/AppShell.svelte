@@ -1030,7 +1030,7 @@
 					title="Appearance & Settings"
 					aria-label="Appearance and Settings"
 				>
-					<svg class="cr-ico cr-ico--sm" style="color:#93c5fd;" aria-hidden="true"><use href="#cr-i-settings" /></svg>
+					<svg class="cr-ico cr-ico--sm wb-settings-ico" aria-hidden="true"><use href="#cr-i-settings" /></svg>
 					<span class="cr-btn-label">Settings</span>
 				</button>
 				<button

@@ -255,7 +255,7 @@
 				<span class="settings-sec-label">Background Image</span>
 				<button
 					type="button"
-					style="border:0; background:transparent; color:#93c5fd; font-size:11px; font-weight:500; cursor:pointer;"
+					class="settings-clear-bg-btn"
 					onclick={clearBgImage}
 				>
 					Use default mesh
@@ -264,11 +264,12 @@
 
 			<label class="settings-dropzone">
 				<svg
+					class="wb-settings-ico"
 					width="20"
 					height="20"
 					viewBox="0 0 24 24"
 					fill="none"
-					stroke="#93c5fd"
+					stroke="currentColor"
 					stroke-width="1.8"
 					stroke-linecap="round"
 					stroke-linejoin="round"

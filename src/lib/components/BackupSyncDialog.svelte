@@ -642,7 +642,7 @@
 	}
 
 	.ap-medallion-dot--busy {
-		background: #0a84ff;
+		background: var(--ap-accent, #0a84ff);
 		animation: ap-pulse 1.2s ease-in-out infinite;
 	}
 

@@ -458,12 +458,28 @@
 		font-family: var(--os-font-sans, system-ui, sans-serif);
 	}
 
+	.pf-dock[data-theme='dark'] {
+		--pf-bg: rgba(16, 21, 34, 0.88);
+		--pf-text: #eef2f7;
+		--pf-muted: #94a3b8;
+		--pf-border: rgba(255, 255, 255, 0.16);
+		--pf-subtle: rgba(255, 255, 255, 0.06);
+	}
+
 	.pf-dock[data-theme='light'] {
 		--pf-bg: #ffffff;
 		--pf-text: #0f172a;
 		--pf-muted: #475569;
 		--pf-border: rgba(15, 23, 42, 0.14);
 		--pf-subtle: rgba(15, 23, 42, 0.05);
+	}
+
+	.pf-dock[data-theme='vice'] {
+		--pf-bg: rgba(18, 12, 34, 0.94);
+		--pf-text: #fbf7ff;
+		--pf-muted: #cbbfe8;
+		--pf-border: rgba(255, 61, 154, 0.36);
+		--pf-subtle: rgba(255, 61, 154, 0.1);
 	}
 
 	.pf-pill {
@@ -557,9 +573,14 @@
 		flex-direction: column;
 	}
 
+	.pf-dock[data-theme='light'] .pf-panel {
+		box-shadow: 0 20px 52px rgba(15, 23, 42, 0.18);
+	}
+
 	.pf-dock[data-surface='glass'] .pf-panel {
 		background: color-mix(in srgb, var(--pf-bg) 82%, transparent);
-		backdrop-filter: blur(20px);
+		backdrop-filter: blur(20px) saturate(1.4);
+		-webkit-backdrop-filter: blur(20px) saturate(1.4);
 	}
 
 	.pf-panel--hidden {
@@ -799,8 +820,8 @@
 
 	.pf-btn--primary {
 		border-color: var(--pf-accent, #e11d48);
-		background: var(--pf-accent, #e11d48);
-		color: #0b0d14;
+		background: color-mix(in srgb, var(--pf-accent, #e11d48) 84%, #0b0d14);
+		color: #ffffff;
 	}
 
 	.pf-btn--good {
@@ -884,13 +905,41 @@
 		color-scheme: dark;
 	}
 
+	dialog.pf-conflict-dialog[data-theme='dark'] {
+		--pf-bg: rgba(16, 21, 34, 0.94);
+		--pf-text: #eef2f7;
+		--pf-muted: #94a3b8;
+		--pf-border: rgba(255, 255, 255, 0.16);
+		--pf-subtle: rgba(255, 255, 255, 0.08);
+		backdrop-filter: blur(24px) saturate(1.4);
+		-webkit-backdrop-filter: blur(24px) saturate(1.4);
+		color-scheme: dark;
+	}
+
 	dialog.pf-conflict-dialog[data-theme='light'] {
 		--pf-bg: #ffffff;
 		--pf-text: #0f172a;
 		--pf-muted: #475569;
 		--pf-border: rgba(15, 23, 42, 0.16);
 		--pf-subtle: rgba(15, 23, 42, 0.06);
+		box-shadow: 0 24px 64px rgba(15, 23, 42, 0.2);
 		color-scheme: light;
+	}
+
+	dialog.pf-conflict-dialog[data-theme='vice'] {
+		--pf-bg: rgba(18, 12, 34, 0.96);
+		--pf-text: #fbf7ff;
+		--pf-muted: #cbbfe8;
+		--pf-border: rgba(255, 61, 154, 0.42);
+		--pf-subtle: rgba(255, 61, 154, 0.12);
+		box-shadow: 0 28px 80px rgba(3, 1, 12, 0.86), 0 0 36px rgba(255, 61, 154, 0.22);
+		backdrop-filter: blur(24px) saturate(1.4);
+		-webkit-backdrop-filter: blur(24px) saturate(1.4);
+		color-scheme: dark;
+	}
+
+	dialog.pf-conflict-dialog[data-theme='light']::backdrop {
+		background: rgba(15, 23, 42, 0.34);
 	}
 
 	dialog.pf-conflict-dialog:modal {

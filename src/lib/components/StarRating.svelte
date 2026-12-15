@@ -133,4 +133,12 @@
 	:global(.cr-app[data-theme='light']) .cr-star-svg--full {
 		fill: #d97706;
 	}
+
+	:global(.cr-app[data-theme='vice']) .cr-star-svg--empty {
+		fill: rgba(255, 184, 77, 0.22);
+	}
+
+	:global(.cr-app[data-theme='vice']) .cr-star-svg--full {
+		fill: #ffb84d;
+	}
 </style>

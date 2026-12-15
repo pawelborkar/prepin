@@ -177,13 +177,27 @@
 		padding: 12px 14px;
 		border-radius: 12px;
 		border: 1px solid var(--cr-border-strong, var(--cr-border));
-		background: var(--cr-surface, #161b22);
-		box-shadow: 0 18px 42px rgba(1, 4, 9, 0.5);
+		background: var(--cr-elevated, rgba(22, 28, 42, 0.92));
+		backdrop-filter: blur(22px) saturate(1.45);
+		-webkit-backdrop-filter: blur(22px) saturate(1.45);
+		box-shadow: var(--cr-shadow, 0 18px 42px rgba(1, 4, 9, 0.5));
 		opacity: 0;
 		visibility: hidden;
 		pointer-events: none;
 		transform: translateY(-4px);
 		transition: opacity 140ms ease, transform 140ms ease, visibility 140ms ease;
+	}
+
+	:global(.cr-app[data-theme='light']) .cr-info-tip-popover {
+		background: rgba(255, 255, 255, 0.97);
+		border-color: rgba(15, 23, 42, 0.14);
+		box-shadow: 0 16px 38px rgba(15, 23, 42, 0.16);
+	}
+
+	:global(.cr-app[data-theme='vice']) .cr-info-tip-popover {
+		background: linear-gradient(160deg, rgba(24, 15, 48, 0.95) 0%, rgba(12, 7, 26, 0.98) 100%);
+		border-color: rgba(255, 61, 154, 0.42);
+		box-shadow: 0 20px 48px rgba(4, 2, 14, 0.8), 0 0 26px rgba(255, 61, 154, 0.18);
 	}
 
 	.cr-info-tip-popover.is-open {

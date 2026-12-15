@@ -676,7 +676,7 @@
 		display: block;
 		height: 100%;
 		border-radius: 999px;
-		background: linear-gradient(90deg, #0a84ff, #34d399);
+		background: linear-gradient(90deg, var(--ap-accent, #0a84ff), var(--cr-good, #34d399));
 	}
 
 	.os-acc-form {
@@ -699,7 +699,7 @@
 
 	.os-acc-stepper input[type='range'] {
 		flex: 1 1 auto;
-		accent-color: #0a84ff;
+		accent-color: var(--ap-accent, #0a84ff);
 	}
 
 	.os-acc-stepper strong {

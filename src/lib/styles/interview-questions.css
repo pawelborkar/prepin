@@ -10,7 +10,10 @@
     html.cr-drawer-lock body { overflow: hidden; overscroll-behavior: none; }
     html { scroll-padding-top: 84px; }
 
-    .cr-app {
+    /* Shared theme tokens exposed on html, .cr-app, and dialogs (since dialogs sit outside .cr-app) */
+    html,
+    .cr-app,
+    dialog.os-dialog {
       /* GitHub Dark Theme (Default) */
       --cr-bg: #0d1117;
       --cr-surface: #161b22;
@@ -33,6 +36,10 @@
       --cr-good: #3fb950;
       --cr-wall-wash: rgba(47, 129, 247, 0.08);
       --cr-grid-line: rgba(240, 246, 252, 0.028);
+      color-scheme: dark;
+    }
+
+    .cr-app {
       --cr-sidebar-w: 248px;
       --cr-content-max: 1120px;
       --cr-content-pad-x: 36px;
@@ -61,10 +68,11 @@
       -webkit-font-smoothing: antialiased;
       text-rendering: optimizeLegibility;
       overflow-wrap: break-word;
-      color-scheme: dark;
     }
 
-    .cr-app[data-theme="light"] {
+    html[data-theme="light"],
+    .cr-app[data-theme="light"],
+    dialog.os-dialog[data-theme="light"] {
       --cr-bg: #f8fafc;
       --cr-surface: #ffffff;
       --cr-sidebar: #f1f5f9;
@@ -236,8 +244,8 @@
     }
     .cr-app a.cr-nav-item[aria-current="page"] .cr-trailing,
     .cr-nav-item[aria-current="page"] .cr-trailing {
-      background: rgba(59, 130, 246, 0.16);
-      border-color: rgba(96, 165, 250, 0.25);
+      background: color-mix(in srgb, var(--cr-accent) 16%, transparent);
+      border-color: color-mix(in srgb, var(--cr-accent) 28%, transparent);
       color: inherit;
     }
     .cr-nav-progress { gap: 10px; }
@@ -449,7 +457,8 @@
 
     .cr-btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 32px; padding: 6px 14px; border-radius: 10px;
-      border: 1px solid var(--cr-border); background: var(--cr-elevated); font-size: 13px; font-weight: 500;
+      border: 1px solid var(--cr-border); background: var(--cr-elevated); color: var(--cr-text); font: inherit; font-size: 13px; font-weight: 500;
+      cursor: pointer;
       box-shadow: 0 1px 3px rgba(0,0,0,0.06), var(--cr-glass-inset);
       transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
       white-space: nowrap;
@@ -460,11 +469,11 @@
     .cr-btn:active { transform: translateY(0); }
     .cr-btn-count { font-variant-numeric: tabular-nums; }
     .cr-btn--primary {
-      background: linear-gradient(135deg, #2f81f7, #1f6feb); border: 0; color: #fff !important;
+      background: linear-gradient(135deg, var(--cr-accent, #2f81f7), color-mix(in srgb, var(--cr-accent, #2f81f7) 78%, #1d4ed8)); border: 0; color: #fff !important;
       box-shadow: 0 4px 12px var(--cr-accent-glow), inset 0 1px 1px rgba(255,255,255,0.22);
     }
     @media (hover: hover) {
-      .cr-btn--primary:hover { background: linear-gradient(135deg, #388bfd, #1f6feb); box-shadow: 0 6px 16px var(--cr-accent-glow), inset 0 1px 1px rgba(255,255,255,0.25); }
+      .cr-btn--primary:hover { background: linear-gradient(135deg, color-mix(in srgb, var(--cr-accent, #388bfd) 88%, #ffffff), var(--cr-accent, #1f6feb)); box-shadow: 0 6px 16px var(--cr-accent-glow), inset 0 1px 1px rgba(255,255,255,0.25); }
     }
     .cr-btn--quiet { background: transparent; box-shadow: none; border-color: transparent; }
 
@@ -914,8 +923,8 @@
       border-radius: 6px;
       font-size: 10.5px;
       font-weight: 600;
-      border: 1px solid rgba(59, 130, 246, 0.35);
-      background: rgba(59, 130, 246, 0.14);
+      border: 1px solid color-mix(in srgb, var(--cr-accent) 36%, transparent);
+      background: color-mix(in srgb, var(--cr-accent) 14%, transparent);
       color: var(--cr-accent);
     }
     .cr-mod-notes {
@@ -1246,7 +1255,7 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      background: linear-gradient(135deg, #3b82f6, #2563eb);
+      background: linear-gradient(135deg, var(--cr-accent), color-mix(in srgb, var(--cr-accent) 75%, #1d4ed8));
       color: #ffffff;
       font-size: 12px;
       font-weight: 700;

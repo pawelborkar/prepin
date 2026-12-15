@@ -37,6 +37,8 @@ dialog.os-dialog.os-apple-sheet {
 	--ap-error-bg: rgba(248, 81, 73, 0.14);
 	--ap-error-border: rgba(248, 81, 73, 0.35);
 	--ap-error-ink: #ffa198;
+	--ap-accent: #3b82f6;
+	--ap-accent-hover: #60a5fa;
 
 	max-height: min(90dvh, 44rem);
 	border-radius: 24px;
@@ -97,11 +99,49 @@ dialog.os-dialog.os-apple-sheet[data-theme='light'] {
 	--ap-error-bg: rgba(255, 59, 48, 0.1);
 	--ap-error-border: rgba(255, 59, 48, 0.24);
 	--ap-error-ink: #c92a22;
+	--ap-accent: #0a84ff;
+	--ap-accent-hover: #1a8eff;
 	color-scheme: light;
 	box-shadow:
 		0 24px 64px rgba(15, 23, 42, 0.18),
 		0 4px 16px rgba(15, 23, 42, 0.08),
 		var(--ap-specular);
+}
+
+dialog.os-dialog.os-apple-sheet[data-theme='dark'] {
+	--ap-surface: rgba(16, 21, 34, 0.88);
+	--ap-surface-card: rgba(255, 255, 255, 0.055);
+	--ap-surface-row-hover: rgba(255, 255, 255, 0.07);
+	--ap-surface-nested: rgba(6, 9, 15, 0.56);
+	--ap-sky-top: rgba(96, 165, 250, 0.24);
+	--ap-sky-mid: rgba(59, 130, 246, 0.08);
+	--ap-cloud-fill: rgba(147, 197, 253, 0.22);
+	--ap-tile-bg: rgba(22, 28, 42, 0.92);
+	--ap-tile-border: rgba(255, 255, 255, 0.16);
+	--ap-tile-left: #60a5fa;
+	--ap-tile-right: #93c5fd;
+	--ap-medallion-bg: rgba(22, 28, 42, 0.96);
+	--ap-medallion-border: rgba(255, 255, 255, 0.2);
+	--ap-medallion-ink: #eef2f7;
+	--ap-border: rgba(255, 255, 255, 0.16);
+	--ap-border-subtle: rgba(255, 255, 255, 0.1);
+	--ap-border-hairline: rgba(255, 255, 255, 0.09);
+	--ap-specular: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+	--ap-ink: #eef2f7;
+	--ap-ink-secondary: #94a3b8;
+	--ap-ink-tertiary: #64748b;
+	--ap-btn-bg: rgba(255, 255, 255, 0.08);
+	--ap-btn-bg-hover: rgba(255, 255, 255, 0.14);
+	--ap-btn-border: rgba(255, 255, 255, 0.14);
+	--ap-seg-track: rgba(6, 9, 15, 0.55);
+	--ap-seg-active: rgba(30, 41, 59, 0.92);
+	--ap-avatar-ring: #101522;
+	--ap-feedback-bg: rgba(59, 130, 246, 0.16);
+	--ap-feedback-border: rgba(96, 165, 250, 0.34);
+	--ap-feedback-ink: #bfdbfe;
+	--ap-accent: #3b82f6;
+	--ap-accent-hover: #60a5fa;
+	color-scheme: dark;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -305,14 +345,14 @@ dialog.os-dialog.os-apple-sheet.os-sheet-card {
 }
 
 .ap-btn--primary {
-	background: #0a84ff;
+	background: var(--ap-accent, #0a84ff);
 	color: #ffffff;
 	font-weight: 600;
 	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 .ap-btn--primary:hover:not(:disabled) {
-	background: #1a8eff;
+	background: var(--ap-accent-hover, #1a8eff);
 }
 
 .ap-btn--action {
@@ -361,7 +401,7 @@ dialog.os-dialog.os-apple-sheet.os-sheet-card {
 }
 
 .ap-disclosure-summary:focus-visible {
-	outline: 2px solid #0a84ff;
+	outline: 2px solid var(--ap-accent, #0a84ff);
 	outline-offset: 2px;
 }
 

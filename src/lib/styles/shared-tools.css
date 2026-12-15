@@ -17,8 +17,11 @@ html,
 body {
   font-family: var(--os-font-sans);
   font-optical-sizing: auto;
-  background: #0d1117;
-  color-scheme: dark;
+}
+
+body {
+  background: transparent;
+  color: inherit;
 }
 
 .os-tool-bar {
@@ -166,17 +169,17 @@ dialog.os-dialog::backdrop {
 
 /* Note Editor */
 .os-note-box {
-  --note-bg: var(--cr-elevated, #21262d);
-  --note-surface: var(--cr-input, #0d1117);
-  --note-border: var(--cr-border, #30363d);
-  --note-border-strong: var(--cr-border-strong, #3d444d);
-  --note-text: var(--cr-text, #e6edf3);
-  --note-muted: var(--cr-secondary, #8b949e);
-  --note-accent: var(--cr-accent, #2f81f7);
-  --note-selected: var(--cr-selected, rgba(47, 129, 247, 0.16));
-  --note-good: var(--cr-good, #3fb950);
-  --note-code-bg: #0d1117;
-  --note-code-fg: #e6edf3;
+  --note-bg: var(--cr-elevated, rgba(22, 28, 42, 0.86));
+  --note-surface: var(--cr-input, rgba(6, 9, 15, 0.48));
+  --note-border: var(--cr-border, rgba(255, 255, 255, 0.14));
+  --note-border-strong: var(--cr-border-strong, rgba(255, 255, 255, 0.22));
+  --note-text: var(--cr-text, #eef2f7);
+  --note-muted: var(--cr-secondary, #94a3b8);
+  --note-accent: var(--cr-accent, #60a5fa);
+  --note-selected: var(--cr-selected, rgba(59, 130, 246, 0.18));
+  --note-good: var(--cr-good, #34d399);
+  --note-code-bg: var(--cr-input, rgba(6, 9, 15, 0.62));
+  --note-code-fg: var(--cr-text, #eef2f7);
 
   margin-top: 0.75rem;
   border: 1px solid var(--note-border-strong);
@@ -231,6 +234,28 @@ dialog.os-dialog::backdrop {
 }
 
 :where(.cr-app, dialog)[data-theme="light"] .os-note-box--drawer {
+  background: transparent;
+}
+
+:where(.cr-app, dialog)[data-theme="vice"] .os-note-box {
+  --note-bg: var(--cr-elevated, rgba(31, 20, 56, 0.88));
+  --note-surface: var(--cr-input, rgba(10, 7, 22, 0.86));
+  --note-border: rgba(255, 130, 195, 0.24);
+  --note-border-strong: rgba(255, 184, 77, 0.36);
+  --note-text: #fbf7ff;
+  --note-muted: #cbbfe8;
+  --note-accent: #ff3d9a;
+  --note-selected: rgba(255, 61, 154, 0.2);
+  --note-good: #00e5c3;
+  --note-code-bg: rgba(9, 6, 20, 0.88);
+  --note-code-fg: #fbf7ff;
+}
+
+:where(.cr-app, dialog)[data-theme="vice"] .os-note-box--integrated {
+  background: rgba(255, 61, 154, 0.06);
+}
+
+:where(.cr-app, dialog)[data-theme="vice"] .os-note-box--drawer {
   background: transparent;
 }
 
@@ -521,12 +546,12 @@ dialog.os-dialog::backdrop {
   overflow-y: auto;
   scrollbar-width: thin;
   border-radius: 13px;
-  border: 1px solid var(--note-border-strong, #3d444d);
-  background: rgba(22, 27, 34, 0.97);
-  backdrop-filter: blur(24px) saturate(1.5);
-  -webkit-backdrop-filter: blur(24px) saturate(1.5);
-  color: var(--note-text, #e6edf3);
-  box-shadow: 0 18px 46px rgba(1, 4, 9, 0.56);
+  border: 1px solid var(--note-border-strong, var(--cr-border-strong, rgba(255, 255, 255, 0.22)));
+  background: linear-gradient(160deg, rgba(22, 28, 42, 0.94) 0%, rgba(12, 16, 26, 0.97) 100%);
+  backdrop-filter: blur(24px) saturate(1.55);
+  -webkit-backdrop-filter: blur(24px) saturate(1.55);
+  color: var(--note-text, var(--cr-text, #eef2f7));
+  box-shadow: 0 18px 46px rgba(1, 4, 9, 0.6);
   font: inherit;
   font-size: 0.78rem;
 }
@@ -536,6 +561,13 @@ dialog.os-dialog::backdrop {
   border-color: rgba(15, 23, 42, 0.12);
   color: #0f172a;
   box-shadow: 0 16px 40px rgba(15, 23, 42, 0.16);
+}
+
+:where(.cr-app, dialog)[data-theme="vice"] .os-note-popover[popover] {
+  background: linear-gradient(180deg, rgba(24, 15, 44, 0.97), rgba(13, 8, 26, 0.99));
+  border-color: rgba(255, 61, 154, 0.38);
+  color: #fbf7ff;
+  box-shadow: 0 20px 48px rgba(4, 2, 14, 0.8), 0 0 24px rgba(255, 61, 154, 0.16);
 }
 
 .os-note-popover--switcher {
@@ -611,10 +643,13 @@ dialog.os-dialog::backdrop {
 
 @media (hover: hover) {
   .os-note-popover-item:hover:not(:disabled) {
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--cr-hover, rgba(255, 255, 255, 0.08));
   }
   :where(.cr-app, dialog)[data-theme="light"] .os-note-popover-item:hover:not(:disabled) {
     background: rgba(15, 23, 42, 0.06);
+  }
+  :where(.cr-app, dialog)[data-theme="vice"] .os-note-popover-item:hover:not(:disabled) {
+    background: rgba(255, 61, 154, 0.16);
   }
 }
 
@@ -650,8 +685,8 @@ dialog.os-dialog::backdrop {
 /* Highlight.js theme & single-plane CSS Grid Markdown editor */
 .hljs {
   font-family: var(--os-font-mono);
-  background: #0d1117;
-  color: #e6edf3;
+  background: var(--cr-input, rgba(6, 9, 15, 0.62));
+  color: var(--cr-text, #eef2f7);
 }
 
 .os-hl-editor {
@@ -758,25 +793,20 @@ dialog.os-dialog::backdrop {
   color: #79c0ff;
 }
 
-:where(.cr-app, dialog)[data-theme="light"] .os-note-box .hljs,
-:where(.cr-app, dialog)[data-theme="light"] .os-note-box .os-hl-editor .os-hl-backdrop code.hljs {
+:where(.cr-app, dialog)[data-theme="light"] :is(.os-note-box .hljs, .os-note-box .os-hl-editor .os-hl-backdrop code.hljs, .cr-source-code.hljs, .cr-source-code .hljs) {
   background: transparent;
   color: #0f172a;
 }
-:where(.cr-app, dialog)[data-theme="light"] .os-note-box .hljs-keyword,
-:where(.cr-app, dialog)[data-theme="light"] .os-note-box .hljs-selector-tag,
-:where(.cr-app, dialog)[data-theme="light"] .os-note-box .hljs-section { color: #1d4ed8; }
-:where(.cr-app, dialog)[data-theme="light"] .os-note-box .hljs-string,
-:where(.cr-app, dialog)[data-theme="light"] .os-note-box .hljs-strong { color: #047857; }
-:where(.cr-app, dialog)[data-theme="light"] .os-note-box .hljs-comment,
-:where(.cr-app, dialog)[data-theme="light"] .os-note-box .hljs-quote { color: #64748b; }
-:where(.cr-app, dialog)[data-theme="light"] .os-note-box .hljs-number,
-:where(.cr-app, dialog)[data-theme="light"] .os-note-box .hljs-literal,
-:where(.cr-app, dialog)[data-theme="light"] .os-note-box .hljs-emphasis { color: #9333ea; }
-:where(.cr-app, dialog)[data-theme="light"] .os-note-box .hljs-title,
-:where(.cr-app, dialog)[data-theme="light"] .os-note-box .hljs-built_in { color: #b45309; }
-:where(.cr-app, dialog)[data-theme="light"] .os-note-box .hljs-code,
-:where(.cr-app, dialog)[data-theme="light"] .os-note-box .hljs-bullet { color: #be123c; }
+:where(.cr-app, dialog)[data-theme="light"] :is(.os-note-box, .cr-source-code) :is(.hljs-keyword, .hljs-selector-tag, .hljs-section) { color: #1d4ed8; }
+:where(.cr-app, dialog)[data-theme="light"] :is(.os-note-box, .cr-source-code) :is(.hljs-string, .hljs-strong) { color: #047857; }
+:where(.cr-app, dialog)[data-theme="light"] :is(.os-note-box, .cr-source-code) :is(.hljs-comment, .hljs-quote) { color: #64748b; }
+:where(.cr-app, dialog)[data-theme="light"] :is(.os-note-box, .cr-source-code) :is(.hljs-number, .hljs-literal, .hljs-emphasis) { color: #9333ea; }
+:where(.cr-app, dialog)[data-theme="light"] :is(.os-note-box, .cr-source-code) :is(.hljs-title, .hljs-built_in) { color: #b45309; }
+:where(.cr-app, dialog)[data-theme="light"] :is(.os-note-box, .cr-source-code) :is(.hljs-code, .hljs-bullet) { color: #be123c; }
+:where(.cr-app, dialog)[data-theme="light"] :is(.os-note-box, .cr-source-code) :is(.hljs-attr, .hljs-variable, .hljs-template-variable) { color: #0f766e; }
+:where(.cr-app, dialog)[data-theme="light"] .cr-source-code.hljs {
+  background: var(--cr-input, #f8fafc);
+}
 
 .os-note-textarea {
   width: 100%;
@@ -820,13 +850,13 @@ dialog.os-dialog::backdrop {
 }
 
 .os-note-box .os-hl-editor textarea.os-hl-input::selection {
-  background: rgba(59, 130, 246, 0.3);
+  background: color-mix(in srgb, var(--note-accent, #60a5fa) 32%, transparent);
   color: transparent;
   -webkit-text-fill-color: transparent;
 }
 
 .os-note-textarea:focus-visible {
-  outline: 2px solid #3b82f6;
+  outline: 2px solid var(--note-accent, var(--cr-accent, #60a5fa));
   outline-offset: 2px;
 }
 
@@ -1142,7 +1172,7 @@ dialog.os-dialog.os-apple-sheet.os-anki-dialog[data-theme='light'] {
   --anki-learn: #d92d20;
   --anki-review: #15803d;
   --anki-warn: #b45309;
-  --anki-code-bg: #1c1e28;
+  --anki-code-bg: #f8fafc;
   --anki-drawer-bg: rgba(255, 255, 255, 0.98);
   --note-bg: #ffffff;
   --note-surface: rgba(242, 244, 248, 0.9);
@@ -1157,6 +1187,27 @@ dialog.os-dialog.os-apple-sheet.os-anki-dialog[data-theme='light'] {
   --note-code-fg: #1d1d1f;
 }
 
+dialog.os-dialog.os-apple-sheet.os-anki-dialog[data-theme='vice'] {
+  --anki-accent: #ff3d9a;
+  --anki-new: #00e5c3;
+  --anki-learn: #ff6b8b;
+  --anki-review: #00e5c3;
+  --anki-warn: #ffb84d;
+  --anki-code-bg: rgba(9, 6, 20, 0.92);
+  --anki-drawer-bg: rgba(18, 12, 34, 0.98);
+  --note-bg: var(--ap-surface-card);
+  --note-surface: var(--ap-surface-nested);
+  --note-border: var(--ap-border-subtle);
+  --note-border-strong: var(--ap-border);
+  --note-text: var(--ap-ink);
+  --note-muted: var(--ap-ink-secondary);
+  --note-accent: #ff3d9a;
+  --note-selected: rgba(255, 61, 154, 0.2);
+  --note-good: #00e5c3;
+  --note-code-bg: rgba(9, 6, 20, 0.92);
+  --note-code-fg: #fbf7ff;
+}
+
 .os-anki-progress {
   height: 3px;
   width: 100%;
@@ -1167,7 +1218,7 @@ dialog.os-dialog.os-apple-sheet.os-anki-dialog[data-theme='light'] {
 .os-anki-progress span {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, #0a84ff, #30d158);
+  background: linear-gradient(90deg, var(--anki-accent), var(--anki-review));
   transition: width 220ms ease;
 }
 
@@ -1377,7 +1428,7 @@ dialog.os-dialog.os-apple-sheet.os-anki-dialog[data-theme='light'] {
   padding: 0.85rem 1rem;
   border-radius: 12px;
   background: var(--anki-code-bg);
-  color: #f8f8f2;
+  color: var(--note-code-fg, #eef2f7);
   border: 1px solid var(--ap-border-subtle);
   overflow-x: auto;
   font-size: 0.82rem;
@@ -1515,7 +1566,7 @@ dialog.os-dialog.os-apple-sheet.os-anki-dialog[data-theme='light'] {
   padding: 0.6rem 1rem;
   border-radius: 14px;
   border: 1px solid transparent;
-  background: #0a84ff;
+  background: var(--ap-accent, var(--anki-accent, #0a84ff));
   color: #ffffff;
   font: inherit;
   font-size: 0.92rem;
@@ -1526,12 +1577,12 @@ dialog.os-dialog.os-apple-sheet.os-anki-dialog[data-theme='light'] {
   justify-content: center;
   gap: 0.6rem;
   cursor: pointer;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 4px 14px rgba(10, 132, 255, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 4px 14px color-mix(in srgb, var(--ap-accent, var(--anki-accent, #0a84ff)) 32%, transparent);
   transition: background 150ms ease, transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .os-anki-show-btn:hover {
-  background: #1a8eff;
+  background: var(--ap-accent-hover, color-mix(in srgb, var(--ap-accent, #0a84ff) 86%, #ffffff));
 }
 
 .os-anki-show-btn:active {
@@ -1595,7 +1646,13 @@ dialog.os-dialog.os-apple-sheet.os-anki-dialog[data-theme='light'] {
 .os-rate-btn[data-grade="1"] { border-color: rgba(255, 69, 58, 0.38); border-top-color: #ff453a; }
 .os-rate-btn[data-grade="2"] { border-color: rgba(255, 159, 10, 0.38); border-top-color: #ff9f0a; }
 .os-rate-btn[data-grade="3"] { border-color: rgba(48, 209, 88, 0.46); border-top-color: #30d158; background: rgba(48, 209, 88, 0.09); }
-.os-rate-btn[data-grade="4"] { border-color: rgba(10, 132, 255, 0.4); border-top-color: #0a84ff; }
+.os-rate-btn[data-grade="4"] { border-color: color-mix(in srgb, var(--anki-accent) 44%, transparent); border-top-color: var(--anki-accent); }
+
+dialog[data-theme='vice'] .os-rate-btn[data-grade="3"] {
+  background: rgba(0, 229, 195, 0.1);
+  border-color: rgba(0, 229, 195, 0.42);
+  border-top-color: #00e5c3;
+}
 
 dialog[data-theme='light'] .os-rate-btn[data-grade="3"] {
   background: rgba(22, 163, 74, 0.08);
@@ -2256,6 +2313,29 @@ dialog.os-notes-sheet[data-theme="light"] .os-sheet-pill-btn {
   background: rgba(37, 99, 235, 0.1);
   color: #1d4ed8;
 }
+.cr-app[data-theme="vice"] .os-enroll-btn {
+  border-color: rgba(255, 130, 195, 0.28);
+  background: rgba(255, 61, 154, 0.08);
+  color: #fbf7ff;
+}
+.cr-app[data-theme="vice"] .os-enroll-btn:hover {
+  border-color: #ff3d9a;
+  background: rgba(255, 61, 154, 0.18);
+}
+.cr-app[data-theme="vice"] .os-enroll-btn.is-enrolled {
+  border-color: rgba(0, 229, 195, 0.48);
+  background: rgba(0, 229, 195, 0.14);
+  color: #6ef9e3;
+}
+.cr-app[data-theme="vice"] .os-due-chip {
+  border-color: rgba(255, 61, 154, 0.5);
+  background: rgba(255, 61, 154, 0.16);
+  color: #ffb3d9;
+}
+.cr-app[data-theme="vice"] .os-due-chip:hover {
+  border-color: #ff3d9a;
+  background: rgba(255, 61, 154, 0.28);
+}
 
 /* Upgraded Daily Review Dialog Tabs, Scope, Packs, Deck, and Stats */
 .os-fsrs-pill {
@@ -2637,7 +2717,7 @@ dialog.os-notes-sheet[data-theme="light"] .os-sheet-pill-btn {
 .os-forecast-bar {
   width: 100%;
   border-radius: 6px;
-  background: linear-gradient(180deg, #0a84ff, #30d158);
+  background: linear-gradient(180deg, var(--anki-accent, #0a84ff), var(--anki-review, #30d158));
   transition: height 200ms ease;
 }
 
@@ -2690,7 +2770,7 @@ dialog.os-notes-sheet[data-theme="light"] .os-sheet-pill-btn {
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #0a84ff, #30d158);
+  background: linear-gradient(90deg, var(--anki-accent, #0a84ff), var(--anki-review, #30d158));
 }
 
 @media (max-width: 600px) {
@@ -3004,7 +3084,7 @@ dialog.os-notes-sheet[data-theme="light"] .os-sheet-pill-btn {
 }
 
 .os-cal-track span.is-actual {
-  background: linear-gradient(90deg, #0a84ff, #30d158);
+  background: linear-gradient(90deg, var(--anki-accent, #0a84ff), var(--anki-review, #30d158));
 }
 
 .os-cal-topics {
@@ -3190,7 +3270,7 @@ dialog.os-notes-sheet[data-theme="light"] .os-sheet-pill-btn {
 }
 
 .cr-notes-filter-chip[aria-pressed="true"] {
-  border-color: rgba(59, 130, 246, 0.45);
+  border-color: color-mix(in srgb, var(--cr-accent) 48%, transparent);
   background: var(--cr-selected);
   color: var(--cr-accent);
   font-weight: 600;
@@ -3232,7 +3312,7 @@ dialog.os-notes-sheet[data-theme="light"] .os-sheet-pill-btn {
 
 .cr-notes-list-item[aria-current="true"] {
   background: var(--cr-selected);
-  border-color: rgba(59, 130, 246, 0.38);
+  border-color: color-mix(in srgb, var(--cr-accent) 42%, transparent);
 }
 
 .cr-notes-item-head {
@@ -3309,6 +3389,10 @@ dialog.os-notes-sheet[data-theme="light"] .os-sheet-pill-btn {
 
 .cr-app[data-theme="light"] .cr-notes-editor-pane {
   --note-code-bg: rgba(248, 250, 252, 0.85);
+}
+
+.cr-app[data-theme="vice"] .cr-notes-editor-pane {
+  --note-code-bg: rgba(9, 6, 20, 0.84);
 }
 
 .cr-notes-pane-head {

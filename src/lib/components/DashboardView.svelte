@@ -359,7 +359,7 @@
 							onclick={openSettingsModal}
 							title="Open Appearance & Settings"
 						>
-							<svg class="cr-ico cr-ico--sm" style="color:#93c5fd;" aria-hidden="true"
+							<svg class="cr-ico cr-ico--sm wb-settings-ico" aria-hidden="true"
 								><use href="#cr-i-settings" /></svg
 							>
 							<span>Appearance</span>

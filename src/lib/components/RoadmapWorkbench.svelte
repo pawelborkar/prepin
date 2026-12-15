@@ -1242,11 +1242,12 @@
 					title="Open Appearance & Settings"
 				>
 					<svg
+						class="wb-settings-ico"
 						width="14"
 						height="14"
 						viewBox="0 0 24 24"
 						fill="none"
-						stroke="#93c5fd"
+						stroke="currentColor"
 						stroke-width="2"
 						stroke-linecap="round"
 						stroke-linejoin="round"
@@ -1317,11 +1318,12 @@
 				<div class="kpi-top-row">
 					<div class="kpi-eyebrow">
 						<svg
+							class="kpi-ico--blue"
 							width="16"
 							height="16"
 							viewBox="0 0 24 24"
 							fill="none"
-							stroke="#60a5fa"
+							stroke="currentColor"
 							stroke-width="1.9"
 							stroke-linecap="round"
 							stroke-linejoin="round"
@@ -1329,7 +1331,7 @@
 						>
 							<circle cx="12" cy="12" r="9"></circle>
 							<circle cx="12" cy="12" r="5"></circle>
-							<circle cx="12" cy="12" r="1.5" fill="#60a5fa"></circle>
+							<circle cx="12" cy="12" r="1.5" fill="currentColor"></circle>
 						</svg>
 						<span>Today’s target</span>
 					</div>
@@ -1400,7 +1402,7 @@
 							<span>Daily target</span>
 							<button
 								type="button"
-								style="border:0; background:transparent; color:#94a3b8; font-size:12px;"
+								class="kpi-pop-close"
 								aria-label="Close daily target popover"
 								onclick={() => closeAllPopovers()}
 							>
@@ -1447,11 +1449,12 @@
 				<div class="kpi-top-row">
 					<div class="kpi-eyebrow">
 						<svg
+							class={consistencyInsight.flameActive ? 'kpi-ico--amber' : 'kpi-ico--blue'}
 							width="16"
 							height="16"
 							viewBox="0 0 24 24"
 							fill="none"
-							stroke={consistencyInsight.flameActive ? '#fbbf24' : '#60a5fa'}
+							stroke="currentColor"
 							stroke-width="1.9"
 							stroke-linecap="round"
 							stroke-linejoin="round"
@@ -1498,15 +1501,14 @@
 					<div class="kpi-sub-row">
 						<span class="kpi-subtext">{consistencyInsight.subtext}</span>
 						<span
-							style={`flex-shrink:0; font-weight:500; color:${
-								consistencyInsight.rightTone === 'emerald'
-									? '#6ee7b7'
-									: consistencyInsight.rightTone === 'amber'
-										? '#fcd34d'
-										: consistencyInsight.rightTone === 'blue'
-											? '#93c5fd'
-											: '#cbd5e1'
-							};`}
+							class={consistencyInsight.rightTone === 'emerald'
+								? 'kpi-tone--emerald'
+								: consistencyInsight.rightTone === 'amber'
+									? 'kpi-tone--amber'
+									: consistencyInsight.rightTone === 'blue'
+										? 'kpi-tone--blue'
+										: 'kpi-tone--neutral'}
+							style="flex-shrink:0;"
 						>
 							{consistencyInsight.rightBadge}
 						</span>
@@ -1532,11 +1534,12 @@
 				<div class="kpi-top-row">
 					<div class="kpi-eyebrow">
 						<svg
+							class="kpi-ico--emerald"
 							width="16"
 							height="16"
 							viewBox="0 0 24 24"
 							fill="none"
-							stroke="#34d399"
+							stroke="currentColor"
 							stroke-width="1.9"
 							stroke-linecap="round"
 							stroke-linejoin="round"
@@ -1647,11 +1650,12 @@
 					<div class="kpi-eyebrow">
 						{#if slot4Mode === 'pace'}
 							<svg
+								class="kpi-ico--indigo"
 								width="16"
 								height="16"
 								viewBox="0 0 24 24"
 								fill="none"
-								stroke="#a5b4fc"
+								stroke="currentColor"
 								stroke-width="1.9"
 								stroke-linecap="round"
 								stroke-linejoin="round"
@@ -1665,11 +1669,12 @@
 							<span>{paceInsight.hasInterviewDate ? 'Interview ETA' : 'Projected finish'}</span>
 						{:else}
 							<svg
+								class="kpi-ico--gold"
 								width="16"
 								height="16"
 								viewBox="0 0 24 24"
 								fill="none"
-								stroke="#fcd34d"
+								stroke="currentColor"
 								stroke-width="1.9"
 								stroke-linecap="round"
 								stroke-linejoin="round"
@@ -1814,7 +1819,7 @@
 							<span>Target interview date</span>
 							<button
 								type="button"
-								style="border:0; background:transparent; color:#94a3b8; font-size:12px;"
+								class="kpi-pop-close"
 								aria-label="Close interview date popover"
 								onclick={() => closeAllPopovers()}
 							>
@@ -1845,7 +1850,7 @@
 						<div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
 							<button
 								type="button"
-								style="border:0; background:transparent; color:#cbd5e1; font-size:11px; cursor:pointer;"
+								class="kpi-clear-date"
 								onclick={clearInterviewDate}
 							>
 								Clear date
@@ -2745,11 +2750,11 @@
 							<tbody>
 								{#if flatTableRows.length === 0}
 									<tr>
-										<td colspan="7" style="padding:36px 20px; text-align:center; font-size:13px; color:#cbd5e1;">
+										<td colspan="7" class="eq-empty-cell">
 											No exercises match this filter right now.
 											<button
 												type="button"
-												style="margin-left:6px; border:0; background:transparent; color:#93c5fd; font-weight:600; text-decoration:underline; cursor:pointer;"
+												class="eq-reset-link"
 												onclick={clearFilters}
 											>
 												Reset filters
@@ -2845,7 +2850,8 @@
 											</td>
 
 											<td
-												style={`font-size:12px; white-space:nowrap; color:${isEssential ? '#fcd34d' : '#64748b'};`}
+												class="eq-freq-stars"
+												class:is-essential={isEssential}
 												title={item.freqSummary || `Frequency ${item.stars ?? 0}/5`}
 											>
 												{'★'.repeat(item.stars ?? 0)}{'☆'.repeat(Math.max(0, 5 - (item.stars ?? 0)))}
