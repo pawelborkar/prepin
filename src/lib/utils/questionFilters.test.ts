@@ -76,4 +76,85 @@ describe('questionFilters', () => {
 		const hardOnly = arrayDs!.problems.filter((p) => matchesDifficulty(p.item, 'Hard'));
 		expect(hardOnly.length).toBe(arrayDs!.hardCount);
 	});
+
+	it('sorts by title, pattern, done, notes, and status via metadata', () => {
+		const sample = [
+			{
+				title: 'Two Sum',
+				pattern: 'Arrays & Hashing',
+				difficulty: 'Easy' as const,
+				stars: 5,
+				score: 90,
+				done: true,
+				hasNote: false,
+				statusRank: 4
+			},
+			{
+				title: 'Valid Anagram',
+				pattern: 'Arrays & Hashing',
+				difficulty: 'Easy' as const,
+				stars: 4,
+				score: 80,
+				done: false,
+				hasNote: true,
+				statusRank: 0
+			},
+			{
+				title: 'LRU Cache',
+				pattern: 'Linked List',
+				difficulty: 'Medium' as const,
+				stars: 5,
+				score: 95,
+				done: false,
+				hasNote: true,
+				statusRank: 2
+			}
+		];
+
+		const meta = {
+			getPattern: (r: (typeof sample)[number]) => r.pattern,
+			isDone: (r: (typeof sample)[number]) => r.done,
+			hasNote: (r: (typeof sample)[number]) => r.hasNote,
+			getStatusRank: (r: (typeof sample)[number]) => r.statusRank
+		};
+
+		expect(sortByQuestionOrder(sample, 'title-asc', (r) => r, meta).map((r) => r.title)).toEqual([
+			'LRU Cache',
+			'Two Sum',
+			'Valid Anagram'
+		]);
+		expect(sortByQuestionOrder(sample, 'title-desc', (r) => r, meta).map((r) => r.title)).toEqual([
+			'Valid Anagram',
+			'Two Sum',
+			'LRU Cache'
+		]);
+		expect(
+			sortByQuestionOrder(sample, 'pattern-asc', (r) => r, meta).map((r) => r.title)
+		).toEqual(['Two Sum', 'Valid Anagram', 'LRU Cache']);
+		expect(
+			sortByQuestionOrder(sample, 'pattern-desc', (r) => r, meta).map((r) => r.title)
+		).toEqual(['LRU Cache', 'Two Sum', 'Valid Anagram']);
+		expect(sortByQuestionOrder(sample, 'done-desc', (r) => r, meta).map((r) => r.done)).toEqual([
+			true,
+			false,
+			false
+		]);
+		expect(sortByQuestionOrder(sample, 'done-asc', (r) => r, meta).map((r) => r.done)).toEqual([
+			false,
+			false,
+			true
+		]);
+		expect(
+			sortByQuestionOrder(sample, 'notes-desc', (r) => r, meta).map((r) => r.hasNote)
+		).toEqual([true, true, false]);
+		expect(
+			sortByQuestionOrder(sample, 'notes-asc', (r) => r, meta).map((r) => r.hasNote)
+		).toEqual([false, true, true]);
+		expect(
+			sortByQuestionOrder(sample, 'status-asc', (r) => r, meta).map((r) => r.title)
+		).toEqual(['Valid Anagram', 'LRU Cache', 'Two Sum']);
+		expect(
+			sortByQuestionOrder(sample, 'status-desc', (r) => r, meta).map((r) => r.title)
+		).toEqual(['Two Sum', 'LRU Cache', 'Valid Anagram']);
+	});
 });
