@@ -156,8 +156,8 @@ export const COMPANIONS: Record<CompanionId, CompanionProfile> = {
 	},
 	indian: {
 		id: 'indian',
-		codename: 'Nova',
-		name: 'Aanya "Nova" Kapoor',
+		codename: 'Isha',
+		name: 'Isha',
 		originLabel: 'Indian',
 		specialty: 'DSA & Algorithmic Precision',
 		tagline: 'Sharp patterns, zero brute-force panic — every edge case covered.',
