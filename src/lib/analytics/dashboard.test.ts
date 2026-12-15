@@ -294,4 +294,32 @@ describe('Dashboard Analytics Engine', () => {
 		const patDonut = getWindowDonutData(snap, 'all', 'solves', 'pattern');
 		expect(patDonut.total).toBe(2);
 	});
+
+	it('rolls up item study time across overall, tracks, categories, and taxonomy with DSA deduplication', () => {
+		const snap = computeDashboardSnapshot({
+			checks: {},
+			activity: {},
+			cards: [],
+			revlogs: [],
+			notes: [],
+			itemFocusMsByKey: {
+				'lc:two-sum': 600_000, // 10m across Blind 75, NeetCode 150, FG 300
+				'js-debounce': 300_000, // 5m in Frontend / JavaScript
+				'lp-gil': 180_000 // 3m in Backend / Python
+			},
+			now: REF_NOW
+		});
+
+		expect(snap.overall.focusMs).toBe(1_080_000);
+		expect(snap.tracks.find((t) => t.id === 'dsa')?.focusMs).toBe(600_000);
+		expect(snap.tracks.find((t) => t.id === 'frontend')?.focusMs).toBe(300_000);
+		expect(snap.tracks.find((t) => t.id === 'backend')?.focusMs).toBe(180_000);
+		expect(snap.tracks.find((t) => t.id === 'ai-systems')?.focusMs).toBe(0);
+
+		expect(snap.byCategory.find((c) => c.category === 'blind75')?.focusMs).toBe(600_000);
+		expect(snap.byCategory.find((c) => c.category === 'neetcode150')?.focusMs).toBe(600_000);
+		expect(snap.byCategory.find((c) => c.category === 'dsa')?.focusMs).toBe(600_000);
+		expect(snap.byCategory.find((c) => c.category === 'javascript')?.focusMs).toBe(300_000);
+		expect(snap.byCategory.find((c) => c.category === 'python')?.focusMs).toBe(180_000);
+	});
 });

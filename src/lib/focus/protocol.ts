@@ -230,6 +230,28 @@ export function formatCountdown(ms: number): string {
 	return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+export function formatStopwatch(ms: number): string {
+	const totalSec = Math.max(0, Math.floor(ms / 1000));
+	const hours = Math.floor(totalSec / 3600);
+	const mins = Math.floor((totalSec % 3600) / 60);
+	const secs = totalSec % 60;
+	if (hours > 0) {
+		return `${hours}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+	}
+	return `${mins}:${String(secs).padStart(2, '0')}`;
+}
+
+export function formatCountdownClock(ms: number): string {
+	const totalSec = Math.max(0, Math.ceil(ms / 1000));
+	const hours = Math.floor(totalSec / 3600);
+	const mins = Math.floor((totalSec % 3600) / 60);
+	const secs = totalSec % 60;
+	if (hours > 0) {
+		return `${hours}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+	}
+	return `${mins}:${String(secs).padStart(2, '0')}`;
+}
+
 export function formatFocusDuration(ms: number): string {
 	if (ms <= 0) return '0m';
 	if (ms < 60_000) return '<1m';
@@ -356,4 +378,140 @@ export function trackGroupForCategory(cat: string): TrackGroup {
 	if (cat === 'ai' || cat === 'system-design') return 'ai-systems';
 	if (cat === 'dsa' || cat === 'blind75' || cat === 'neetcode150') return 'dsa';
 	return 'frontend';
+}
+
+export const KEY_ITEM_TIMERS = 'cr-roadmap-timers-v1';
+export const KEY_TIMER_PREFS = 'cr-roadmap-timer-prefs-v1';
+export const DEFAULT_COUNTDOWN_MINUTES = 25;
+export const COUNTDOWN_PRESET_MINUTES = [15, 25, 45, 60] as const;
+
+export type ItemTimerMode = 'countdown' | 'stopwatch';
+
+export interface ItemTimerEntry {
+	totalMs: number;
+	startedAt: number | null;
+	updatedAt: number;
+	mode?: ItemTimerMode;
+	runTargetMs?: number | null;
+	remainingMs?: number | null;
+}
+
+export interface ItemTimerPrefs {
+	mode: ItemTimerMode;
+	countdownMinutes: number;
+	updatedAt: number;
+}
+
+export type ItemTimerMap = Record<string, ItemTimerEntry>;
+
+const FORBIDDEN_TIMER_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+export function clampCountdownMinutes(minutes: number): number {
+	if (!Number.isFinite(minutes)) return DEFAULT_COUNTDOWN_MINUTES;
+	return Math.max(1, Math.min(180, Math.round(minutes)));
+}
+
+export function sanitizeItemTimerPrefs(raw: unknown): ItemTimerPrefs {
+	if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+		return { mode: 'countdown', countdownMinutes: DEFAULT_COUNTDOWN_MINUTES, updatedAt: 0 };
+	}
+	const rec = raw as Record<string, unknown>;
+	return {
+		mode: rec.mode === 'stopwatch' ? 'stopwatch' : 'countdown',
+		countdownMinutes: clampCountdownMinutes(Number(rec.countdownMinutes)),
+		updatedAt:
+			typeof rec.updatedAt === 'number' && Number.isFinite(rec.updatedAt) && rec.updatedAt >= 0
+				? Math.round(rec.updatedAt)
+				: 0
+	};
+}
+
+export function sanitizeItemTimerMap(raw: unknown): ItemTimerMap {
+	if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+	const out: ItemTimerMap = {};
+	for (const [key, val] of Object.entries(raw)) {
+		if (
+			!key ||
+			FORBIDDEN_TIMER_KEYS.has(key) ||
+			!val ||
+			typeof val !== 'object' ||
+			Array.isArray(val)
+		) {
+			continue;
+		}
+		const rec = val as Record<string, unknown>;
+		const totalMs =
+			typeof rec.totalMs === 'number' && Number.isFinite(rec.totalMs) && rec.totalMs >= 0
+				? Math.round(rec.totalMs)
+				: 0;
+		const startedAt =
+			typeof rec.startedAt === 'number' && Number.isFinite(rec.startedAt) && rec.startedAt > 0
+				? Math.round(rec.startedAt)
+				: null;
+		const updatedAt =
+			typeof rec.updatedAt === 'number' && Number.isFinite(rec.updatedAt) && rec.updatedAt >= 0
+				? Math.round(rec.updatedAt)
+				: 0;
+		const mode: ItemTimerMode | undefined =
+			rec.mode === 'countdown' || rec.mode === 'stopwatch' ? rec.mode : undefined;
+		const runTargetMs =
+			typeof rec.runTargetMs === 'number' && Number.isFinite(rec.runTargetMs) && rec.runTargetMs > 0
+				? Math.round(rec.runTargetMs)
+				: null;
+		const remainingMs =
+			typeof rec.remainingMs === 'number' && Number.isFinite(rec.remainingMs) && rec.remainingMs > 0
+				? Math.round(rec.remainingMs)
+				: null;
+
+		if (totalMs === 0 && startedAt === null && remainingMs === null) continue;
+		const entry: ItemTimerEntry = { totalMs, startedAt, updatedAt };
+		if (mode) entry.mode = mode;
+		if (runTargetMs !== null) entry.runTargetMs = runTargetMs;
+		if (remainingMs !== null) entry.remainingMs = remainingMs;
+
+		Object.defineProperty(out, key, {
+			value: entry,
+			enumerable: true,
+			writable: true,
+			configurable: true
+		});
+	}
+	return out;
+}
+
+export function mergeItemTimerMaps(localVal: unknown, remoteVal: unknown): ItemTimerMap {
+	const local = sanitizeItemTimerMap(localVal);
+	const remote = sanitizeItemTimerMap(remoteVal);
+	const keys = new Set([...Object.keys(local), ...Object.keys(remote)]);
+	const merged: ItemTimerMap = {};
+
+	for (const key of keys) {
+		const l = local[key];
+		const r = remote[key];
+		let chosen: ItemTimerEntry;
+		if (l && !r) {
+			chosen = l;
+		} else if (r && !l) {
+			chosen = r;
+		} else if (l && r) {
+			const newer = r.updatedAt >= l.updatedAt ? r : l;
+			chosen = {
+				totalMs: Math.max(l.totalMs, r.totalMs),
+				startedAt: newer.startedAt,
+				updatedAt: Math.max(l.updatedAt, r.updatedAt)
+			};
+			if (newer.mode) chosen.mode = newer.mode;
+			if (newer.runTargetMs != null) chosen.runTargetMs = newer.runTargetMs;
+			if (newer.remainingMs != null) chosen.remainingMs = newer.remainingMs;
+		} else {
+			continue;
+		}
+		Object.defineProperty(merged, key, {
+			value: chosen,
+			enumerable: true,
+			writable: true,
+			configurable: true
+		});
+	}
+	return merged;
 }
